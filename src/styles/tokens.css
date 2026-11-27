@@ -115,10 +115,18 @@
 }
 
 /* Hide original NodeSeek chrome cleanly when Apple Shell is active (Tier 1 & 2) */
+html.ns-apple-active,
 html.ns-apple-active body {
+  background: #f5f5f7 !important;
+  background-image: none !important;
   overflow: hidden !important;
   margin: 0 !important;
   padding: 0 !important;
+}
+
+html.ns-apple-active[data-ns-theme="dark"],
+html.ns-apple-active[data-ns-theme="dark"] body {
+  background: #0e0e10 !important;
 }
 
 html.ns-apple-active body > header,

@@ -15,11 +15,9 @@ import { SiteFooter } from './SiteFooter';
 import {
   IconChevronLeft,
   IconChevronRight,
-  IconFilter,
   IconGlobe,
   IconRefresh,
   IconSearch,
-  IconShield,
   IconUsers,
 } from './Icons';
 
@@ -48,7 +46,6 @@ interface FeedViewProps {
   onOpenPost: (postId: number, title?: string, targetFloor?: number) => void;
   onOpenSpace: (uid: number) => void;
   onSelectCategory: (key: string) => void;
-  onToggleSetting: (patch: Partial<AppleUiSettings>) => void;
   onOpenSettings: () => void;
 }
 
@@ -77,10 +74,8 @@ export function FeedView({
   onOpenPost,
   onOpenSpace,
   onSelectCategory,
-  onToggleSetting,
   onOpenSettings,
 }: FeedViewProps) {
-  const [localFilter, setLocalFilter] = useState('');
   const [searchBox, setSearchBox] = useState(searchQuery || '');
   const [tempShowHidden, setTempShowHidden] = useState(false);
   const [announceIdx, setAnnounceIdx] = useState(0);
@@ -92,10 +87,10 @@ export function FeedView({
     setSearchBox(searchQuery || '');
   }, [searchQuery]);
 
-  // Reset scroll position and local view filters immediately whenever category, sort, or search changes
+  // Reset scroll position and local view state immediately whenever category, sort, or search changes
   useEffect(() => {
     setAnnounceIdx(0);
-    setLocalFilter('');
+    setAnnounceExpanded(false);
     setTempShowHidden(false);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
@@ -115,9 +110,8 @@ export function FeedView({
         officialBlockedNames,
         readPostIds,
         temporarilyShowHidden: tempShowHidden,
-        localSearch: localFilter,
       }),
-    [items, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden, localFilter]
+    [items, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden]
   );
 
   useEffect(() => {
@@ -154,7 +148,7 @@ export function FeedView({
   return (
     <main ref={mainScrollRef} class="ns-main-scroll" aria-label="讨论列表">
       <div class="ns-feed-container">
-        {/* Feed Header & Controls */}
+        {/* Feed Header & Controls (Minimalist Apple Rhythm) */}
         <div class="ns-feed-header">
           <div class="ns-feed-title-wrap">
             <h1 class="ns-feed-title">{headingTitle}</h1>
@@ -164,57 +158,30 @@ export function FeedView({
           </div>
 
           <div class="ns-feed-controls">
-            <div class="ns-inline-filter" title="过滤当前已加载列表">
-              <IconSearch size={13} />
-              <input
-                type="text"
-                value={localFilter}
-                placeholder="筛选当前页..."
-                onInput={(e) => setLocalFilter((e.target as HTMLInputElement).value)}
-              />
-            </div>
-
-            <div class="ns-seg-inline" role="group" aria-label="排序方式">
-              {(
-                [
-                  { id: 'replyTime', label: '最新回复' },
-                  { id: 'postTime', label: '最新发布' },
-                ] as const
-              ).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  class={`ns-seg-inline-btn${sort === s.id ? ' is-active' : ''}`}
-                  onClick={() => onChangeSort(s.id)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            {activeCategory !== 'search' && (
+              <div class="ns-seg-inline" role="group" aria-label="排序方式">
+                {(
+                  [
+                    { id: 'replyTime', label: '最新回复' },
+                    { id: 'postTime', label: '最新发布' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    class={`ns-seg-inline-btn${sort === s.id ? ' is-active' : ''}`}
+                    onClick={() => onChangeSort(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <button
               type="button"
-              class={`ns-chip-btn${settings.hideSoldPosts ? ' is-active' : ''}`}
-              onClick={() => onToggleSetting({ hideSoldPosts: !settings.hideSoldPosts })}
-              title="隐藏标题含[已出]/[已满]/[已售]的帖子"
-            >
-              <IconFilter size={13} />
-              <span>藏已出</span>
-            </button>
-
-            <button
-              type="button"
-              class="ns-chip-btn"
-              onClick={onOpenSettings}
-              title="配置关键词屏蔽与广告屏蔽"
-            >
-              <IconShield size={13} />
-              <span>屏蔽规则</span>
-            </button>
-
-            <button
-              type="button"
-              class="ns-icon-btn"
+              class={`ns-icon-btn ns-feed-refresh-btn${loading ? ' is-spinning' : ''}`}
+              disabled={loading}
               onClick={onRefresh}
               title="刷新当前列表"
               aria-label="刷新列表"
@@ -413,15 +380,15 @@ export function FeedView({
                   />
 
                   <div class="ns-post-body">
-                    <div class="ns-post-title-line">
+                    <h2 class="ns-post-title">
                       {item.isPinned && <span class="ns-micro-badge is-pin">置顶</span>}
                       {item.isAward && <span class="ns-micro-badge is-award">精华</span>}
                       {item.isLocked && <span class="ns-micro-badge is-lock">锁定</span>}
                       {item.rankLimit ? (
                         <span class="ns-micro-badge is-lock">Lv{item.rankLimit}</span>
                       ) : null}
-                      <h2 class="ns-post-title">{item.title}</h2>
-                    </div>
+                      <span>{item.title}</span>
+                    </h2>
 
                     <div class="ns-post-meta ns-num">
                       <span
@@ -433,20 +400,31 @@ export function FeedView({
                       >
                         {item.authorName}
                       </span>
-                      {item.categoryName && (
-                        <span
-                          class="ns-post-cat"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (item.categoryKey) onSelectCategory(item.categoryKey);
-                          }}
-                        >
-                          {item.categoryName}
-                        </span>
+                      {item.categoryName &&
+                        (activeCategory === 'all' ||
+                          activeCategory === 'award' ||
+                          activeCategory === 'search') && (
+                          <span
+                            class="ns-post-cat-pill"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (item.categoryKey) onSelectCategory(item.categoryKey);
+                            }}
+                          >
+                            {item.categoryName}
+                          </span>
+                        )}
+                      {item.views > 0 && (
+                        <>
+                          <span class="ns-meta-dot" aria-hidden="true">·</span>
+                          <span>{item.views} 浏览</span>
+                        </>
                       )}
-                      {item.views > 0 && <span>{item.views} 浏览</span>}
                       {item.lastCommenterName && item.commentsCount > 0 && (
-                        <span>最后回复 {item.lastCommenterName}</span>
+                        <span class="ns-meta-last">
+                          <span class="ns-meta-dot" aria-hidden="true">·</span>
+                          <span>最后回复 {item.lastCommenterName}</span>
+                        </span>
                       )}
                     </div>
                   </div>
@@ -480,7 +458,7 @@ export function FeedView({
               <div style={{ fontSize: '13px' }}>
                 {filtered.hiddenCount > 0
                   ? `当前有 ${filtered.hiddenCount} 条内容被屏蔽或过滤规则隐藏。`
-                  : '尝试切换版块、清除筛选词或刷新列表。'}
+                  : '尝试切换版块或刷新列表。'}
               </div>
               {filtered.hiddenCount > 0 && (
                 <button

@@ -1,11 +1,22 @@
-import { useState } from 'preact/hooks';
-import type { AppleUiSettings, KeywordFilterRule, ThemeMode } from '../types/nodeseek';
-import { DEFAULT_SETTINGS } from '../services/storage';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { AppleUiSettings, KeywordFilterRule, NsCategory, ThemeMode } from '../types/nodeseek';
+import { DEFAULT_PRIMARY_NAV_KEYS, DEFAULT_SETTINGS } from '../services/storage';
 import { fetchNodeImageApiKey } from '../services/nodeimage';
-import { IconClose, IconExternal, IconPlus, IconTrash } from './Icons';
+import { getAllNavCategoryOptions } from './TopBar';
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconExternal,
+  IconPlus,
+  IconTrash,
+} from './Icons';
 
 interface SettingsModalProps {
   open: boolean;
+  initialSection?: 'general' | 'nav';
+  categories: NsCategory[];
+  isAdmin?: boolean;
   settings: AppleUiSettings;
   officialBlockedCount: number;
   onClose: () => void;
@@ -28,6 +39,9 @@ function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
 
 export function SettingsModal({
   open,
+  initialSection = 'general',
+  categories,
+  isAdmin,
   settings,
   officialBlockedCount,
   onClose,
@@ -40,8 +54,93 @@ export function SettingsModal({
   const [newBlockUser, setNewBlockUser] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [fetchingKey, setFetchingKey] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [highlightNav, setHighlightNav] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const navSectionRef = useRef<HTMLElement>(null);
+
+  const allNavOptions = useMemo(
+    () => getAllNavCategoryOptions(categories, isAdmin),
+    [categories, isAdmin]
+  );
+
+  const navMap = useMemo(() => {
+    const m = new Map(allNavOptions.map((o) => [o.key, o]));
+    return m;
+  }, [allNavOptions]);
+
+  const pinnedKeys = useMemo(() => {
+    const raw =
+      Array.isArray(settings.primaryNavKeys) && settings.primaryNavKeys.length > 0
+        ? settings.primaryNavKeys
+        : DEFAULT_PRIMARY_NAV_KEYS;
+    const valid = Array.from(new Set(raw)).filter((k) => navMap.has(k));
+    return valid.length > 0 ? valid : [allNavOptions[0]?.key || 'all'];
+  }, [settings.primaryNavKeys, navMap, allNavOptions]);
+
+  const unpinnedOptions = useMemo(() => {
+    const set = new Set(pinnedKeys);
+    return allNavOptions.filter((o) => !set.has(o.key));
+  }, [allNavOptions, pinnedKeys]);
+
+  const isNavCustomized = useMemo(() => {
+    if (pinnedKeys.length !== DEFAULT_PRIMARY_NAV_KEYS.length) return true;
+    return pinnedKeys.some((k, i) => k !== DEFAULT_PRIMARY_NAV_KEYS[i]);
+  }, [pinnedKeys]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialSection === 'nav') {
+      setTimeout(() => {
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        navSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 20);
+      setHighlightNav(true);
+      const t = setTimeout(() => setHighlightNav(false), 1100);
+      return () => clearTimeout(t);
+    }
+  }, [open, initialSection]);
 
   if (!open) return null;
+
+  const moveNavKey = (key: string, dir: -1 | 1) => {
+    const idx = pinnedKeys.indexOf(key);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= pinnedKeys.length) return;
+    const next = [...pinnedKeys];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    onUpdateSettings({ primaryNavKeys: next });
+  };
+
+  const reorderNavKey = (fromKey: string, toKey: string) => {
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const fromIdx = pinnedKeys.indexOf(fromKey);
+    const toIdx = pinnedKeys.indexOf(toKey);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...pinnedKeys];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onUpdateSettings({ primaryNavKeys: next });
+  };
+
+  const removeNavKey = (key: string) => {
+    if (pinnedKeys.length <= 1) {
+      onToast('顶部导航栏至少保留 1 个版块', 'warning');
+      return;
+    }
+    onUpdateSettings({ primaryNavKeys: pinnedKeys.filter((k) => k !== key) });
+  };
+
+  const addNavKey = (key: string) => {
+    if (pinnedKeys.includes(key)) return;
+    onUpdateSettings({ primaryNavKeys: [...pinnedKeys, key] });
+  };
+
+  const resetNavKeys = () => {
+    onUpdateSettings({ primaryNavKeys: [...DEFAULT_PRIMARY_NAV_KEYS] });
+    onToast('已恢复默认顶部导航', 'success');
+  };
 
   const addKeywordRule = () => {
     const p = newPattern.trim();
@@ -134,8 +233,141 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div class="ns-settings-body">
-          {/* 1. 广告屏蔽 */}
+        <div ref={bodyRef} class="ns-settings-body">
+          {/* 1. 顶部大类导航自定义 */}
+          <section ref={navSectionRef} class={highlightNav ? 'ns-section-flash' : undefined}>
+            <div class="ns-settings-section-head">
+              <h3 class="ns-settings-section-title">
+                顶部大类导航（已固定 {pinnedKeys.length} 个）
+              </h3>
+              {isNavCustomized && (
+                <button
+                  type="button"
+                  class="ns-btn ns-btn-ghost ns-btn-sm"
+                  style={{ height: '24px', padding: '0 8px', fontSize: '11.5px' }}
+                  onClick={resetNavKeys}
+                >
+                  恢复默认导航
+                </button>
+              )}
+            </div>
+            <div class="ns-settings-group">
+              <div class="ns-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+                <div>
+                  <div class="ns-setting-label">已固定到顶栏</div>
+                  <div class="ns-setting-desc">
+                    支持拖拽排序或点击箭头调整位置，移除的版块会自动归入「探索」菜单，随时可找回
+                  </div>
+                </div>
+                <div class="ns-nav-pinned-list" role="list" aria-label="已固定的顶部导航版块">
+                  {pinnedKeys.map((key, idx) => {
+                    const opt = navMap.get(key);
+                    if (!opt) return null;
+                    const isDragging = dragKey === key;
+                    const isOver = dragOverKey === key && dragKey !== key;
+                    return (
+                      <div
+                        key={key}
+                        role="listitem"
+                        draggable
+                        class={`ns-nav-pin-item${isDragging ? ' is-dragging' : ''}${isOver ? ' is-drag-over' : ''}`}
+                        onDragStart={(e) => {
+                          setDragKey(key);
+                          if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', key);
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverKey !== key) setDragOverKey(key);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverKey === key) setDragOverKey(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const from = dragKey || e.dataTransfer?.getData('text/plain') || '';
+                          reorderNavKey(from, key);
+                          setDragKey(null);
+                          setDragOverKey(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragKey(null);
+                          setDragOverKey(null);
+                        }}
+                      >
+                        <span class="ns-nav-pin-label">{opt.label}</span>
+                        <span class="ns-nav-pin-actions">
+                          <button
+                            type="button"
+                            class="ns-nav-mini-btn"
+                            disabled={idx === 0}
+                            onClick={() => moveNavKey(key, -1)}
+                            title="向左移动"
+                            aria-label={`将 ${opt.label} 向左移动`}
+                          >
+                            <IconChevronLeft size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            class="ns-nav-mini-btn"
+                            disabled={idx === pinnedKeys.length - 1}
+                            onClick={() => moveNavKey(key, 1)}
+                            title="向右移动"
+                            aria-label={`将 ${opt.label} 向右移动`}
+                          >
+                            <IconChevronRight size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            class="ns-nav-mini-btn is-remove"
+                            disabled={pinnedKeys.length <= 1}
+                            onClick={() => removeNavKey(key)}
+                            title={pinnedKeys.length <= 1 ? '至少保留 1 个版块' : '从顶栏移至探索菜单'}
+                            aria-label={`从顶栏移除 ${opt.label}`}
+                          >
+                            <IconClose size={11} />
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {pinnedKeys.length > 9 && (
+                  <div class="ns-setting-desc">
+                    提示：当前固定版块较多，顶栏支持滚轮/触控板横向滑动浏览。
+                  </div>
+                )}
+              </div>
+
+              <div class="ns-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
+                <div class="ns-setting-label">
+                  可添加的版块{unpinnedOptions.length > 0 ? `（点击固定到顶栏）` : ''}
+                </div>
+                {unpinnedOptions.length === 0 ? (
+                  <div class="ns-setting-desc">全部版块均已固定到顶部导航栏</div>
+                ) : (
+                  <div class="ns-nav-pool">
+                    {unpinnedOptions.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        class="ns-nav-pool-chip"
+                        onClick={() => addNavKey(opt.key)}
+                        title={`将「${opt.fullLabel}」固定到顶部导航栏`}
+                      >
+                        <IconPlus size={12} />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 2. 广告屏蔽 */}
           <section>
             <h3 class="ns-settings-section-title">广告屏蔽与净化</h3>
             <div class="ns-settings-group">
@@ -153,7 +385,7 @@ export function SettingsModal({
               <div class="ns-setting-row">
                 <div>
                   <div class="ns-setting-label">在「全部」信息流隐藏「推广」版块</div>
-                  <div class="ns-setting-desc">仍可随时从顶部「更多 → 推广」单独查看</div>
+                  <div class="ns-setting-desc">仍可随时从「探索 → 推广」或将其固定到顶栏单独查看</div>
                 </div>
                 <Switch
                   on={settings.hidePromotionInAll}

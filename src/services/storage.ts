@@ -8,9 +8,20 @@ const SETTINGS_KEY = 'ns_apple_settings_v1';
 const READ_MAP_KEY = 'ns_apple_read_map_v1';
 const DRAFTS_KEY = 'ns_apple_drafts_v1';
 
+export const DEFAULT_PRIMARY_NAV_KEYS = [
+  'all',
+  'daily',
+  'tech',
+  'info',
+  'review',
+  'trade',
+  'carpool',
+];
+
 export const DEFAULT_SETTINGS: AppleUiSettings = {
   enabled: true,
   theme: 'auto',
+  primaryNavKeys: [...DEFAULT_PRIMARY_NAV_KEYS],
   adBlockEnabled: true,
   hidePromotionInAll: false,
   hideSoldPosts: false,
@@ -61,9 +72,20 @@ function gmSet<T>(key: string, value: T): void {
 
 export function loadSettings(): AppleUiSettings {
   const saved = gmGet<Partial<AppleUiSettings>>(SETTINGS_KEY, {});
+  const cleanedNavKeys = Array.isArray(saved.primaryNavKeys)
+    ? Array.from(
+        new Set(
+          saved.primaryNavKeys
+            .filter((k): k is string => typeof k === 'string')
+            .map((k) => k.trim())
+            .filter(Boolean)
+        )
+      )
+    : [];
   return {
     ...DEFAULT_SETTINGS,
     ...saved,
+    primaryNavKeys: cleanedNavKeys.length > 0 ? cleanedNavKeys : [...DEFAULT_PRIMARY_NAV_KEYS],
     keywordFilters: Array.isArray(saved.keywordFilters)
       ? saved.keywordFilters.filter((r): r is KeywordFilterRule => Boolean(r && r.pattern))
       : [],

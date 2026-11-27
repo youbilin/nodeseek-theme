@@ -320,6 +320,11 @@ export function App() {
   const [editDiscussionData, setEditDiscussionData] = useState<EditDiscussionPayload | null>(null);
   const [spotlightOpen, setSpotlightOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [settingsSection, setSettingsSection] = useState<'general' | 'nav'>('general');
+  const openSettings = useCallback((section: 'general' | 'nav' = 'general') => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }, []);
   const [transferState, setTransferState] = useState<{
     open: boolean;
     uid: number | null;
@@ -371,7 +376,7 @@ export function App() {
       'ns-apple-tier3-other'
     );
     if (!settings.enabled) {
-      html.classList.remove('ns-apple-active', 'ns-apple-tier3');
+      html.classList.remove('ns-apple-active', 'ns-apple-tier3', 'ns-apple-prepaint');
       applyNativeAdBlock(false);
       return;
     }
@@ -1029,7 +1034,7 @@ export function App() {
           onOpenSpace={handleOpenSpace}
           onOpenAssets={handleOpenAssets}
           onOpenTransfer={handleOpenTransfer}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
           onChangeTheme={(theme) => updateSettings({ theme })}
           onToggleOriginal={() => updateSettings({ enabled: false })}
           onUpdateUser={updateUser}
@@ -1065,8 +1070,7 @@ export function App() {
             onOpenPost={handleOpenPost}
             onOpenSpace={(uid) => handleOpenSpace(uid)}
             onSelectCategory={handleSelectCategory}
-            onToggleSetting={updateSettings}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => openSettings('general')}
           />
         )}
 
@@ -1238,7 +1242,7 @@ export function App() {
         }}
         onOpenAssets={handleOpenAssets}
         onOpenTransfer={handleOpenTransfer}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
         onChangeTheme={(theme) => updateSettings({ theme })}
         onToggleSetting={updateSettings}
         onToggleOriginal={() => updateSettings({ enabled: false })}
@@ -1248,6 +1252,9 @@ export function App() {
       {/* Apple Settings Modal */}
       <SettingsModal
         open={settingsOpen}
+        initialSection={settingsSection}
+        categories={categories}
+        isAdmin={user?.isAdmin}
         settings={settings}
         officialBlockedCount={officialBlockedNames.size}
         onClose={() => setSettingsOpen(false)}

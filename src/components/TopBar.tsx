@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
   MainViewKind,
@@ -8,11 +8,13 @@ import type {
   SpaceTab,
   ThemeMode,
 } from '../types/nodeseek';
+import { DEFAULT_PRIMARY_NAV_KEYS } from '../services/storage';
 import { apiAttendance, apiTodayProgress } from '../services/nodeseek-api';
 import {
   IconBell,
   IconCheck,
   IconChevronDown,
+  IconEdit,
   IconExchange,
   IconExternal,
   IconFlame,
@@ -34,9 +36,9 @@ import {
   IconUsers,
 } from './Icons';
 
-export const PRIMARY_NAV_KEYS = ['all', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
+export const PRIMARY_NAV_KEYS = DEFAULT_PRIMARY_NAV_KEYS;
 
-const DEFAULT_CATEGORIES: NsCategory[] = [
+export const DEFAULT_CATEGORIES: NsCategory[] = [
   { key: 'daily', cn_text: '日常' },
   { key: 'tech', cn_text: '技术' },
   { key: 'info', cn_text: '情报' },
@@ -52,6 +54,37 @@ const DEFAULT_CATEGORIES: NsCategory[] = [
   { key: 'meaningless', cn_text: '无意义', adminOnly: true },
   { key: 'sandbox', cn_text: '沙盒' },
 ];
+
+export interface NavCategoryOption {
+  key: string;
+  label: string;
+  fullLabel: string;
+}
+
+export function getAllNavCategoryOptions(
+  categories: NsCategory[],
+  isAdmin?: boolean
+): NavCategoryOption[] {
+  const baseCats = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+  const visible = baseCats.filter((c) => !c.adminOnly || isAdmin);
+  const out: NavCategoryOption[] = [
+    { key: 'all', label: '全部', fullLabel: '全部讨论' },
+    { key: 'award', label: '精品', fullLabel: '精品推荐' },
+  ];
+  const seen = new Set<string>(['all', 'award']);
+  for (const c of visible) {
+    if (!c.key || seen.has(c.key)) continue;
+    seen.add(c.key);
+    out.push({ key: c.key, label: c.cn_text, fullLabel: c.cn_text });
+  }
+  return out;
+}
+
+export function getCategoryHref(key: string): string {
+  if (key === 'all') return '/';
+  if (key === 'award') return '/award';
+  return `/categories/${key}`;
+}
 
 export type AssetTab = 'progress' | 'credit' | 'stardust' | 'fans' | 'board';
 
@@ -73,7 +106,7 @@ interface TopBarProps {
   onOpenSpace: (uid: number, tab?: SpaceTab) => void;
   onOpenAssets: (tab: AssetTab) => void;
   onOpenTransfer: (uid?: number | null, name?: string) => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (section?: 'general' | 'nav') => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onToggleOriginal: () => void;
   onUpdateUser: (patch: Partial<NsUser>) => void;
@@ -127,19 +160,51 @@ export function TopBar({
     visible: false,
   });
 
-  const allCats = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
-  const visibleCats = allCats.filter((c) => !c.adminOnly || user?.isAdmin);
-  const primaryCats = [
-    { key: 'all', cn_text: '全部' },
-    ...PRIMARY_NAV_KEYS.slice(1)
-      .map((k) => visibleCats.find((c) => c.key === k))
-      .filter((c): c is NsCategory => Boolean(c)),
-  ];
-  const secondaryCats = visibleCats.filter((c) => !PRIMARY_NAV_KEYS.includes(c.key));
+  const allNavOptions = useMemo(
+    () => getAllNavCategoryOptions(categories, user?.isAdmin),
+    [categories, user?.isAdmin]
+  );
+
+  const navOptionMap = useMemo(() => {
+    const map = new Map<string, NavCategoryOption>();
+    for (const opt of allNavOptions) map.set(opt.key, opt);
+    return map;
+  }, [allNavOptions]);
+
+  const primaryCats = useMemo(() => {
+    const requested =
+      Array.isArray(settings.primaryNavKeys) && settings.primaryNavKeys.length > 0
+        ? settings.primaryNavKeys
+        : DEFAULT_PRIMARY_NAV_KEYS;
+    const out: NavCategoryOption[] = [];
+    const seen = new Set<string>();
+    for (const key of requested) {
+      if (seen.has(key)) continue;
+      const opt = navOptionMap.get(key);
+      if (opt) {
+        seen.add(key);
+        out.push(opt);
+      }
+    }
+    if (out.length === 0 && allNavOptions.length > 0) {
+      out.push(allNavOptions[0]);
+    }
+    return out;
+  }, [settings.primaryNavKeys, navOptionMap, allNavOptions]);
+
+  const primaryKeySet = useMemo(() => new Set(primaryCats.map((c) => c.key)), [primaryCats]);
+  const primaryNavSig = useMemo(() => primaryCats.map((c) => c.key).join(','), [primaryCats]);
+
+  const secondaryCats = useMemo(
+    () => allNavOptions.filter((c) => !primaryKeySet.has(c.key)),
+    [allNavOptions, primaryKeySet]
+  );
+  const secondaryAward = secondaryCats.find((c) => c.key === 'award');
+  const secondaryGridCats = secondaryCats.filter((c) => c.key !== 'award');
 
   const isFeedView = !isTier3 && activeView === 'feed';
   const isSecondaryCatActive =
-    isFeedView && !PRIMARY_NAV_KEYS.includes(activeCategory) && activeCategory !== 'search';
+    isFeedView && !primaryKeySet.has(activeCategory) && activeCategory !== 'search';
   const isMoreHighlighted = isSecondaryCatActive || (!isTier3 && activeView !== 'feed') || Boolean(isTier3 && tier3Label);
 
   const moreButtonText = isTier3 && tier3Label
@@ -147,29 +212,23 @@ export function TopBar({
     : !isTier3 && activeView !== 'feed'
       ? COMMUNITY_LABELS[activeView]
       : isSecondaryCatActive
-        ? activeCategory === 'award'
-          ? '精品'
-          : visibleCats.find((c) => c.key === activeCategory)?.cn_text || '更多'
+        ? navOptionMap.get(activeCategory)?.label || '更多'
         : '探索';
 
   const mobileNavLabel = isTier3 && tier3Label
     ? tier3Label
     : !isTier3 && activeView !== 'feed'
       ? COMMUNITY_LABELS[activeView]
-      : activeCategory === 'all'
-        ? '全部'
-        : activeCategory === 'award'
-          ? '精品'
-          : activeCategory === 'search'
-            ? '搜索'
-            : visibleCats.find((c) => c.key === activeCategory)?.cn_text || '探索';
+      : activeCategory === 'search'
+        ? '搜索'
+        : navOptionMap.get(activeCategory)?.label || '探索';
 
   const updateIndicator = () => {
     const wrap = segRef.current;
     if (!wrap) return;
     const activeEl = wrap.querySelector<HTMLElement>('.ns-seg-item.is-active');
     if (!activeEl) {
-      setIndicator((prev) => ({ ...prev, visible: false }));
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
     setIndicator({
@@ -177,6 +236,15 @@ export function TopBar({
       width: activeEl.offsetWidth,
       visible: true,
     });
+    // Gently keep active pill inside horizontal scroll viewport when user pins many categories
+    const pad = 16;
+    const itemLeft = activeEl.offsetLeft;
+    const itemRight = itemLeft + activeEl.offsetWidth;
+    if (itemLeft < wrap.scrollLeft + pad) {
+      wrap.scrollTo({ left: Math.max(0, itemLeft - pad), behavior: 'smooth' });
+    } else if (itemRight > wrap.scrollLeft + wrap.clientWidth - pad) {
+      wrap.scrollTo({ left: itemRight - wrap.clientWidth + pad, behavior: 'smooth' });
+    }
   };
 
   useLayoutEffect(() => {
@@ -186,7 +254,7 @@ export function TopBar({
     const ro = new ResizeObserver(updateIndicator);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [activeView, activeCategory, primaryCats.length, isTier3]);
+  }, [activeView, activeCategory, primaryNavSig, isTier3]);
 
   useEffect(() => {
     if (!accountOpen || !user) return;
@@ -287,7 +355,19 @@ export function TopBar({
 
         {/* Center Nav: Scrollable primary pills + ALWAYS-VISIBLE pinned "探索/更多" button */}
         <div class="ns-nav-center">
-          <nav class="ns-seg-wrap" ref={segRef} aria-label="版块导航">
+          <nav
+            class="ns-seg-wrap"
+            ref={segRef}
+            aria-label="版块导航"
+            onWheel={(e) => {
+              const el = segRef.current;
+              if (!el || el.scrollWidth <= el.clientWidth) return;
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.preventDefault();
+                el.scrollLeft += e.deltaY;
+              }
+            }}
+          >
             <div
               class="ns-seg-indicator"
               style={{
@@ -303,13 +383,13 @@ export function TopBar({
                 class={`ns-seg-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
                 onClick={() => {
                   if (isTier3) {
-                    location.href = cat.key === 'all' ? '/' : `/categories/${cat.key}`;
+                    location.href = getCategoryHref(cat.key);
                   } else {
                     onSelectCategory(cat.key);
                   }
                 }}
               >
-                {cat.cn_text}
+                {cat.label}
               </button>
             ))}
           </nav>
@@ -373,8 +453,8 @@ export function TopBar({
           <button
             type="button"
             class={`ns-icon-btn${user ? ' ns-topbar-gear-logged' : ''}`}
-            onClick={onOpenSettings}
-            title="Apple UI 偏好设置（屏蔽规则、图床、外观）"
+            onClick={() => onOpenSettings('general')}
+            title="Apple UI 偏好设置（自定义顶栏、屏蔽规则、图床、外观）"
             aria-label="界面偏好设置"
           >
             <IconSettings size={17} />
@@ -424,7 +504,20 @@ export function TopBar({
               {/* Left Column: Primary (mobile only) + More Categories + External Links */}
               <div class="ns-mega-col">
                 <div class="ns-mega-mobile-primary">
-                  <div class="ns-spotlight-group-label">主要版块</div>
+                  <div class="ns-mega-section-head">
+                    <span class="ns-spotlight-group-label">固定版块</span>
+                    <button
+                      type="button"
+                      class="ns-mega-customize-btn"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenSettings('nav');
+                      }}
+                    >
+                      <IconEdit size={11} />
+                      <span>自定义</span>
+                    </button>
+                  </div>
                   <div class="ns-cat-mini-grid">
                     {primaryCats.map((cat) => (
                       <button
@@ -433,11 +526,11 @@ export function TopBar({
                         class={`ns-menu-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
                         onClick={() => {
                           setMoreOpen(false);
-                          if (isTier3) location.href = cat.key === 'all' ? '/' : `/categories/${cat.key}`;
+                          if (isTier3) location.href = getCategoryHref(cat.key);
                           else onSelectCategory(cat.key);
                         }}
                       >
-                        <span>{cat.cn_text}</span>
+                        <span>{cat.label}</span>
                         {isFeedView && activeCategory === cat.key && <IconCheck size={13} />}
                       </button>
                     ))}
@@ -445,39 +538,61 @@ export function TopBar({
                   <div class="ns-menu-divider" />
                 </div>
 
-                <div class="ns-spotlight-group-label">更多版块</div>
-                <button
-                  type="button"
-                  class={`ns-menu-item${isFeedView && activeCategory === 'award' ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setMoreOpen(false);
-                    if (isTier3) location.href = '/award';
-                    else onSelectCategory('award');
-                  }}
-                >
-                  <span class="ns-menu-item-left">
-                    <IconSparkles size={15} />
-                    <span>精品推荐</span>
-                  </span>
-                  {isFeedView && activeCategory === 'award' && <IconCheck size={14} />}
-                </button>
-                <div class="ns-cat-mini-grid">
-                  {secondaryCats.map((cat) => (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      class={`ns-menu-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
-                      onClick={() => {
-                        setMoreOpen(false);
-                        if (isTier3) location.href = `/categories/${cat.key}`;
-                        else onSelectCategory(cat.key);
-                      }}
-                    >
-                      <span>{cat.cn_text}</span>
-                      {isFeedView && activeCategory === cat.key && <IconCheck size={13} />}
-                    </button>
-                  ))}
+                <div class="ns-mega-section-head">
+                  <span class="ns-spotlight-group-label">更多版块</span>
+                  <button
+                    type="button"
+                    class="ns-mega-customize-btn ns-mega-customize-desktop"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onOpenSettings('nav');
+                    }}
+                    title="自定义顶部大类导航的版块与顺序"
+                  >
+                    <IconEdit size={11} />
+                    <span>自定义顶栏</span>
+                  </button>
                 </div>
+
+                {secondaryAward && (
+                  <button
+                    type="button"
+                    class={`ns-menu-item${isFeedView && activeCategory === 'award' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      if (isTier3) location.href = '/award';
+                      else onSelectCategory('award');
+                    }}
+                  >
+                    <span class="ns-menu-item-left">
+                      <IconSparkles size={15} />
+                      <span>精品推荐</span>
+                    </span>
+                    {isFeedView && activeCategory === 'award' && <IconCheck size={14} />}
+                  </button>
+                )}
+
+                {secondaryGridCats.length > 0 ? (
+                  <div class="ns-cat-mini-grid">
+                    {secondaryGridCats.map((cat) => (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        class={`ns-menu-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          if (isTier3) location.href = getCategoryHref(cat.key);
+                          else onSelectCategory(cat.key);
+                        }}
+                      >
+                        <span>{cat.label}</span>
+                        {isFeedView && activeCategory === cat.key && <IconCheck size={13} />}
+                      </button>
+                    ))}
+                  </div>
+                ) : !secondaryAward ? (
+                  <div class="ns-mega-all-pinned">全部版块均已固定到顶部导航栏</div>
+                ) : null}
 
                 <div class="ns-menu-divider" />
                 <div class="ns-spotlight-group-label">关于与外链</div>
@@ -871,12 +986,12 @@ export function TopBar({
               class="ns-menu-item"
               onClick={() => {
                 setAccountOpen(false);
-                onOpenSettings();
+                onOpenSettings('general');
               }}
             >
               <span class="ns-menu-item-left">
                 <IconShield size={15} />
-                <span>过滤、广告屏蔽与图床设置</span>
+                <span>顶栏自定义、屏蔽与图床设置</span>
               </span>
             </button>
 

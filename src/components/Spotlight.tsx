@@ -47,7 +47,7 @@ interface SpotlightProps {
   onOpenNewPost: () => void;
   onOpenAssets: (tab: AssetTab) => void;
   onOpenTransfer: (uid?: number | null) => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (section?: 'general' | 'nav') => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onToggleSetting: (patch: Partial<AppleUiSettings>) => void;
   onToggleOriginal: () => void;
@@ -260,11 +260,18 @@ export function Spotlight({
         run: () => onToggleSetting({ adBlockEnabled: !settings.adBlockEnabled }),
       },
       {
+        id: 'customize-nav',
+        label: '自定义顶部大类导航',
+        hint: '增删与拖拽排序',
+        icon: <IconSparkles size={15} />,
+        run: () => onOpenSettings('nav'),
+      },
+      {
         id: 'settings',
         label: '过滤规则、广告屏蔽与 NodeImage 设置',
         hint: '偏好设置',
         icon: <IconSettings size={15} />,
-        run: () => onOpenSettings(),
+        run: () => onOpenSettings('general'),
       },
       {
         id: 'original',

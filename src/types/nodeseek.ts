@@ -328,6 +328,7 @@ export interface KeywordFilterRule {
 export interface AppleUiSettings {
   enabled: boolean;
   theme: ThemeMode;
+  primaryNavKeys: string[];
   adBlockEnabled: boolean;
   hidePromotionInAll: boolean;
   hideSoldPosts: boolean;
