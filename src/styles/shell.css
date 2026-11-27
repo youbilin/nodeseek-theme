@@ -1062,6 +1062,49 @@
   flex-shrink: 0;
 }
 
+.ns-space-avatar {
+  display: block;
+  margin: 0 auto 10px;
+  cursor: zoom-in;
+  transition: transform 160ms var(--ns-ease-spring), box-shadow 160ms ease;
+}
+
+.ns-space-avatar:hover {
+  transform: scale(1.04);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.ns-space-readme {
+  margin: 12px auto 0;
+  padding: 10px 14px;
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-bg-elevated);
+  box-shadow: 0 0 0 0.5px var(--ns-border-hairline);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ns-text-secondary);
+  overflow-x: auto;
+}
+
+.ns-space-readme p {
+  margin: 0 0 6px;
+}
+
+.ns-space-readme p:last-child {
+  margin-bottom: 0;
+}
+
+.ns-space-readme img:not(.sticker) {
+  max-height: 240px;
+  margin: 6px auto;
+  border-radius: 8px;
+}
+
+.ns-space-readme a img:not(.sticker) {
+  cursor: pointer;
+}
+
 .ns-micro-badge.is-lottery {
   background: var(--ns-amber-soft);
   color: var(--ns-amber);

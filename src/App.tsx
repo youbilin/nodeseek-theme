@@ -1482,6 +1482,7 @@ export function App() {
         extendedLevelEnabled={settings.extendedLevelEnabled}
         onClose={handleCloseSpace}
         onOpenPost={handleOpenPost}
+        onOpenLightbox={(images, index) => setLightbox({ images, index })}
         onMessageUser={(uid) => {
           setSpaceState((s) => ({ ...s, uid: null }));
           handleOpenInbox('message', uid);

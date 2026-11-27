@@ -20,6 +20,7 @@ import {
   peekCachedUserDiscussions,
   peekCachedUserInfo,
   prefetchPostPage,
+  renderBasicMarkdown,
 } from '../services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import { getRoleTagClass } from '../services/user-badges';
@@ -40,6 +41,7 @@ interface SpaceSheetProps {
   extendedLevelEnabled?: boolean;
   onClose: () => void;
   onOpenPost: (postId: number, title?: string, floor?: number) => void;
+  onOpenLightbox: (images: string[], index: number) => void;
   onMessageUser: (uid: number) => void;
   onTransferUser: (uid: number, name?: string) => void;
   onOpenAssets: (tab: AssetTab) => void;
@@ -85,6 +87,7 @@ export function SpaceSheet({
   extendedLevelEnabled = true,
   onClose,
   onOpenPost,
+  onOpenLightbox,
   onMessageUser,
   onTransferUser,
   onOpenAssets,
@@ -284,6 +287,14 @@ export function SpaceSheet({
         : collections.length;
   const hasNextPage = currentItemsCount >= 15;
 
+  const readmeHtml = useMemo(() => {
+    const raw = (activeProfile?.readme || '').trim();
+    if (!raw) return '';
+    // Avoid duplicating identical single-line plain bio if readme === bio
+    if (activeProfile?.bio && raw === activeProfile.bio.trim()) return '';
+    return renderBasicMarkdown(raw);
+  }, [activeProfile?.readme, activeProfile?.bio]);
+
   const isOpen = uid !== null;
 
   return (
@@ -314,12 +325,13 @@ export function SpaceSheet({
           {uid && (
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <img
-                class="ns-avatar"
+                class="ns-avatar ns-space-avatar"
                 src={`/avatar/${uid}.png`}
                 alt={activeProfile?.member_name || ''}
                 width={72}
                 height={72}
-                style={{ display: 'block', margin: '0 auto 10px' }}
+                onClick={() => onOpenLightbox([`/avatar/${uid}.png`], 0)}
+                title="点击放大查看头像"
               />
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <span style={{ fontSize: '19px', fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -380,6 +392,32 @@ export function SpaceSheet({
                 <p style={{ fontSize: '13px', color: 'var(--ns-text-secondary)', margin: '8px auto 0', maxWidth: '42ch' }}>
                   {activeProfile.bio}
                 </p>
+              )}
+
+              {readmeHtml && (
+                <div
+                  class="ns-space-readme ns-prose"
+                  onClick={(e) => {
+                    const t = e.target as HTMLElement | null;
+                    if (!t) return;
+                    // Only open lightbox for standalone images (let clickable badge links navigate normally)
+                    if (t.tagName === 'IMG' && !t.classList.contains('sticker') && !t.closest('a')) {
+                      e.preventDefault();
+                      onOpenLightbox([(t as HTMLImageElement).src], 0);
+                      return;
+                    }
+                    const link = t.closest('a');
+                    if (!link) return;
+                    const href = link.getAttribute('href') || '';
+                    const pm = /^(?:https?:\/\/(?:www\.)?nodeseek\.com)?\/post-(\d+)-\d+(?:#(\d+))?/.exec(href);
+                    if (pm) {
+                      e.preventDefault();
+                      onClose();
+                      onOpenPost(parseInt(pm[1], 10), undefined, pm[2] ? parseInt(pm[2], 10) : undefined);
+                    }
+                  }}
+                  dangerouslySetInnerHTML={{ __html: readmeHtml }}
+                />
               )}
 
               {!isMe && me && (

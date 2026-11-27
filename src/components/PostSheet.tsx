@@ -446,7 +446,13 @@ export function PostSheet({
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
-    if (target.tagName === 'IMG' && !target.classList.contains('sticker')) {
+    // Only open Lightbox for content images inside .ns-prose (NEVER intercept author/commenter .ns-avatar!)
+    if (
+      target.tagName === 'IMG' &&
+      !target.classList.contains('sticker') &&
+      !target.classList.contains('ns-avatar') &&
+      Boolean(target.closest('.ns-prose'))
+    ) {
       e.preventDefault();
       const clickedSrc = (target as HTMLImageElement).src;
       const allImgs = Array.from(

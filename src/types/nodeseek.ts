@@ -317,6 +317,7 @@ export interface NsSpaceProfile {
   coin?: number;
   stardust?: number;
   bio?: string;
+  readme?: string;
   created_at?: string;
   created_at_str?: string;
   nPost?: number;

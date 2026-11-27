@@ -1444,7 +1444,7 @@ export async function apiUserInfo(uid: number, force = false): Promise<NsSpacePr
     if (cached) return cached;
   }
   const res = await fetchJson<{ success?: boolean; detail?: NsSpaceProfile; data?: NsSpaceProfile } & Partial<NsSpaceProfile>>(
-    `/api/account/getInfo/${uid}`
+    `/api/account/getInfo/${uid}?readme=1`
   );
   const p = res.detail || res.data || (res.member_id ? (res as NsSpaceProfile) : null);
   if (p) {
@@ -2004,17 +2004,31 @@ function renderMarkdownSegment(md: string): string {
   text = text.replace(/^# (.+)$/gm, '<h1>$1</h1>');
   text = text.replace(/^&gt; ?(.+)$/gm, '<blockquote><p>$1</p></blockquote>');
 
-  text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, alt, src) => {
-    return `<img src="${src}" alt="${alt || 'image'}" loading="lazy" class="ns-md-img" />`;
-  });
+  // Markdown images: ![alt](url) or ![alt](url "title")
+  const imgTokens: string[] = [];
+  text = text.replace(
+    /!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)(?:\s+(?:&quot;[^&]*&quot;|'[^']*'))?\)/g,
+    (_, alt, src) => {
+      const idx = imgTokens.length;
+      imgTokens.push(`<img src="${src}" alt="${alt || 'image'}" loading="lazy" class="ns-md-img" />`);
+      return `@@MDIMG_${idx}@@`;
+    }
+  );
 
-  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, label, href) => {
-    const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
-    const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
-    return `<a href="${href}"${target}>${label}</a>`;
-  });
+  // Markdown links: [label](url) or [label](url "title") — supports nested images like [![alt](img)](href "title")!
+  text = text.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\)/g,
+    (_, label, href, title1, title2) => {
+      const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
+      const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
+      const title = title1 || title2;
+      const titleAttr = title ? ` title="${title}"` : '';
+      return `<a href="${href}"${target}${titleAttr}>${label}</a>`;
+    }
+  );
 
   text = text.replace(/(^|[\s(>])(https?:\/\/[^\s<)"]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
   text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
