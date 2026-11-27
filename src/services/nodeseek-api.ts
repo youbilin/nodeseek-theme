@@ -1,0 +1,1471 @@
+import type {
+  NsAttendanceBoardRow,
+  NsCategory,
+  NsCommentItem,
+  NsCreditRow,
+  NsDirectMessage,
+  NsFanMember,
+  NsFriendItem,
+  NsMemberCardItem,
+  NsMessageSummary,
+  NsNotificationItem,
+  NsPageConfig,
+  NsPostDetail,
+  NsPostListItem,
+  NsProviderItem,
+  NsRotateTopic,
+  NsRulingItem,
+  NsSpaceProfile,
+  NsStardustRow,
+  NsTodayProgress,
+  NsUnreadCounts,
+  NsVoteInfo,
+  SortMode,
+  StickerGroup,
+} from '../types/nodeseek';
+
+import { ansiToHtml } from '../utils/rich-render';
+
+/* ── Official NodeSeek Stickers ───────────────────────────────────────────── */
+export const STICKER_GROUPS: StickerGroup[] = [
+  {
+    group: 'ac',
+    cn_text: 'AC娘',
+    files: [
+      ...Array.from({ length: 54 }, (_, i) => `${String(i + 1).padStart(2, '0')}.png`),
+      ...Array.from({ length: 40 }, (_, i) => `${1001 + i}.png`),
+      ...Array.from({ length: 55 }, (_, i) => `${2001 + i}.png`),
+    ],
+  },
+  {
+    group: 'yct',
+    cn_text: '洋葱头',
+    files: Array.from({ length: 22 }, (_, i) => `${String(i + 1).padStart(3, '0')}.gif`),
+  },
+  {
+    group: 'xhj',
+    cn_text: '小黄鸡',
+    files: [
+      '001.png','002.png','003.png','004.gif','005.png','006.png','007.png','008.gif',
+      '009.gif','010.gif','011.png','012.gif','013.gif','014.gif','015.gif','016.gif',
+      '017.gif','018.gif','019.gif','020.gif','021.gif','022.png','023.gif','024.png',
+      '025.png','026.gif','027.gif','028.gif','029.gif','030.gif','031.png','032.png',
+    ],
+  },
+  {
+    group: 'emoji',
+    cn_text: 'Fluent',
+    is_video: true,
+    files: Array.from({ length: 49 }, (_, i) => String(i).padStart(2, '0')),
+  },
+];
+
+export function stickerMarkdown(group: string, file: string): string {
+  const stem = file.replace(/\.[^.]+$/, '');
+  return `:${group}${stem}:`;
+}
+
+export function stickerPreviewUrl(group: string, file: string, isVideo?: boolean): string {
+  if (isVideo) return `/static/image/sticker/${group}/${file}.webm`;
+  return `/static/image/sticker/${group}/${file}`;
+}
+
+/* ── CSRF Token & Concurrency-limited Fetch Queue ─────────────────────────── */
+export function generateCsrfToken(len = 16): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+  return out;
+}
+
+const MAX_CONCURRENCY = 4;
+let activeRequests = 0;
+interface QueuedTask {
+  run: () => void;
+  cancel: () => void;
+  signal?: AbortSignal;
+}
+const waitQueue: QueuedTask[] = [];
+
+export function isAbortError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  if (err instanceof Error && (err.name === 'AbortError' || err.message === 'ABORTED')) return true;
+  return false;
+}
+
+async function withConcurrency<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (activeRequests >= MAX_CONCURRENCY) {
+    await new Promise<void>((resolve, reject) => {
+      const task: QueuedTask = {
+        run: () => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        },
+        cancel: () => {
+          signal?.removeEventListener('abort', onAbort);
+          reject(new DOMException('Aborted', 'AbortError'));
+        },
+        signal,
+      };
+      const onAbort = () => {
+        const idx = waitQueue.indexOf(task);
+        if (idx >= 0) waitQueue.splice(idx, 1);
+        task.cancel();
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      waitQueue.push(task);
+    });
+  }
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  activeRequests++;
+  try {
+    return await fn();
+  } finally {
+    activeRequests--;
+    while (waitQueue.length > 0) {
+      const next = waitQueue.shift()!;
+      if (next.signal?.aborted) {
+        next.cancel();
+        continue;
+      }
+      next.run();
+      break;
+    }
+  }
+}
+
+/* ── Small TTL LRU Cache ──────────────────────────────────────────────────── */
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const htmlCache = new Map<string, CacheEntry<unknown>>();
+
+function cacheGet<T>(key: string): T | null {
+  const hit = htmlCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    htmlCache.delete(key);
+    return null;
+  }
+  return hit.value as T;
+}
+
+function cacheSet<T>(key: string, value: T, ttlMs = 30_000): void {
+  if (htmlCache.size > 60) {
+    const oldest = htmlCache.keys().next().value;
+    if (oldest) htmlCache.delete(oldest);
+  }
+  htmlCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+export function invalidateCache(prefix?: string): void {
+  if (!prefix) {
+    htmlCache.clear();
+    return;
+  }
+  for (const k of htmlCache.keys()) {
+    if (k.startsWith(prefix)) htmlCache.delete(k);
+  }
+}
+
+/* ── Decode NodeSeek #temp-script Base64 JSON ─────────────────────────────── */
+function b64DecodeUnicode(str: string): string {
+  return decodeURIComponent(
+    atob(str.trim())
+      .split('')
+      .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+      .join('')
+  );
+}
+
+export function extractConfigFromDoc(doc: Document): NsPageConfig | null {
+  const el = doc.getElementById('temp-script');
+  if (!el || !el.textContent) return null;
+  try {
+    return JSON.parse(b64DecodeUnicode(el.textContent)) as NsPageConfig;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sandbox-safe runtime page config reader.
+ * In Tampermonkey / Violentmonkey / ScriptCat with @grant, `window.__config__` is isolated
+ * from the page global; reading `unsafeWindow.__config__` + `#temp-script` avoids losing login state.
+ */
+export function getRuntimePageConfig(): NsPageConfig {
+  let fromUnsafe: NsPageConfig | undefined;
+  try {
+    if (typeof unsafeWindow !== 'undefined' && unsafeWindow && unsafeWindow.__config__) {
+      fromUnsafe = unsafeWindow.__config__;
+    }
+  } catch {
+    // ignore restricted sandbox access
+  }
+
+  let fromWindow: NsPageConfig | undefined;
+  try {
+    if (typeof window !== 'undefined' && window.__config__) {
+      fromWindow = window.__config__;
+    }
+  } catch {
+    // ignore
+  }
+
+  const fromTemp = extractConfigFromDoc(document) || undefined;
+  if (!fromTemp && !fromWindow && !fromUnsafe) return {};
+  return {
+    ...(fromTemp || {}),
+    ...(fromWindow || {}),
+    ...(fromUnsafe || {}),
+  };
+}
+
+/**
+ * Fallback session/config hydrator for environments where unsafeWindow is unavailable
+ * and NodeSeek already deleted #temp-script before the userscript ran.
+ */
+let fallbackConfigPromise: Promise<NsPageConfig | null> | null = null;
+export async function fetchRuntimePageConfigFallback(): Promise<NsPageConfig | null> {
+  if (fallbackConfigPromise) return fallbackConfigPromise;
+  fallbackConfigPromise = (async () => {
+    try {
+      const targetUrl = `${location.pathname || '/'}${location.search || ''}`;
+      const { config } = await fetchDoc(targetUrl);
+      if (config) return config;
+      const home = await fetchDoc('/');
+      return home.config;
+    } catch {
+      return null;
+    } finally {
+      fallbackConfigPromise = null;
+    }
+  })();
+  return fallbackConfigPromise;
+}
+
+const freshConfigListeners = new Set<(cfg: NsPageConfig) => void>();
+
+export function subscribeFreshConfig(cb: (cfg: NsPageConfig) => void): () => void {
+  freshConfigListeners.add(cb);
+  return () => {
+    freshConfigListeners.delete(cb);
+  };
+}
+
+function emitFreshConfig(cfg: NsPageConfig | null): void {
+  if (!cfg) return;
+  freshConfigListeners.forEach((cb) => {
+    try {
+      cb(cfg);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+async function fetchDoc(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ doc: Document; config: NsPageConfig | null; finalUrl: string }> {
+  return withConcurrency(async () => {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      signal,
+    });
+    if (res.status === 403 || res.status === 503) {
+      throw new Error('CF_CHALLENGE');
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const html = await res.text();
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    if (html.includes('cf-challenge') && !html.includes('nsk-head')) {
+      throw new Error('CF_CHALLENGE');
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const config = extractConfigFromDoc(doc);
+    emitFreshConfig(config);
+    return { doc, config, finalUrl: res.url };
+  }, signal);
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  return withConcurrency(async () => {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers || {}),
+      },
+    });
+    if (res.status === 403) {
+      throw new Error('请求被拒绝或需要重新验证，请刷新页面重试');
+    }
+    if (!res.ok) {
+      throw new Error(`请求失败 (HTTP ${res.status})`);
+    }
+    const data = (await res.json()) as T;
+    return data;
+  }, init?.signal ?? undefined);
+}
+
+/* ── Parse Post List from Document ────────────────────────────────────────── */
+function parseIntSafe(text: string | null | undefined): number {
+  if (!text) return 0;
+  const cleaned = text.replace(/[^\d]/g, '');
+  return cleaned ? parseInt(cleaned, 10) : 0;
+}
+
+export function parsePostListFromDoc(doc: Document): {
+  items: NsPostListItem[];
+  maxPage: number;
+  currentPage: number;
+} {
+  const items: NsPostListItem[] = [];
+  const seen = new Set<number>();
+
+  const listEls = doc.querySelectorAll('ul.post-list:not(.topic-carousel-panel) > li.post-list-item');
+
+  listEls.forEach((li) => {
+    const titleLink = li.querySelector<HTMLAnchorElement>('.post-title a[href*="/post-"]');
+    if (!titleLink) return;
+    const href = titleLink.getAttribute('href') || '';
+    const postMatch = /\/post-(\d+)-/.exec(href);
+    if (!postMatch) return;
+    const postId = parseInt(postMatch[1], 10);
+    if (seen.has(postId)) return;
+    seen.add(postId);
+
+    const avatarImg = li.querySelector<HTMLImageElement>('img.avatar-normal, img[data-uid]');
+    const authorLink = li.querySelector<HTMLAnchorElement>('.info-author a, a[href^="/space/"]');
+    const authorHref = authorLink?.getAttribute('href') || '';
+    const authorUidMatch = /\/space\/(\d+)/.exec(authorHref);
+    const authorUid = authorUidMatch
+      ? parseInt(authorUidMatch[1], 10)
+      : parseInt(avatarImg?.getAttribute('data-uid') || '0', 10);
+    const authorName = (authorLink?.textContent || avatarImg?.alt || '未知用户').trim();
+    const authorAvatar = avatarImg?.getAttribute('src') || (authorUid ? `/avatar/${authorUid}.png` : '');
+
+    const viewsEl = li.querySelector('.info-views span');
+    const commentsEl = li.querySelector('.info-comments-count span');
+    const lastCommenterEl = li.querySelector<HTMLAnchorElement>('.info-last-commenter a');
+    const lastCommenterMatch = /\/space\/(\d+)/.exec(lastCommenterEl?.getAttribute('href') || '');
+    const timeLinkEl = li.querySelector<HTMLAnchorElement>('.info-last-comment-time');
+    const timeEl = li.querySelector<HTMLTimeElement>('.info-last-comment-time time, time');
+    const catEl = li.querySelector<HTMLAnchorElement>('a.post-category');
+    const catHref = catEl?.getAttribute('href') || '';
+    const catKeyMatch = /\/categories\/([^/?#]+)/.exec(catHref);
+
+    const titleWrap = li.querySelector('.post-title');
+    const titleHtml = titleWrap?.innerHTML || '';
+    const isPinned =
+      Boolean(titleWrap?.querySelector('[title="置顶"], .sticky, use[href="#pin"], use[href="#pushpin"]')) ||
+      titleHtml.includes('置顶');
+    const isAward =
+      Boolean(titleWrap?.querySelector('[title="精华"], [title="推荐"], [title="推荐阅读"], use[href="#diamonds"]')) ||
+      titleHtml.includes('#diamonds');
+
+    let rankLimit: number | undefined;
+    let isLocked = false;
+    titleWrap?.querySelectorAll('span, div').forEach((badge) => {
+      const hasLockSvg = Boolean(badge.querySelector('use[href="#lock"], use[href="#locking"]'));
+      const txt = (badge.textContent || '').trim();
+      const titleAttr = badge.getAttribute('title') || '';
+      const rankMatch = /^(?:Lv\s*)?(\d+)$/i.exec(txt) || /Lv\s*(\d+)|(\d+)\s*级/i.exec(titleAttr);
+      if (rankMatch) {
+        rankLimit = parseInt(rankMatch[1] || rankMatch[2], 10);
+      } else if (
+        titleAttr.includes('锁定') ||
+        titleAttr.toLowerCase().includes('locked') ||
+        txt === '只读' ||
+        (hasLockSvg && !txt)
+      ) {
+        isLocked = true;
+      }
+    });
+
+    items.push({
+      postId,
+      title: (titleLink.textContent || '').trim(),
+      href,
+      authorUid,
+      authorName,
+      authorAvatar,
+      views: parseIntSafe(viewsEl?.textContent),
+      commentsCount: parseIntSafe(commentsEl?.textContent),
+      lastCommenterName: lastCommenterEl?.textContent?.trim() || undefined,
+      lastCommenterUid: lastCommenterMatch ? parseInt(lastCommenterMatch[1], 10) : undefined,
+      lastActiveIso: timeEl?.getAttribute('datetime') || undefined,
+      lastActiveRel: (timeEl?.textContent || '').trim(),
+      lastCommentLink: timeLinkEl?.getAttribute('href') || undefined,
+      categoryKey: catKeyMatch ? catKeyMatch[1] : '',
+      categoryName: (catEl?.textContent || '').trim(),
+      isPinned,
+      isAward,
+      isLocked,
+      isBlocked: li.classList.contains('blocked') || li.getAttribute('data-blocked') === 'true',
+      rankLimit,
+    });
+  });
+
+  let maxPage = 1;
+  let currentPage = 1;
+  const pager = doc.querySelector('.nsk-pager');
+  if (pager) {
+    const curEl = pager.querySelector('.pager-cur');
+    if (curEl) currentPage = parseIntSafe(curEl.textContent) || 1;
+    pager.querySelectorAll('.pager-pos').forEach((el) => {
+      const n = parseIntSafe(el.textContent);
+      if (n > maxPage) maxPage = n;
+    });
+  }
+
+  return { items, maxPage, currentPage };
+}
+
+export function buildFeedUrl(category: string, page: number, sort: SortMode, searchQuery?: string): string {
+  const qs = sort === 'postTime' ? 'sortBy=postTime' : '';
+  if (category === 'search' && searchQuery) {
+    const params = new URLSearchParams({ q: searchQuery });
+    if (page > 1) params.set('page', String(page));
+    if (sort === 'postTime') params.set('sortBy', 'postTime');
+    return `/search?${params.toString()}`;
+  }
+  if (category === 'award') {
+    const base = page > 1 ? `/award/page-${page}` : '/award';
+    return qs ? `${base}?${qs}` : base;
+  }
+  if (category === 'all' || !category) {
+    const base = page > 1 ? `/page-${page}` : '/';
+    return qs ? `${base}?${qs}` : base;
+  }
+  const base = page > 1 ? `/categories/${category}/page-${page}` : `/categories/${category}`;
+  return qs ? `${base}?${qs}` : base;
+}
+
+export interface FeedPageResult {
+  items: NsPostListItem[];
+  rotateTopics: NsRotateTopic[];
+  maxPage: number;
+  currentPage: number;
+  categories?: NsCategory[];
+}
+
+export function peekCachedFeedPage(
+  category: string,
+  page: number,
+  sort: SortMode,
+  searchQuery?: string
+): FeedPageResult | null {
+  const url = buildFeedUrl(category, page, sort, searchQuery);
+  return cacheGet<FeedPageResult>(`feed:${url}`);
+}
+
+export function seedFeedCache(
+  category: string,
+  page: number,
+  sort: SortMode,
+  result: FeedPageResult,
+  searchQuery?: string
+): void {
+  const url = buildFeedUrl(category, page, sort, searchQuery);
+  cacheSet(`feed:${url}`, result, 45_000);
+}
+
+export async function fetchFeedPage(
+  category: string,
+  page: number,
+  sort: SortMode,
+  options?: { searchQuery?: string; force?: boolean; signal?: AbortSignal }
+): Promise<FeedPageResult> {
+  const url = buildFeedUrl(category, page, sort, options?.searchQuery);
+  const cacheKey = `feed:${url}`;
+  if (!options?.force) {
+    const cached = cacheGet<FeedPageResult>(cacheKey);
+    if (cached) return cached;
+  }
+  const { doc, config } = await fetchDoc(url, options?.signal);
+  const parsed = parsePostListFromDoc(doc);
+  const res: FeedPageResult = {
+    ...parsed,
+    rotateTopics: config?.rotateTopics || [],
+    categories: config?.allCategory,
+  };
+  cacheSet(cacheKey, res, 45_000);
+  return res;
+}
+
+/* ── Parse Post Detail & Comments (+ Embedded Vote IDs) ───────────────────── */
+export function extractVoteIdsFromHtml(html: string): number[] {
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  const rx = /data-href=["']nsapp:\/\/vote\?[^"']*id=(\d+)[^"']*["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(html)) !== null) {
+    const id = parseInt(m[1], 10);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | null): NsPostDetail | null {
+  const pd = config?.postData;
+  if (!pd) return null;
+
+  const htmlByCommentId = new Map<number, string>();
+  const htmlByFloor = new Map<number, string>();
+  const voteIds: number[] = [];
+  const seenVotes = new Set<number>();
+
+  doc.querySelectorAll('.content-item').forEach((item) => {
+    const cid = parseInt(item.getAttribute('data-comment-id') || '0', 10);
+    const floor = parseInt(item.getAttribute('id') || '-1', 10);
+    const article = item.querySelector('article.post-content');
+    if (!article) return;
+    const html = article.innerHTML;
+    // If live page's xterm.js already mutated the DOM (direct landing on an ANSI/NodeQuality post),
+    // skip copying dead xterm DOM so we cleanly render from c.markdown with our ANSI + Magic Tabs renderer!
+    const mutatedByXterm = Boolean(article.querySelector('.terminal-container, .xterm'));
+    if (!mutatedByXterm) {
+      if (cid) htmlByCommentId.set(cid, html);
+      if (floor >= 0) htmlByFloor.set(floor, html);
+    }
+    for (const vid of extractVoteIdsFromHtml(html)) {
+      if (!seenVotes.has(vid)) {
+        seenVotes.add(vid);
+        voteIds.push(vid);
+      }
+    }
+  });
+
+  // Also scan markdown for nsapp://vote?id=... in case DOM didn't carry data-href
+  for (const c of pd.comments || []) {
+    const mdRx = /nsapp:\/\/vote\?[^\s)"']*id=(\d+)/gi;
+    let m: RegExpExecArray | null;
+    while ((m = mdRx.exec(c.markdown || '')) !== null) {
+      const id = parseInt(m[1], 10);
+      if (id && !seenVotes.has(id)) {
+        seenVotes.add(id);
+        voteIds.push(id);
+      }
+    }
+  }
+
+  const comments: NsCommentItem[] = (pd.comments || []).map((c) => ({
+    ...c,
+    html:
+      htmlByCommentId.get(c.commentId) ??
+      htmlByFloor.get(c.floorIndex) ??
+      renderBasicMarkdown(c.markdown || ''),
+  }));
+
+  const hasVote = voteIds.length > 0 || Boolean(doc.querySelector('.vote-wrapper, [data-vote-id], .nsk-vote'));
+
+  return {
+    postId: pd.postId,
+    title: pd.title,
+    category: pd.category,
+    categoryWord: pd.categoryWord,
+    categoryLink: pd.categoryLink,
+    postPage: pd.postPage || 1,
+    postPageCount: pd.postPageCount || 1,
+    rank: pd.rank || 0,
+    views: parseIntSafe(String(pd.views)),
+    collectionCount: pd.collectionCount || 0,
+    collected: Boolean(pd.collected),
+    op: pd.op,
+    locked: pd.locked || 0,
+    award: pd.award || 0,
+    comments,
+    hasVote,
+    voteIds,
+  };
+}
+
+export function peekCachedPostPage(postId: number, page = 1): NsPostDetail | null {
+  return cacheGet<NsPostDetail>(`post:${postId}:${page}`);
+}
+
+export function seedPostCache(post: NsPostDetail): void {
+  cacheSet(`post:${post.postId}:${post.postPage || 1}`, post, 45_000);
+}
+
+export async function fetchPostPage(
+  postId: number,
+  page = 1,
+  force = false,
+  signal?: AbortSignal
+): Promise<NsPostDetail> {
+  const url = `/post-${postId}-${page}`;
+  const cacheKey = `post:${postId}:${page}`;
+  if (!force) {
+    const cached = cacheGet<NsPostDetail>(cacheKey);
+    if (cached) return cached;
+  }
+  const { doc, config } = await fetchDoc(url, signal);
+  const parsed = parsePostDetailFromDoc(doc, config);
+  if (!parsed) {
+    throw new Error('该帖子可能需要更高权限查看或已被删除');
+  }
+  cacheSet(cacheKey, parsed, 45_000);
+  return parsed;
+}
+
+/* ── Vote APIs (Inline Polls in PostSheet) ────────────────────────────────── */
+export async function apiVoteInfo(voteId: number): Promise<NsVoteInfo | null> {
+  const res = await fetchJson<{ success: boolean; vote?: NsVoteInfo; message?: string }>(
+    `/api/vote/info/${voteId}`
+  );
+  if (!res.success || !res.vote) return null;
+  return res.vote;
+}
+
+export async function apiVoteSubmit(ids: number[]): Promise<{ success: boolean; message?: string }> {
+  return fetchJson('/api/vote/voteforitem', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+}
+
+/* ── Reactions & Post Actions ─────────────────────────────────────────────── */
+export async function apiUpvote(commentId: number): Promise<{ success: boolean; current?: number; message?: string }> {
+  return fetchJson('/api/statistics/upvote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commentId, action: 'add' }),
+  });
+}
+
+export async function apiLikeOrDislike(
+  commentId: number,
+  type: 'like' | 'dislike'
+): Promise<{ success: boolean; current?: number; coin?: number; message?: string }> {
+  return fetchJson(`/api/statistics/${type}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commentId, action: 'add' }),
+  });
+}
+
+export async function apiToggleCollection(
+  postId: number,
+  collected: boolean
+): Promise<{ success: boolean; message?: string; postCollectionCount?: number }> {
+  return fetchJson('/api/statistics/collection', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postId, action: collected ? 'remove' : 'add' }),
+  });
+}
+
+export async function apiPinComment(
+  postId: number,
+  commentId: number,
+  pined: boolean
+): Promise<{ success: boolean; message?: string }> {
+  return fetchJson('/api/content/pin-comment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postId, commentId, action: pined ? 'remove' : 'add' }),
+  });
+}
+
+/* ── Content Write APIs (Comment / New Discussion / Edit) ─────────────────── */
+export async function apiNewComment(
+  postId: number,
+  content: string
+): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
+  invalidateCache(`post:${postId}:`);
+  return fetchJson('/api/content/new-comment', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ content, mode: 'new-comment', postId }),
+  });
+}
+
+export async function apiNewDiscussion(payload: {
+  title: string;
+  content: string;
+  category: string;
+  rank: number;
+}): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
+  invalidateCache('feed:');
+  return fetchJson('/api/content/new-discussion', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ ...payload, mode: 'new-discussion' }),
+  });
+}
+
+export async function apiEditDiscussion(payload: {
+  postId: number;
+  title: string;
+  content: string;
+  rank: number;
+}): Promise<{ success: boolean; message?: string }> {
+  invalidateCache(`post:${payload.postId}:`);
+  return fetchJson('/api/content/edit-discussion', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ ...payload, mode: 'edit-discussion' }),
+  });
+}
+
+export async function apiEditComment(payload: {
+  commentId: number;
+  content: string;
+  postId: number;
+}): Promise<{ success: boolean; message?: string }> {
+  invalidateCache(`post:${payload.postId}:`);
+  return fetchJson('/api/content/edit-comment', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ commentId: payload.commentId, content: payload.content, mode: 'edit-comment' }),
+  });
+}
+
+/* ── Inbox: Unread, Mentions, Replies, Direct Messages ────────────────────── */
+export async function apiUnreadCount(): Promise<NsUnreadCounts | null> {
+  try {
+    const res = await fetchJson<{
+      success?: boolean;
+      unreadCount?: NsUnreadCounts;
+      unViewedCount?: NsUnreadCounts;
+      message?: number;
+      atMe?: number;
+      reply?: number;
+      all?: number;
+    }>('/api/notification/unread-count');
+    const obj = res.unreadCount || res.unViewedCount;
+    if (obj) {
+      return {
+        message: Number(obj.message || 0),
+        atMe: Number(obj.atMe || 0),
+        reply: Number(obj.reply || 0),
+        all: Number(obj.all || 0),
+      };
+    }
+    if (typeof res.all === 'number') {
+      return {
+        message: res.message || 0,
+        atMe: res.atMe || 0,
+        reply: res.reply || 0,
+        all: res.all || 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiAtMeList(): Promise<NsNotificationItem[]> {
+  const res = await fetchJson<{ success: boolean; data?: NsNotificationItem[]; message?: string }>(
+    '/api/notification/at-me/list'
+  );
+  return res.data || [];
+}
+
+export async function apiReplyToMeList(): Promise<NsNotificationItem[]> {
+  const res = await fetchJson<{ success: boolean; data?: NsNotificationItem[]; message?: string }>(
+    '/api/notification/reply-to-me/list'
+  );
+  return res.data || [];
+}
+
+export async function apiMarkAllRead(channel: 'at-me' | 'reply-to-me' | 'message'): Promise<boolean> {
+  const res = await fetchJson<{ success: boolean }>(`/api/notification/${channel}/markViewed?all=true`, {
+    method: 'POST',
+  });
+  return Boolean(res.success);
+}
+
+export async function apiMarkOneRead(
+  channel: 'at-me' | 'reply-to-me',
+  id: number
+): Promise<boolean> {
+  try {
+    const res = await fetchJson<{ success: boolean }>(`/api/notification/${channel}/markViewed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    return Boolean(res.success);
+  } catch {
+    return false;
+  }
+}
+
+export async function apiMessageList(): Promise<NsMessageSummary[]> {
+  const res = await fetchJson<{ success: boolean; msgArray?: NsMessageSummary[]; data?: NsMessageSummary[] }>(
+    '/api/notification/message/list'
+  );
+  return res.msgArray || res.data || [];
+}
+
+export async function apiMessagesWith(uid: number): Promise<{
+  talkTo?: { member_id: number; member_name: string };
+  msgArray: NsDirectMessage[];
+}> {
+  const res = await fetchJson<{
+    success: boolean;
+    talkTo?: { member_id: number; member_name: string };
+    msgArray?: NsDirectMessage[];
+  }>(`/api/notification/message/with/${uid}`);
+  return { talkTo: res.talkTo, msgArray: res.msgArray || [] };
+}
+
+export async function apiSendMessage(
+  receiverUid: number,
+  content: string,
+  markdown = true
+): Promise<{ success: boolean; message?: string }> {
+  return fetchJson('/api/notification/message/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receiverUid, content, markdown }),
+  });
+}
+
+/* ── User Space, Follow, Progress, Attendance, Credit, Stardust, Blocklist ── */
+export async function apiUserInfo(uid: number): Promise<NsSpaceProfile | null> {
+  const res = await fetchJson<{ success?: boolean; detail?: NsSpaceProfile; data?: NsSpaceProfile } & Partial<NsSpaceProfile>>(
+    `/api/account/getInfo/${uid}`
+  );
+  const p = res.detail || res.data || (res.member_id ? (res as NsSpaceProfile) : null);
+  return p || null;
+}
+
+export async function apiUserDiscussions(
+  uid: number,
+  page = 1
+): Promise<Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>> {
+  const res = await fetchJson<{
+    success: boolean;
+    discussions?: Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>;
+  }>(`/api/content/list-discussions?uid=${uid}&page=${page}`);
+  return res.discussions || [];
+}
+
+export async function apiUserComments(
+  uid: number,
+  page = 1
+): Promise<Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>> {
+  const res = await fetchJson<{
+    success: boolean;
+    comments?: Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>;
+  }>(`/api/content/list-comments?uid=${uid}&page=${page}`);
+  return res.comments || [];
+}
+
+export async function apiUserCollections(
+  page = 1
+): Promise<Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string; author_id?: number }>> {
+  const res = await fetchJson<{
+    success: boolean;
+    collections?: Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string; author_id?: number }>;
+  }>(`/api/statistics/list-collection?page=${page}`);
+  return res.collections || [];
+}
+
+export async function apiToggleFollow(
+  uid: number,
+  currentlyFollowed: boolean
+): Promise<{ success: boolean; message?: string }> {
+  return fetchJson(currentlyFollowed ? '/api/fans/del' : '/api/fans/add', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ followed_member_id: uid }),
+  });
+}
+
+export async function apiTodayProgress(): Promise<NsTodayProgress | null> {
+  try {
+    const res = await fetchJson<{ success: boolean } & NsTodayProgress>('/api/progress/today');
+    return res.success ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiAttendance(
+  random: boolean
+): Promise<{ success: boolean; message?: string; gain?: number; current?: number }> {
+  return fetchJson(`/api/attendance?random=${random ? 'true' : 'false'}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+export async function apiAttendanceBoard(page = 1): Promise<NsAttendanceBoardRow[]> {
+  const res = await fetchJson<{
+    success?: boolean;
+    list?: NsAttendanceBoardRow[];
+    data?: NsAttendanceBoardRow[];
+  }>(`/api/attendance/board?page=${page}`);
+  return res.list || res.data || [];
+}
+
+export async function apiCreditPage(page = 1): Promise<NsCreditRow[]> {
+  const res = await fetchJson<{ success?: boolean; data?: Array<[number, number, string, string]> }>(
+    `/api/account/credit/page-${page}`
+  );
+  return (res.data || []).map(([delta, balance, reason, createdAt]) => ({
+    delta,
+    balance,
+    reason,
+    createdAt,
+  }));
+}
+
+const STARDUST_TYPE_LABELS: Record<string, string> = {
+  upvote: '收到点赞',
+  transfer: '星辰转账',
+  system: '系统发放',
+  admin: '管理调整',
+  invite: '购买邀请码',
+  reward: '活动奖励',
+};
+
+export async function apiStardustList(memberId: number): Promise<NsStardustRow[]> {
+  const res = await fetchJson<{
+    success?: boolean;
+    records?: Array<Record<string, unknown>>;
+    data?: Array<Record<string, unknown>>;
+    list?: Array<Record<string, unknown>>;
+  }>(`/api/stardust/list?member_id=${memberId}`);
+  const arr = res.records || res.data || res.list || [];
+  return arr.map((r, i) => {
+    const type = typeof r.type === 'string' ? r.type : '';
+    const amount = Number(r.diff ?? r.amount ?? r.change ?? r.delta ?? 0);
+    const balance = r.result !== undefined ? Number(r.result) : r.balance !== undefined ? Number(r.balance) : undefined;
+    const typeLabel = STARDUST_TYPE_LABELS[type] || (type ? type : '星辰变动');
+    const reason = String(r.reason ?? r.memo ?? r.desc ?? typeLabel);
+    return {
+      id: Number(r.id ?? i),
+      amount,
+      balance,
+      reason,
+      type,
+      peerId: r.peer_id ? Number(r.peer_id) : undefined,
+      refId: r.ref_id ? Number(r.ref_id) : undefined,
+      commentId: r.comment_id ? Number(r.comment_id) : undefined,
+      createdAt: String(r.created_at ?? r.time ?? ''),
+      raw: r,
+    };
+  });
+}
+
+export async function apiStardustPrepare(receiverId: number): Promise<{
+  success: boolean;
+  receiver_name?: string;
+  message?: string;
+}> {
+  return fetchJson('/api/stardust/payment-prepare', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receiver_id: receiverId, origin: window.location.origin }),
+  });
+}
+
+export async function apiStardustSend(
+  memberId: number,
+  diff: number,
+  refId?: number
+): Promise<{ success: boolean; message?: string }> {
+  const payload: Record<string, unknown> = { member_id: memberId, diff };
+  if (refId !== undefined) payload.ref_id = refId;
+  return fetchJson('/api/stardust/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function apiFansList(type: 'fans' | 'follow' = 'follow'): Promise<NsFanMember[]> {
+  const res = await fetchJson<{
+    success?: boolean;
+    memberList?: NsFanMember[];
+    data?: NsFanMember[];
+    list?: NsFanMember[];
+  }>(`/api/fans/${type}`);
+  return res.memberList || res.data || res.list || [];
+}
+
+export async function apiBlockList(): Promise<Array<{ block_member_name?: string; member_name?: string; name?: string }>> {
+  try {
+    const res = await fetchJson<{ success?: boolean; data?: Array<{ block_member_name?: string; member_name?: string; name?: string }> }>(
+      '/api/block-list/list'
+    );
+    return res.data || [];
+  } catch {
+    return [];
+  }
+}
+
+/* ── Community Pages: Ruling, Providers, Friends, Member Search ───────────── */
+export async function apiRulingList(
+  page = 1,
+  search = ''
+): Promise<{ items: NsRulingItem[]; totalPages: number; total: number }> {
+  const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  const res = await fetchJson<{ success: boolean; data?: NsRulingItem[]; total?: number; message?: string }>(
+    `/api/admin/ruling/page-${page}${qs}`
+  );
+  if (!res.success) {
+    throw new Error(res.message || '获取管理记录失败（可能需要登录）');
+  }
+  const total = res.total || 0;
+  return {
+    items: res.data || [],
+    total,
+    totalPages: Math.max(1, Math.min(100, Math.ceil(total / 20))),
+  };
+}
+
+export async function apiRulingById(id: number): Promise<NsRulingItem[]> {
+  const res = await fetchJson<{ success: boolean; data?: NsRulingItem[]; message?: string }>(
+    `/api/admin/ruling/id-${id}`
+  );
+  if (!res.success) throw new Error(res.message || '未找到该管理记录');
+  return res.data || [];
+}
+
+export function formatRulingAction(requestJson: string, categories: NsCategory[] = []): string[] {
+  try {
+    const t = JSON.parse(requestJson) as {
+      target?: { uid?: number; id?: number };
+      coin?: { reason?: string; coin_diff: number };
+      stardust?: { stardust_diff: number };
+      postSummary?: { title?: string; category?: string; rank?: number; locked?: boolean | number; award?: boolean | number };
+      hideComment?: { status?: boolean };
+      pinComment?: { status?: boolean };
+      suspend?: { status?: boolean; value?: number };
+    };
+    const lines: string[] = [];
+    if (t.coin) {
+      const reason = t.coin.reason || '违规';
+      if (t.coin.coin_diff === 0) {
+        lines.push(`因「${reason}」`);
+      } else {
+        const sign = t.coin.coin_diff < 0 ? '' : '+';
+        lines.push(`因「${reason}」${t.coin.coin_diff < 0 ? '被 ' : ''}${sign}${t.coin.coin_diff} 鸡腿`);
+      }
+    }
+    if (t.stardust) {
+      const sign = t.stardust.stardust_diff < 0 ? '' : '+';
+      lines.push(`${sign}${t.stardust.stardust_diff} 星辰`);
+    }
+    if (t.postSummary) {
+      if (t.postSummary.title) lines.push(`标题改为「${t.postSummary.title}」`);
+      if (t.postSummary.category) {
+        const cat = categories.find((c) => c.key === t.postSummary!.category);
+        lines.push(`移动至「${cat?.cn_text || t.postSummary.category}」版块`);
+      }
+      if (t.postSummary.rank !== undefined) lines.push(`阅读权限改为 Lv${t.postSummary.rank}`);
+      if (t.postSummary.locked !== undefined) lines.push(t.postSummary.locked ? '锁定帖子' : '解锁帖子');
+      if (t.postSummary.award !== undefined) lines.push(t.postSummary.award ? '设为推荐阅读' : '取消推荐阅读');
+    }
+    if (t.hideComment) {
+      const scope = t.target?.uid ? '全部' : '';
+      lines.push(t.hideComment.status ? `隐藏${scope}内容` : `取消隐藏${scope}内容`);
+    }
+    if (t.pinComment) {
+      lines.push(t.pinComment.status ? '置顶评论' : '取消置顶评论');
+    }
+    if (t.suspend) {
+      lines.push(t.suspend.status ? `禁言 ${t.suspend.value ?? ''} 天` : '取消禁言');
+    }
+    return lines.length > 0 ? lines : [requestJson];
+  } catch {
+    return [requestJson];
+  }
+}
+
+export function parseProvidersFromDoc(doc: Document): NsProviderItem[] {
+  const out: NsProviderItem[] = [];
+  doc.querySelectorAll('.nsk-providers .provider a').forEach((a) => {
+    const href = a.getAttribute('href') || '';
+    const m = /\/space\/(\d+)/.exec(href);
+    const img = a.querySelector('img');
+    const name = (a.getAttribute('title') || img?.getAttribute('alt') || '').trim();
+    const logo = img?.getAttribute('src') || '';
+    if (name || logo) {
+      out.push({
+        name: name || (m ? `UID ${m[1]}` : '合作商家'),
+        uid: m ? parseInt(m[1], 10) : 0,
+        logo,
+        href,
+      });
+    }
+  });
+  return out;
+}
+
+export async function fetchProvidersPage(force = false): Promise<NsProviderItem[]> {
+  const key = 'community:providers';
+  if (!force) {
+    const cached = cacheGet<NsProviderItem[]>(key);
+    if (cached) return cached;
+  }
+  const { doc } = await fetchDoc('/providers');
+  const items = parseProvidersFromDoc(doc);
+  cacheSet(key, items, 120_000);
+  return items;
+}
+
+export function parseFriendsFromDoc(doc: Document): NsFriendItem[] {
+  const out: NsFriendItem[] = [];
+  doc.querySelectorAll('.nsk-friends .friends-container a').forEach((a) => {
+    const href = a.getAttribute('href') || '';
+    const img = a.querySelector('img');
+    const p = a.querySelector('p');
+    const name = (p?.textContent || a.getAttribute('title') || '').trim();
+    const icon = img?.getAttribute('src') || '';
+    if (href && name) {
+      out.push({ name, href, icon });
+    }
+  });
+  return out;
+}
+
+export async function fetchFriendsPage(force = false): Promise<NsFriendItem[]> {
+  const key = 'community:friends';
+  if (!force) {
+    const cached = cacheGet<NsFriendItem[]>(key);
+    if (cached) return cached;
+  }
+  const { doc } = await fetchDoc('/friends');
+  const items = parseFriendsFromDoc(doc);
+  cacheSet(key, items, 120_000);
+  return items;
+}
+
+export function parseMemberCardsFromDoc(doc: Document): NsMemberCardItem[] {
+  const out: NsMemberCardItem[] = [];
+  const seen = new Set<number>();
+
+  doc.querySelectorAll('.member-list .user-card, .user-card-wrapper .user-card').forEach((card) => {
+    const link = card.querySelector<HTMLAnchorElement>('.Username, a[href^="/space/"]');
+    const href = link?.getAttribute('href') || '';
+    const m = /\/space\/(\d+)/.exec(href);
+    if (!m) return;
+    const uid = parseInt(m[1], 10);
+    if (seen.has(uid)) return;
+    seen.add(uid);
+
+    const name = (link?.textContent || '').trim() || `UID ${uid}`;
+    const bioEl = card.querySelector('.user-head .menu > div');
+    const bio = bioEl?.textContent?.trim() || undefined;
+    const text = card.querySelector('.user-stat')?.textContent || '';
+
+    const extractNum = (rx: RegExp): number | undefined => {
+      const hit = rx.exec(text);
+      return hit ? parseInt(hit[1], 10) : undefined;
+    };
+
+    out.push({
+      uid,
+      name,
+      avatar: `/avatar/${uid}.png`,
+      bio,
+      rank: extractNum(/等级\s*Lv\s*(\d+)/i),
+      coin: extractNum(/鸡腿\s*(\d+)/),
+      stardust: extractNum(/星辰\s*(\d+)/),
+      nPost: extractNum(/主题帖\s*(\d+)/),
+      nComment: extractNum(/评论数\s*(\d+)/),
+      fans: extractNum(/粉丝\s*(\d+)/),
+    });
+  });
+
+  // Fallback for plain links
+  if (out.length === 0) {
+    doc.querySelectorAll<HTMLAnchorElement>('a[href^="/space/"]').forEach((a) => {
+      const m = /\/space\/(\d+)/.exec(a.getAttribute('href') || '');
+      if (!m) return;
+      const uid = parseInt(m[1], 10);
+      if (seen.has(uid)) return;
+      const name = (a.textContent || a.getAttribute('title') || '').trim();
+      if (!name) return;
+      seen.add(uid);
+      out.push({ uid, name, avatar: `/avatar/${uid}.png` });
+    });
+  }
+
+  return out;
+}
+
+export async function apiSearchMemberCards(query: string, force = false): Promise<NsMemberCardItem[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const cacheKey = `member:find:${trimmed.toLowerCase()}`;
+  if (!force) {
+    const cached = cacheGet<NsMemberCardItem[]>(cacheKey);
+    if (cached) return cached;
+  }
+
+  const mapList = (list: NsFanMember[]): NsMemberCardItem[] =>
+    list.map((m) => ({
+      uid: m.member_id,
+      name: m.member_name,
+      avatar: `/avatar/${m.member_id}.png`,
+      bio: m.bio || undefined,
+      rank: m.rank,
+      coin: m.coin,
+      stardust: m.stardust,
+      nPost: m.nPost,
+      nComment: m.nComment,
+      follows: m.follows,
+      fans: m.fans,
+      followed: Boolean(m.followed),
+    }));
+
+  // If landed directly on /member?q=..., native hidden #findUser-mount may have already fetched and rendered cards.
+  if (location.pathname.startsWith('/member') && !force) {
+    const mount = document.getElementById('findUser-mount');
+    if (mount) {
+      const domCards = parseMemberCardsFromDoc(document);
+      if (domCards.length > 0) {
+        cacheSet(cacheKey, domCards, 60_000);
+        return domCards;
+      }
+    }
+  }
+
+  const attemptFetch = async (): Promise<NsMemberCardItem[]> => {
+    const res = await fetchJson<{
+      success?: boolean;
+      memberList?: NsFanMember[];
+      data?: NsFanMember[];
+      message?: string;
+    }>(`/api/account/find/${encodeURIComponent(trimmed)}`);
+    const list = res.memberList || res.data || [];
+    const mapped = mapList(list);
+    cacheSet(cacheKey, mapped, 60_000);
+    return mapped;
+  };
+
+  try {
+    return await attemptFetch();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('429')) {
+      // Wait briefly so native #findUser-mount finishes or rate-limit window clears
+      await new Promise((r) => setTimeout(r, 1400));
+      if (location.pathname.startsWith('/member')) {
+        const domCards = parseMemberCardsFromDoc(document);
+        if (domCards.length > 0) {
+          cacheSet(cacheKey, domCards, 60_000);
+          return domCards;
+        }
+      }
+      try {
+        return await attemptFetch();
+      } catch {
+        throw new Error('搜索用户请求过于频繁（429），请稍候几秒后点击刷新重试');
+      }
+    }
+    throw err;
+  }
+}
+
+export async function apiSearchMembers(query: string): Promise<Array<{ uid: number; name: string; avatar: string }>> {
+  try {
+    const cards = await apiSearchMemberCards(query);
+    return cards.slice(0, 12).map((c) => ({ uid: c.uid, name: c.name, avatar: c.avatar }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Resolves `/member?t=username` (used by `@username` mentions in posts) to a uid without page reload.
+ */
+export async function resolveMemberUidByName(name: string): Promise<number | null> {
+  try {
+    const { finalUrl } = await fetchDoc(`/member?t=${encodeURIComponent(name)}`);
+    const m = /\/space\/(\d+)/.exec(finalUrl);
+    if (m) return parseInt(m[1], 10);
+    const list = await apiSearchMemberCards(name);
+    const exact = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    return exact?.uid ?? list[0]?.uid ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ── Safe Lightweight Markdown Renderer (for previews, DMs, Space comments) ─ */
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+const STICKER_LOOKUP = new Map<string, { url: string; isVideo?: boolean }>();
+for (const g of STICKER_GROUPS) {
+  for (const f of g.files) {
+    const stem = f.replace(/\.[^.]+$/, '');
+    STICKER_LOOKUP.set(`${g.group}${stem}`, {
+      url: stickerPreviewUrl(g.group, f, g.is_video),
+      isVideo: g.is_video,
+    });
+  }
+}
+
+function renderMarkdownSegment(md: string): string {
+  if (!md) return '';
+  const codeBlocks: string[] = [];
+  let text = md.replace(/\r\n/g, '\n').replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    const normLang = String(lang || 'text').toLowerCase();
+    // eslint-disable-next-line no-control-regex
+    if (normLang === 'ansi' || /\x1b\[[0-9;]*m/.test(code)) {
+      codeBlocks.push(
+        `<pre class="ns-ansi-pre ns-ansi-rendered"><code class="language-ansi">${ansiToHtml(code.replace(/\n$/, ''))}</code></pre>`
+      );
+    } else {
+      codeBlocks.push(
+        `<pre><code class="language-${escapeHtml(normLang)}">${escapeHtml(code.trimEnd())}</code></pre>`
+      );
+    }
+    return `@@CODEBLOCK_${idx}@@`;
+  });
+
+  text = escapeHtml(text);
+
+  text = text.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  text = text.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  text = text.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  text = text.replace(/^&gt; ?(.+)$/gm, '<blockquote><p>$1</p></blockquote>');
+
+  text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, alt, src) => {
+    return `<img src="${src}" alt="${alt || 'image'}" loading="lazy" class="ns-md-img" />`;
+  });
+
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, label, href) => {
+    const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
+    const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
+    return `<a href="${href}"${target}>${label}</a>`;
+  });
+
+  text = text.replace(/(^|[\s(>])(https?:\/\/[^\s<)"]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+
+  text = text.replace(/:([a-z]+\d+):/g, (full, key) => {
+    const st = STICKER_LOOKUP.get(key);
+    if (!st) return full;
+    if (st.isVideo) {
+      return `<video autoplay loop muted playsinline class="sticker" width="44" height="44"><source src="${st.url}" type="video/webm" /></video>`;
+    }
+    return `<img class="sticker" src="${st.url}" alt="${key}" loading="lazy" />`;
+  });
+
+  text = text
+    .split(/\n{2,}/)
+    .map((para) => {
+      const trimmed = para.trim();
+      if (!trimmed) return '';
+      if (/^<(h[1-3]|blockquote|pre|div)|^@@CODEBLOCK_|^@@TABBLOCK_/.test(trimmed)) return trimmed;
+      return `<p>${trimmed.replace(/\n/g, '<br/>')}</p>`;
+    })
+    .join('\n');
+
+  text = text.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || '');
+  return text;
+}
+
+export function renderBasicMarkdown(md: string): string {
+  if (!md) return '';
+  const normalized = md.replace(/\r\n/g, '\n');
+  const tabBlocks: string[] = [];
+
+  // Support NodeSeek's `:::: tabs` / `::: tab-item Title` ... `:::` ... `::::` syntax (used by NodeQuality!)
+  const withTabPlaceholders = normalized.replace(
+    /^::::\s*tabs[ \t]*\n([\s\S]*?)^::::[ \t]*$/gm,
+    (_, inner: string) => {
+      const items: Array<{ title: string; body: string }> = [];
+      const itemRx = /^:::\s*tab-item[ \t]+([^\n]+)\n([\s\S]*?)^:::[ \t]*$/gm;
+      let m: RegExpExecArray | null;
+      while ((m = itemRx.exec(inner)) !== null) {
+        items.push({ title: m[1].trim(), body: m[2].trim() });
+      }
+      if (items.length === 0) return inner;
+      const idx = tabBlocks.length;
+      const html = `<div class="nsk-magic-tabs">${items
+        .map(
+          (it) =>
+            `<div class="nsk-magic-tab-title">${escapeHtml(it.title)}</div><div class="nsk-magic-tab-body">${renderMarkdownSegment(it.body)}</div>`
+        )
+        .join('')}</div>`;
+      tabBlocks.push(html);
+      return `\n@@TABBLOCK_${idx}@@\n`;
+    }
+  );
+
+  let rendered = renderMarkdownSegment(withTabPlaceholders);
+  rendered = rendered.replace(/@@TABBLOCK_(\d+)@@/g, (_, idx) => tabBlocks[Number(idx)] || '');
+  return rendered;
+}
+
+/* ── Time Formatting Helper ───────────────────────────────────────────────── */
+export function formatRelativeTime(isoOrDate?: string, fallback?: string): string {
+  if (!isoOrDate) return fallback || '';
+  const ts = Date.parse(isoOrDate);
+  if (Number.isNaN(ts)) return fallback || isoOrDate;
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return '刚刚';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
+  if (diffSec < 86400 * 30) return `${Math.floor(diffSec / 86400)} 天前`;
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const nowYear = new Date().getFullYear();
+  return y === nowYear ? `${m}-${day}` : `${y}-${m}-${day}`;
+}
+
+export function formatExactTime(isoOrDate?: string): string {
+  if (!isoOrDate) return '';
+  const ts = Date.parse(isoOrDate);
+  if (Number.isNaN(ts)) return isoOrDate;
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}

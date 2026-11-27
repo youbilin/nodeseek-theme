@@ -1,0 +1,365 @@
+export interface NsCategory {
+  key: string;
+  cn_text: string;
+  icon?: string;
+  showInNav?: boolean;
+  adminOnly?: boolean;
+  customizable?: boolean;
+  showInIndex?: boolean;
+}
+
+export interface NsUser {
+  member_id: number;
+  member_name: string;
+  isAdmin?: boolean;
+  rank: number;
+  coin: number;
+  stardust: number;
+  bio?: string;
+  created_at?: string;
+  roles?: Array<{ name: string; display_text: string }>;
+  nPost?: number;
+  nComment?: number;
+  follows?: number;
+  fans?: number;
+  collectionCount?: number;
+  unViewedCount?: {
+    message: number;
+    atMe: number;
+    reply: number;
+    all: number;
+  };
+}
+
+export interface NsUnreadCounts {
+  message: number;
+  atMe: number;
+  reply: number;
+  all: number;
+}
+
+export interface NsRotateTopic {
+  op: { uid: number; name: string; avatar: string; profile: string };
+  lastCommenter?: { uid: number; name: string; profile: string };
+  titleText: string;
+  titleLink: string;
+  postId: number;
+  views: string | number;
+  comments: number;
+  lastCommentDate?: string;
+  lastCommentDateRel?: string;
+  category: string;
+  categoryWord: string;
+  pined?: boolean;
+  locked?: boolean;
+  award?: boolean;
+}
+
+export interface NsPostListItem {
+  postId: number;
+  title: string;
+  href: string;
+  authorUid: number;
+  authorName: string;
+  authorAvatar: string;
+  views: number;
+  commentsCount: number;
+  lastCommenterName?: string;
+  lastCommenterUid?: number;
+  lastActiveIso?: string;
+  lastActiveRel: string;
+  lastCommentLink?: string;
+  categoryKey: string;
+  categoryName: string;
+  isPinned?: boolean;
+  isAward?: boolean;
+  isLocked?: boolean;
+  isBlocked?: boolean;
+  rankLimit?: number;
+  isAnnouncement?: boolean;
+}
+
+export interface NsCommentPoster {
+  name: string;
+  uid: number;
+  info?: string;
+  avatar: string;
+  profile: string;
+  isOp?: boolean;
+  isMe?: boolean;
+  roles?: Array<{ name: string; display_text: string }>;
+}
+
+export interface NsCommentItem {
+  commentId: number;
+  hot?: boolean;
+  pined?: boolean;
+  floorIndex: number;
+  poster: NsCommentPoster;
+  time: {
+    createdDate: string;
+    createdDateFormated: string;
+    editedDate?: string;
+    editedDateFormated?: string;
+    createdDateRel: string;
+    editedDateRel?: string;
+  };
+  markdown: string;
+  html: string;
+  liked: boolean;
+  disliked: boolean;
+  upvoted: boolean;
+  likeCount: number;
+  dislikeCount: number;
+  upvoteCount: number;
+  signature?: string;
+  blocked?: boolean;
+}
+
+export interface NsPostDetail {
+  postId: number;
+  title: string;
+  category: string;
+  categoryWord: string;
+  categoryLink: string;
+  postPage: number;
+  postPageCount: number;
+  rank: number;
+  views: number;
+  collectionCount: number;
+  collected: boolean;
+  op: { uid: number; name: string };
+  locked: number;
+  award: number;
+  comments: NsCommentItem[];
+  hasVote?: boolean;
+  voteIds?: number[];
+}
+
+export interface NsVoteItem {
+  id: number;
+  text: string;
+  count: number;
+  voted?: boolean;
+}
+
+export interface NsVoteInfo {
+  id: number;
+  title: string;
+  uid: number;
+  multiple: boolean;
+  isPublic: boolean;
+  locked: boolean;
+  items: NsVoteItem[];
+}
+
+export interface NsNotificationItem {
+  id: number;
+  viewed: number;
+  comment_id: number;
+  floor_id: number;
+  created_at: string;
+  commenter_id: number;
+  commenter_name: string;
+  title: string;
+  post_id: number;
+  first_comment_id?: number;
+}
+
+export interface NsMessageSummary {
+  receiver_id: number;
+  sender_id: number;
+  max_id: number;
+  content: string;
+  created_at: string;
+  viewed: number;
+  sender_name: string;
+  receiver_name: string;
+}
+
+export interface NsDirectMessage {
+  id?: number;
+  sender_id: number;
+  receiver_id: number;
+  content: string;
+  created_at: string;
+  viewed?: number;
+  markdown?: boolean;
+}
+
+export interface NsTodayProgress {
+  postBonusCount: number;
+  maxPostBonusCount: number;
+  commentBonusCount: number;
+  maxCommentBonusCount: number;
+  maxFreeLike: number;
+  freeLikeUsed: number;
+}
+
+export interface NsCreditRow {
+  delta: number;
+  balance: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface NsStardustRow {
+  id: number;
+  amount: number;
+  balance?: number;
+  reason: string;
+  type?: string;
+  peerId?: number;
+  refId?: number;
+  commentId?: number;
+  createdAt: string;
+  raw?: Record<string, unknown>;
+}
+
+export interface NsFanMember {
+  member_id: number;
+  member_name: string;
+  rank?: number;
+  coin?: number;
+  stardust?: number;
+  bio?: string;
+  nPost?: number;
+  nComment?: number;
+  follows?: number;
+  fans?: number;
+  followed?: boolean;
+  created_at_str?: string;
+}
+
+export interface NsAttendanceBoardRow {
+  id: number;
+  member_id: number;
+  member_name: string;
+  gain: number;
+  created_at: string;
+}
+
+export interface NsRulingItem {
+  id: number;
+  request: string;
+  admin_member_id: number;
+  admin_member_name: string;
+  target_member_id: number;
+  target_member_name: string;
+  post_id: number;
+  comment_id: number;
+  floor_index: number;
+  created_at: string;
+}
+
+export interface NsProviderItem {
+  name: string;
+  uid: number;
+  logo: string;
+  href: string;
+}
+
+export interface NsFriendItem {
+  name: string;
+  href: string;
+  icon: string;
+}
+
+export interface NsMemberCardItem {
+  uid: number;
+  name: string;
+  avatar: string;
+  bio?: string;
+  rank?: number;
+  coin?: number;
+  stardust?: number;
+  nPost?: number;
+  nComment?: number;
+  follows?: number;
+  fans?: number;
+  followed?: boolean;
+}
+
+export interface NsSpaceProfile {
+  member_id: number;
+  member_name: string;
+  rank: number;
+  coin?: number;
+  stardust?: number;
+  bio?: string;
+  created_at?: string;
+  created_at_str?: string;
+  nPost?: number;
+  nComment?: number;
+  follows?: number;
+  fans?: number;
+  collectionCount?: number;
+  isAdmin?: boolean | number;
+  roles?: Array<{ name: string; display_text: string }>;
+  followed?: boolean;
+}
+
+export interface NsPageConfig {
+  pageType?: string;
+  user?: NsUser | null;
+  allCategory?: NsCategory[];
+  rotateTopics?: NsRotateTopic[];
+  postData?: Omit<NsPostDetail, 'comments' | 'views'> & {
+    views: string | number;
+    comments: Array<Omit<NsCommentItem, 'html'>>;
+  };
+  commmentPerPage?: number;
+  enableCustomedStyle?: boolean;
+}
+
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type SortMode = 'replyTime' | 'postTime';
+export type MainViewKind = 'feed' | 'ruling' | 'providers' | 'friends' | 'members';
+export type SpaceTab = 'discussions' | 'comments' | 'collections';
+
+export interface KeywordFilterRule {
+  id: string;
+  pattern: string;
+  isRegex?: boolean;
+  target: 'title' | 'author' | 'both';
+  enabled: boolean;
+}
+
+export interface AppleUiSettings {
+  enabled: boolean;
+  theme: ThemeMode;
+  adBlockEnabled: boolean;
+  hidePromotionInAll: boolean;
+  hideSoldPosts: boolean;
+  hideReadPosts: boolean;
+  showSignatures: boolean;
+  autoFoldLongCode: boolean;
+  keywordFilters: KeywordFilterRule[];
+  blockedUsersLocal: string[];
+  nodeImageApiKey: string;
+  nodeImageAutoFetchKey: boolean;
+  nodeImageFormat: 'markdown' | 'direct';
+  pollUnreadSeconds: number;
+}
+
+export interface StickerGroup {
+  group: string;
+  cn_text: string;
+  is_video?: boolean;
+  files: string[];
+}
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone?: 'default' | 'success' | 'error' | 'warning';
+}
+
+declare global {
+  interface Window {
+    __config__?: NsPageConfig;
+  }
+  // Provided by Tampermonkey / Violentmonkey / ScriptCat when @grant unsafeWindow is enabled
+  // eslint-disable-next-line no-var
+  var unsafeWindow: (Window & { __config__?: NsPageConfig }) | undefined;
+}

@@ -1,0 +1,465 @@
+/* ==========================================================================
+   Rich Post Content Renderer for NodeSeek:
+   1. Full ANSI SGR Terminal Color Renderer (HardwareQuality / IPQuality / Check.Place / YABS)
+      Handles both raw ESC (\x1b) / BS (\x08) and NodeSeek's <span data-ansicode="27|8"></span>.
+   2. Interactive Apple Segmented Tabs for NodeSeek's `:::: tabs` (.nsk-magic-tabs).
+   3. Clean Code Block Enhancement (Copy + optional fold for long non-ANSI code blocks).
+   ========================================================================== */
+
+const ANSI_STD_COLORS: Record<number, string> = {
+  0: '#1c1d21', // black
+  1: '#ff5f56', // red
+  2: '#34d058', // green
+  3: '#f5c542', // yellow
+  4: '#4da3ff', // blue
+  5: '#d27bff', // magenta
+  6: '#39d0d8', // cyan
+  7: '#e8eaed', // white
+};
+
+const ANSI_BRIGHT_COLORS: Record<number, string> = {
+  0: '#6e7681',
+  1: '#ff7b72',
+  2: '#56d364',
+  3: '#ffd866',
+  4: '#79c0ff',
+  5: '#e2a3ff',
+  6: '#56d4dd',
+  7: '#ffffff',
+};
+
+const ANSI_BG_COLORS: Record<number, string> = {
+  0: '#1c1d21',
+  1: '#d93829',
+  2: '#239a3b',
+  3: '#c48a10',
+  4: '#1f6feb',
+  5: '#8957e5',
+  6: '#1b8a99',
+  7: '#e5e7eb',
+};
+
+const ANSI_BRIGHT_BG_COLORS: Record<number, string> = {
+  0: '#484f58',
+  1: '#f85149',
+  2: '#2ea043',
+  3: '#d29922',
+  4: '#388bfd',
+  5: '#a371f7',
+  6: '#39c5cf',
+  7: '#f6f8fa',
+};
+
+function xterm256Color(n: number): string | null {
+  if (n < 0 || n > 255) return null;
+  if (n < 8) return ANSI_STD_COLORS[n];
+  if (n < 16) return ANSI_BRIGHT_COLORS[n - 8];
+  if (n >= 232) {
+    const v = 8 + (n - 232) * 10;
+    return `rgb(${v},${v},${v})`;
+  }
+  const idx = n - 16;
+  const r = Math.floor(idx / 36);
+  const g = Math.floor((idx % 36) / 6);
+  const b = idx % 6;
+  const toVal = (c: number) => (c === 0 ? 0 : 55 + c * 40);
+  return `rgb(${toVal(r)},${toVal(g)},${toVal(b)})`;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function linkifyEscapedText(escaped: string): string {
+  return escaped.replace(
+    /(https?:\/\/[^\s<>"'`\])]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" class="ns-ansi-link">$1</a>'
+  );
+}
+
+/**
+ * Reconstructs raw ANSI text (with real \x1b and \x08 control chars) from a NodeSeek
+ * <code class="language-ansi"> element where ESC/BS are stored as <span data-ansicode="27|8">.
+ */
+export function extractRawAnsiFromCodeEl(codeEl: HTMLElement): string {
+  let out = '';
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out += node.textContent || '';
+      return;
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as HTMLElement;
+      const codeAttr = el.getAttribute('data-ansicode');
+      if (codeAttr !== null) {
+        const n = parseInt(codeAttr, 10);
+        if (!Number.isNaN(n)) out += String.fromCharCode(n);
+      }
+      el.childNodes.forEach(walk);
+    }
+  };
+  codeEl.childNodes.forEach(walk);
+  return out;
+}
+
+/**
+ * Strips ANSI escape sequences and resolves backspaces for clean clipboard copy.
+ */
+export function stripAnsi(raw: string): string {
+  // eslint-disable-next-line no-control-regex
+  const noEsc = raw.replace(/\r\n/g, '\n').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  return noEsc
+    .split('\n')
+    .map((line) => {
+      const chars: string[] = [];
+      for (const ch of line) {
+        if (ch === '\x08') {
+          if (chars.length > 0) chars.pop();
+        } else {
+          chars.push(ch);
+        }
+      }
+      return chars.join('');
+    })
+    .join('\n');
+}
+
+/**
+ * Resolves terminal backspace (\x08) characters while preserving ANSI escape sequences.
+ */
+function resolveBackspaces(input: string): string {
+  const lines = input.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  return lines
+    .map((line) => {
+      if (!line.includes('\x08')) return line;
+      const tokens: Array<{ type: 'esc' | 'ch'; val: string }> = [];
+      let i = 0;
+      while (i < line.length) {
+        if (line.charCodeAt(i) === 27 && line[i + 1] === '[') {
+          const end = line.slice(i).search(/[A-Za-z]/);
+          if (end > 0) {
+            tokens.push({ type: 'esc', val: line.slice(i, i + end + 1) });
+            i += end + 1;
+            continue;
+          }
+        }
+        if (line.charCodeAt(i) === 8) {
+          for (let j = tokens.length - 1; j >= 0; j--) {
+            if (tokens[j].type === 'ch') {
+              tokens.splice(j, 1);
+              break;
+            }
+          }
+          i++;
+          continue;
+        }
+        tokens.push({ type: 'ch', val: line[i] });
+        i++;
+      }
+      return tokens.map((t) => t.val).join('');
+    })
+    .join('\n');
+}
+
+interface SgrState {
+  fg: string | null;
+  bg: string | null;
+  bold: boolean;
+  dim: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+}
+
+function defaultState(): SgrState {
+  return {
+    fg: null,
+    bg: null,
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: false,
+    strike: false,
+  };
+}
+
+function buildStyleAttr(s: SgrState): string {
+  const parts: string[] = [];
+  if (s.fg) parts.push(`color:${s.fg}`);
+  if (s.bg) parts.push(`background-color:${s.bg}`);
+  if (s.bold) parts.push('font-weight:700');
+  if (s.dim) parts.push('opacity:0.72');
+  if (s.italic) parts.push('font-style:italic');
+  if (s.underline && s.strike) parts.push('text-decoration:underline line-through');
+  else if (s.underline) parts.push('text-decoration:underline');
+  else if (s.strike) parts.push('text-decoration:line-through');
+  return parts.join(';');
+}
+
+/**
+ * Converts raw ANSI SGR terminal output into crisp styled HTML spans.
+ */
+export function ansiToHtml(raw: string): string {
+  const normalized = resolveBackspaces(raw);
+  // Match CSI sequences: ESC [ params finalByte
+  // eslint-disable-next-line no-control-regex
+  const rx = /\x1b\[([0-9;?]*)([@-~])/g;
+  const state = defaultState();
+  let lastIndex = 0;
+  let out = '';
+  let match: RegExpExecArray | null;
+
+  const emitChunk = (chunk: string) => {
+    if (!chunk) return;
+    const escaped = linkifyEscapedText(escapeHtml(chunk));
+    const style = buildStyleAttr(state);
+    if (style) {
+      out += `<span style="${style}">${escaped}</span>`;
+    } else {
+      out += escaped;
+    }
+  };
+
+  while ((match = rx.exec(normalized)) !== null) {
+    if (match.index > lastIndex) {
+      emitChunk(normalized.slice(lastIndex, match.index));
+    }
+    lastIndex = rx.lastIndex;
+
+    const paramsStr = match[1];
+    const cmd = match[2];
+    if (cmd !== 'm') continue; // ignore non-SGR CSI cursor/erase commands
+
+    const codes = paramsStr === '' ? [0] : paramsStr.split(';').map((x) => (x === '' ? 0 : parseInt(x, 10)));
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (Number.isNaN(c) || c === 0) {
+        Object.assign(state, defaultState());
+      } else if (c === 1) {
+        state.bold = true;
+      } else if (c === 2) {
+        state.dim = true;
+      } else if (c === 3) {
+        state.italic = true;
+      } else if (c === 4) {
+        state.underline = true;
+      } else if (c === 9) {
+        state.strike = true;
+      } else if (c === 22) {
+        state.bold = false;
+        state.dim = false;
+      } else if (c === 23) {
+        state.italic = false;
+      } else if (c === 24) {
+        state.underline = false;
+      } else if (c === 29) {
+        state.strike = false;
+      } else if (c >= 30 && c <= 37) {
+        state.fg = ANSI_STD_COLORS[c - 30];
+      } else if (c === 39) {
+        state.fg = null;
+      } else if (c >= 40 && c <= 47) {
+        state.bg = ANSI_BG_COLORS[c - 40];
+      } else if (c === 49) {
+        state.bg = null;
+      } else if (c >= 90 && c <= 97) {
+        state.fg = ANSI_BRIGHT_COLORS[c - 90];
+      } else if (c >= 100 && c <= 107) {
+        state.bg = ANSI_BRIGHT_BG_COLORS[c - 100];
+      } else if (c === 38 || c === 48) {
+        const isFg = c === 38;
+        const mode = codes[i + 1];
+        if (mode === 5 && codes[i + 2] !== undefined) {
+          const col = xterm256Color(codes[i + 2]);
+          if (col) {
+            if (isFg) state.fg = col;
+            else state.bg = col;
+          }
+          i += 2;
+        } else if (mode === 2 && codes[i + 4] !== undefined) {
+          const col = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+          if (isFg) state.fg = col;
+          else state.bg = col;
+          i += 4;
+        }
+      }
+    }
+  }
+
+  if (lastIndex < normalized.length) {
+    emitChunk(normalized.slice(lastIndex));
+  }
+
+  return out;
+}
+
+/**
+ * Enhances a rendered prose container in-place (idempotent):
+ * - Converts `.nsk-magic-tabs` into interactive Apple segmented tabs
+ * - Renders `code.language-ansi` (or blocks containing ESC / data-ansicode) into macOS dark terminal output
+ * - Adds copy/fold toolbars to regular code blocks
+ */
+export function enhanceRichProse(
+  root: HTMLElement,
+  options: { autoFoldLongCode: boolean; onToast?: (text: string, tone?: 'default' | 'success' | 'error') => void }
+): void {
+  // 1. Enhance NodeSeek Magic Tabs (:::: tabs / ::: tab-item)
+  root.querySelectorAll<HTMLElement>('.nsk-magic-tabs:not([data-ns-tabs-enhanced])').forEach((wrap) => {
+    wrap.setAttribute('data-ns-tabs-enhanced', '1');
+    // Swap class to our isolated .ns-magic-tabs so NodeSeek's native CSS (e.g. "Only tab item is allowed in tabs" ::before) never bleeds in!
+    wrap.classList.remove('nsk-magic-tabs', 'enabled');
+    wrap.classList.add('ns-magic-tabs');
+    const children = Array.from(wrap.children) as HTMLElement[];
+    const pairs: Array<{ titleEl: HTMLElement; bodyEl: HTMLElement; label: string }> = [];
+
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      if (el.classList.contains('nsk-magic-tab-title')) {
+        const next = children[i + 1];
+        if (next && next.classList.contains('nsk-magic-tab-body')) {
+          pairs.push({
+            titleEl: el,
+            bodyEl: next,
+            label: (el.textContent || `标签 ${pairs.length + 1}`).trim(),
+          });
+          i++;
+        }
+      }
+    }
+
+    if (pairs.length === 0) return;
+
+    const bar = document.createElement('div');
+    bar.className = 'ns-magic-tabbar';
+    bar.setAttribute('role', 'tablist');
+
+    const activate = (idx: number) => {
+      pairs.forEach((p, i) => {
+        p.bodyEl.classList.toggle('is-active', i === idx);
+      });
+      bar.querySelectorAll<HTMLButtonElement>('.ns-magic-tab-btn').forEach((btn, i) => {
+        const active = i === idx;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    };
+
+    pairs.forEach((p, idx) => {
+      p.titleEl.style.display = 'none';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ns-magic-tab-btn${idx === 0 ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(idx === 0));
+      btn.textContent = p.label;
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        activate(idx);
+      };
+      bar.appendChild(btn);
+    });
+
+    wrap.insertBefore(bar, wrap.firstChild);
+    activate(0);
+  });
+
+  // 2. Enhance ANSI Terminal Blocks & Regular Code Blocks
+  root.querySelectorAll<HTMLPreElement>('pre:not([data-ns-enhanced])').forEach((pre) => {
+    if (!pre.closest('.ns-prose')) return;
+    pre.setAttribute('data-ns-enhanced', '1');
+    const codeEl = pre.querySelector<HTMLElement>('code');
+    const isAnsi = Boolean(
+      pre.classList.contains('ns-ansi-pre') ||
+        codeEl?.classList.contains('language-ansi') ||
+        pre.querySelector('[data-ansicode="27"]') ||
+        // eslint-disable-next-line no-control-regex
+        /\x1b\[[0-9;]*m/.test(pre.textContent || '')
+    );
+
+    if (isAnsi) {
+      let plainForCopy = '';
+      if (!pre.classList.contains('ns-ansi-rendered')) {
+        const rawAnsi = codeEl ? extractRawAnsiFromCodeEl(codeEl) : pre.textContent || '';
+        plainForCopy = stripAnsi(rawAnsi);
+        const renderedHtml = ansiToHtml(rawAnsi);
+        if (codeEl) {
+          codeEl.innerHTML = renderedHtml;
+        } else {
+          pre.innerHTML = `<code class="language-ansi">${renderedHtml}</code>`;
+        }
+        pre.classList.add('ns-ansi-pre', 'ns-ansi-rendered');
+      } else {
+        plainForCopy = pre.textContent || '';
+      }
+
+      // Wrap in a crisp macOS Terminal header toolbar
+      const bar = document.createElement('div');
+      bar.className = 'ns-code-toolbar ns-ansi-toolbar';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';
+      copyBtn.textContent = '复制报告文本';
+      copyBtn.onclick = async (ev) => {
+        ev.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(plainForCopy);
+          copyBtn.textContent = '已复制';
+          setTimeout(() => {
+            copyBtn.textContent = '复制报告文本';
+          }, 1400);
+        } catch {
+          options.onToast?.('复制失败', 'error');
+        }
+      };
+      bar.appendChild(copyBtn);
+      pre.insertAdjacentElement('afterend', bar);
+      return;
+    }
+
+    // Regular (non-ANSI) code block
+    const codeText = pre.textContent || '';
+    const lineCount = codeText.split('\n').length;
+    const inMagicTab = Boolean(pre.closest('.ns-magic-tabs, .nsk-magic-tabs'));
+    const shouldFold = options.autoFoldLongCode && !inMagicTab && lineCount > 18;
+    if (shouldFold) pre.classList.add('is-folded');
+
+    const bar = document.createElement('div');
+    bar.className = 'ns-code-toolbar';
+
+    if (shouldFold) {
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';
+      toggleBtn.textContent = `展开完整代码 (${lineCount} 行)`;
+      toggleBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const folded = pre.classList.toggle('is-folded');
+        toggleBtn.textContent = folded ? `展开完整代码 (${lineCount} 行)` : '折叠代码';
+      };
+      bar.appendChild(toggleBtn);
+    }
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';
+    copyBtn.textContent = '复制代码';
+    copyBtn.onclick = async (ev) => {
+      ev.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(codeText);
+        copyBtn.textContent = '已复制';
+        setTimeout(() => {
+          copyBtn.textContent = '复制代码';
+        }, 1400);
+      } catch {
+        options.onToast?.('复制失败', 'error');
+      }
+    };
+    bar.appendChild(copyBtn);
+    pre.insertAdjacentElement('afterend', bar);
+  });
+}

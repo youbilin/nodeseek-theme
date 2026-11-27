@@ -1,0 +1,921 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type {
+  AppleUiSettings,
+  MainViewKind,
+  NsCategory,
+  NsTodayProgress,
+  NsUser,
+  SpaceTab,
+  ThemeMode,
+} from '../types/nodeseek';
+import { apiAttendance, apiTodayProgress } from '../services/nodeseek-api';
+import {
+  IconBell,
+  IconCheck,
+  IconChevronDown,
+  IconExchange,
+  IconExternal,
+  IconFlame,
+  IconGift,
+  IconGlobe,
+  IconKey,
+  IconLink,
+  IconMoon,
+  IconPlus,
+  IconScale,
+  IconSearch,
+  IconSettings,
+  IconShield,
+  IconSparkles,
+  IconStore,
+  IconSun,
+  IconTrophy,
+  IconUser,
+  IconUsers,
+} from './Icons';
+
+export const PRIMARY_NAV_KEYS = ['all', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
+
+const DEFAULT_CATEGORIES: NsCategory[] = [
+  { key: 'daily', cn_text: '日常' },
+  { key: 'tech', cn_text: '技术' },
+  { key: 'info', cn_text: '情报' },
+  { key: 'review', cn_text: '测评' },
+  { key: 'trade', cn_text: '交易' },
+  { key: 'carpool', cn_text: '拼车' },
+  { key: 'promotion', cn_text: '推广' },
+  { key: 'life', cn_text: '生活' },
+  { key: 'dev', cn_text: 'Dev' },
+  { key: 'photo-share', cn_text: '贴图' },
+  { key: 'expose', cn_text: '曝光' },
+  { key: 'inside', cn_text: '内版' },
+  { key: 'meaningless', cn_text: '无意义', adminOnly: true },
+  { key: 'sandbox', cn_text: '沙盒' },
+];
+
+export type AssetTab = 'progress' | 'credit' | 'stardust' | 'fans' | 'board';
+
+interface TopBarProps {
+  activeView: MainViewKind;
+  activeCategory: string;
+  categories: NsCategory[];
+  user: NsUser | null;
+  unreadTotal: number;
+  settings: AppleUiSettings;
+  isTier3?: boolean;
+  tier3Label?: string;
+  onSelectCategory: (key: string) => void;
+  onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>) => void;
+  onOpenPost: (postId: number, title?: string) => void;
+  onOpenSpotlight: () => void;
+  onOpenInbox: () => void;
+  onOpenNewPost: () => void;
+  onOpenSpace: (uid: number, tab?: SpaceTab) => void;
+  onOpenAssets: (tab: AssetTab) => void;
+  onOpenTransfer: (uid?: number | null, name?: string) => void;
+  onOpenSettings: () => void;
+  onChangeTheme: (theme: ThemeMode) => void;
+  onToggleOriginal: () => void;
+  onUpdateUser: (patch: Partial<NsUser>) => void;
+  onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+const COMMUNITY_LABELS: Record<Exclude<MainViewKind, 'feed'>, string> = {
+  ruling: '管理记录',
+  providers: '合作商家',
+  friends: '友站链接',
+  members: '查找用户',
+};
+
+export function TopBar({
+  activeView,
+  activeCategory,
+  categories,
+  user,
+  unreadTotal,
+  settings,
+  isTier3,
+  tier3Label,
+  onSelectCategory,
+  onOpenCommunity,
+  onOpenPost,
+  onOpenSpotlight,
+  onOpenInbox,
+  onOpenNewPost,
+  onOpenSpace,
+  onOpenAssets,
+  onOpenTransfer,
+  onOpenSettings,
+  onChangeTheme,
+  onToggleOriginal,
+  onUpdateUser,
+  onToast,
+}: TopBarProps) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [morePos, setMorePos] = useState<{ top: number; left: number }>({ top: 56, left: 320 });
+  const [accountPos, setAccountPos] = useState<{ top: number; right: number }>({ top: 56, right: 16 });
+  const [progress, setProgress] = useState<NsTodayProgress | null>(null);
+  const [checkingIn, setCheckingIn] = useState(false);
+
+  const segRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const avatarBtnRef = useRef<HTMLButtonElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  const allCats = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+  const visibleCats = allCats.filter((c) => !c.adminOnly || user?.isAdmin);
+  const primaryCats = [
+    { key: 'all', cn_text: '全部' },
+    ...PRIMARY_NAV_KEYS.slice(1)
+      .map((k) => visibleCats.find((c) => c.key === k))
+      .filter((c): c is NsCategory => Boolean(c)),
+  ];
+  const secondaryCats = visibleCats.filter((c) => !PRIMARY_NAV_KEYS.includes(c.key));
+
+  const isFeedView = !isTier3 && activeView === 'feed';
+  const isSecondaryCatActive =
+    isFeedView && !PRIMARY_NAV_KEYS.includes(activeCategory) && activeCategory !== 'search';
+  const isMoreHighlighted = isSecondaryCatActive || (!isTier3 && activeView !== 'feed') || Boolean(isTier3 && tier3Label);
+
+  const moreButtonText = isTier3 && tier3Label
+    ? tier3Label
+    : !isTier3 && activeView !== 'feed'
+      ? COMMUNITY_LABELS[activeView]
+      : isSecondaryCatActive
+        ? activeCategory === 'award'
+          ? '精品'
+          : visibleCats.find((c) => c.key === activeCategory)?.cn_text || '更多'
+        : '探索';
+
+  const mobileNavLabel = isTier3 && tier3Label
+    ? tier3Label
+    : !isTier3 && activeView !== 'feed'
+      ? COMMUNITY_LABELS[activeView]
+      : activeCategory === 'all'
+        ? '全部'
+        : activeCategory === 'award'
+          ? '精品'
+          : activeCategory === 'search'
+            ? '搜索'
+            : visibleCats.find((c) => c.key === activeCategory)?.cn_text || '探索';
+
+  const updateIndicator = () => {
+    const wrap = segRef.current;
+    if (!wrap) return;
+    const activeEl = wrap.querySelector<HTMLElement>('.ns-seg-item.is-active');
+    if (!activeEl) {
+      setIndicator((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+    setIndicator({
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+      visible: true,
+    });
+  };
+
+  useLayoutEffect(() => {
+    updateIndicator();
+    const wrap = segRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateIndicator);
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [activeView, activeCategory, primaryCats.length, isTier3]);
+
+  useEffect(() => {
+    if (!accountOpen || !user) return;
+    apiTodayProgress().then((p) => {
+      if (p) setProgress(p);
+    });
+  }, [accountOpen, user?.member_id]);
+
+  // Close popovers on Escape
+  useEffect(() => {
+    if (!moreOpen && !accountOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen, accountOpen]);
+
+  const openMoreMenu = () => {
+    const rect = moreBtnRef.current?.getBoundingClientRect();
+    const popWidth = Math.min(436, window.innerWidth - 24);
+    if (rect) {
+      const idealLeft = rect.left + rect.width / 2 - popWidth / 2;
+      setMorePos({
+        top: rect.bottom + 8,
+        left: Math.max(12, Math.min(idealLeft, window.innerWidth - popWidth - 12)),
+      });
+    }
+    setAccountOpen(false);
+    setMoreOpen((v) => !v);
+  };
+
+  const openAccountMenu = () => {
+    const rect = avatarBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      setAccountPos({
+        top: rect.bottom + 8,
+        right: Math.max(12, window.innerWidth - rect.right),
+      });
+    }
+    setMoreOpen(false);
+    setAccountOpen((v) => !v);
+  };
+
+  const handleCheckIn = async (random: boolean) => {
+    if (checkingIn) return;
+    setCheckingIn(true);
+    try {
+      const res = await apiAttendance(random);
+      if (res.success) {
+        onToast(res.message || `签到成功${res.gain ? `，获得 ${res.gain} 鸡腿` : ''}`, 'success');
+        if (typeof res.current === 'number') {
+          onUpdateUser({ coin: res.current });
+        } else if (typeof res.gain === 'number' && user) {
+          onUpdateUser({ coin: user.coin + res.gain });
+        }
+      } else {
+        onToast(res.message || '今天已经签到过了', 'default');
+      }
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : '签到失败', 'error');
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
+  const lvMin = user ? user.rank * user.rank * 100 : 0;
+  const lvMax = user ? (user.rank + 1) * (user.rank + 1) * 100 : 100;
+  const lvPct = user ? Math.max(4, Math.min(100, ((user.coin - lvMin) / Math.max(1, lvMax - lvMin)) * 100)) : 0;
+
+  return (
+    <>
+      <header class="ns-topbar" role="banner">
+        <div class="ns-topbar-left">
+          <button
+            type="button"
+            class="ns-brand"
+            onClick={() => {
+              if (isTier3) {
+                location.href = '/';
+              } else {
+                onSelectCategory('all');
+              }
+            }}
+            title="返回 NodeSeek 首页"
+          >
+            <img
+              class="ns-brand-logo"
+              src="/static/image/favicon/android-chrome-192x192.png"
+              alt="NodeSeek"
+            />
+            <span class="ns-brand-text">NodeSeek</span>
+          </button>
+        </div>
+
+        {/* Center Nav: Scrollable primary pills + ALWAYS-VISIBLE pinned "探索/更多" button */}
+        <div class="ns-nav-center">
+          <nav class="ns-seg-wrap" ref={segRef} aria-label="版块导航">
+            <div
+              class="ns-seg-indicator"
+              style={{
+                width: `${indicator.width}px`,
+                transform: `translate3d(${indicator.left}px, 0, 0)`,
+                opacity: indicator.visible ? 1 : 0,
+              }}
+            />
+            {primaryCats.map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                class={`ns-seg-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
+                onClick={() => {
+                  if (isTier3) {
+                    location.href = cat.key === 'all' ? '/' : `/categories/${cat.key}`;
+                  } else {
+                    onSelectCategory(cat.key);
+                  }
+                }}
+              >
+                {cat.cn_text}
+              </button>
+            ))}
+          </nav>
+
+          <button
+            ref={moreBtnRef}
+            type="button"
+            class={`ns-more-pill${isMoreHighlighted || moreOpen ? ' is-active' : ''}`}
+            onClick={openMoreMenu}
+            aria-expanded={moreOpen}
+            aria-label="更多版块与社区功能"
+            title="更多版块、管理记录、抽奖、邀请、合作商家与友站"
+          >
+            <span class="ns-more-label-desktop">{moreButtonText}</span>
+            <span class="ns-more-label-mobile">{mobileNavLabel}</span>
+            <IconChevronDown size={13} />
+          </button>
+        </div>
+
+        <div class="ns-topbar-right">
+          <button
+            type="button"
+            class="ns-search-pill"
+            onClick={onOpenSpotlight}
+            title="全局搜索与命令 (Ctrl+K / /)"
+            aria-label="打开搜索面板"
+          >
+            <IconSearch size={14} />
+            <span class="ns-search-text">搜索</span>
+            <span class="ns-kbd">⌘K</span>
+          </button>
+
+          {user && (
+            <>
+              <button
+                type="button"
+                class="ns-icon-btn"
+                onClick={onOpenInbox}
+                title="收件箱（回复、@我、私信）"
+                aria-label="打开收件箱"
+              >
+                <IconBell size={17} />
+                {unreadTotal > 0 && (
+                  <span class="ns-badge-dot ns-num">{unreadTotal > 99 ? '99+' : unreadTotal}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                class="ns-btn ns-btn-primary ns-btn-sm ns-newpost-btn"
+                onClick={onOpenNewPost}
+                title="发布新讨论"
+                aria-label="发布新讨论"
+              >
+                <IconPlus size={15} />
+                <span class="ns-newpost-text">发帖</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            class={`ns-icon-btn${user ? ' ns-topbar-gear-logged' : ''}`}
+            onClick={onOpenSettings}
+            title="Apple UI 偏好设置（屏蔽规则、图床、外观）"
+            aria-label="界面偏好设置"
+          >
+            <IconSettings size={17} />
+          </button>
+
+          {user ? (
+            <button
+              ref={avatarBtnRef}
+              type="button"
+              class="ns-avatar-btn"
+              onClick={openAccountMenu}
+              title={`${user.member_name} · 个人中心、签到与转账`}
+              aria-label="账户菜单"
+              aria-expanded={accountOpen}
+            >
+              <img
+                class="ns-avatar"
+                src={`/avatar/${user.member_id}.png`}
+                alt={user.member_name}
+                width={32}
+                height={32}
+              />
+            </button>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <a href="/signIn.html" class="ns-btn ns-btn-primary ns-btn-sm">
+                登录
+              </a>
+              <a href="/register.html" class="ns-btn ns-btn-secondary ns-btn-sm ns-register-btn">
+                注册
+              </a>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Mega-Popover: All Categories + Community Tools (never overflows viewport) */}
+      {moreOpen && (
+        <>
+          <div class="ns-popover-backdrop" onClick={() => setMoreOpen(false)} />
+          <div
+            class="ns-popover ns-mega-popover"
+            style={{ top: `${morePos.top}px`, left: `${morePos.left}px` }}
+            role="menu"
+          >
+            <div class="ns-mega-grid">
+              {/* Left Column: Primary (mobile only) + More Categories + External Links */}
+              <div class="ns-mega-col">
+                <div class="ns-mega-mobile-primary">
+                  <div class="ns-spotlight-group-label">主要版块</div>
+                  <div class="ns-cat-mini-grid">
+                    {primaryCats.map((cat) => (
+                      <button
+                        key={`m-${cat.key}`}
+                        type="button"
+                        class={`ns-menu-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          if (isTier3) location.href = cat.key === 'all' ? '/' : `/categories/${cat.key}`;
+                          else onSelectCategory(cat.key);
+                        }}
+                      >
+                        <span>{cat.cn_text}</span>
+                        {isFeedView && activeCategory === cat.key && <IconCheck size={13} />}
+                      </button>
+                    ))}
+                  </div>
+                  <div class="ns-menu-divider" />
+                </div>
+
+                <div class="ns-spotlight-group-label">更多版块</div>
+                <button
+                  type="button"
+                  class={`ns-menu-item${isFeedView && activeCategory === 'award' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (isTier3) location.href = '/award';
+                    else onSelectCategory('award');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconSparkles size={15} />
+                    <span>精品推荐</span>
+                  </span>
+                  {isFeedView && activeCategory === 'award' && <IconCheck size={14} />}
+                </button>
+                <div class="ns-cat-mini-grid">
+                  {secondaryCats.map((cat) => (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      class={`ns-menu-item${isFeedView && activeCategory === cat.key ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        if (isTier3) location.href = `/categories/${cat.key}`;
+                        else onSelectCategory(cat.key);
+                      }}
+                    >
+                      <span>{cat.cn_text}</span>
+                      {isFeedView && activeCategory === cat.key && <IconCheck size={13} />}
+                    </button>
+                  ))}
+                </div>
+
+                <div class="ns-menu-divider" />
+                <div class="ns-spotlight-group-label">关于与外链</div>
+                <a
+                  href="https://www.deepflood.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ns-menu-item"
+                  onClick={() => setMoreOpen(false)}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconGlobe size={15} />
+                    <span>DeepFlood</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+                <button
+                  type="button"
+                  class="ns-menu-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenPost(68, '关于 NodeSeek');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconSparkles size={15} />
+                    <span>关于本站与条款</span>
+                  </span>
+                </button>
+              </div>
+
+              {/* Right Column: Community Pages & Tools */}
+              <div class="ns-mega-col ns-mega-col-sep">
+                <div class="ns-spotlight-group-label">社区功能</div>
+                <button
+                  type="button"
+                  class={`ns-menu-item${!isTier3 && activeView === 'ruling' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (isTier3) location.href = '/ruling';
+                    else onOpenCommunity('ruling');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconScale size={15} />
+                    <span>管理记录</span>
+                  </span>
+                  {!isTier3 && activeView === 'ruling' && <IconCheck size={14} />}
+                </button>
+
+                <a href="/lucky" class="ns-menu-item" onClick={() => setMoreOpen(false)}>
+                  <span class="ns-menu-item-left">
+                    <IconGift size={15} />
+                    <span>幸运抽奖</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+
+                <a href="/invite" class="ns-menu-item" onClick={() => setMoreOpen(false)}>
+                  <span class="ns-menu-item-left">
+                    <IconKey size={15} />
+                    <span>邀请好友</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+
+                <button
+                  type="button"
+                  class={`ns-menu-item${!isTier3 && activeView === 'providers' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (isTier3) location.href = '/providers';
+                    else onOpenCommunity('providers');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconStore size={15} />
+                    <span>合作商家</span>
+                  </span>
+                  {!isTier3 && activeView === 'providers' && <IconCheck size={14} />}
+                </button>
+
+                <button
+                  type="button"
+                  class={`ns-menu-item${!isTier3 && activeView === 'friends' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (isTier3) location.href = '/friends';
+                    else onOpenCommunity('friends');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconLink size={15} />
+                    <span>友站链接</span>
+                  </span>
+                  {!isTier3 && activeView === 'friends' && <IconCheck size={14} />}
+                </button>
+
+                <button
+                  type="button"
+                  class={`ns-menu-item${!isTier3 && activeView === 'members' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    if (isTier3) location.href = '/member';
+                    else onOpenCommunity('members');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconUsers size={15} />
+                    <span>查找用户</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="ns-menu-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onOpenAssets('board');
+                  }}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconTrophy size={15} />
+                    <span>今日签到榜</span>
+                  </span>
+                </button>
+
+                <div class="ns-menu-divider" />
+                <a
+                  href="https://rss.nodeseek.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ns-menu-item"
+                  onClick={() => setMoreOpen(false)}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconLink size={15} />
+                    <span>RSS 订阅</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+                <a
+                  href="https://t.me/nodeseekc"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ns-menu-item"
+                  onClick={() => setMoreOpen(false)}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconGlobe size={15} />
+                    <span>电报频道</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Account & Quick Actions Popover (Complete 2x4 Stats + Check-in + Transfer + All Links) */}
+      {accountOpen && user && (
+        <>
+          <div class="ns-popover-backdrop" onClick={() => setAccountOpen(false)} />
+          <div
+            class="ns-popover ns-account-card"
+            style={{ top: `${accountPos.top}px`, right: `${accountPos.right}px` }}
+            role="menu"
+          >
+            <div class="ns-account-head">
+              <img
+                class="ns-avatar"
+                src={`/avatar/${user.member_id}.png`}
+                alt={user.member_name}
+                width={42}
+                height={42}
+                style={{ cursor: 'pointer' }}
+                onClick={() => {
+                  setAccountOpen(false);
+                  onOpenSpace(user.member_id, 'discussions');
+                }}
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  class="ns-account-name"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenSpace(user.member_id, 'discussions');
+                  }}
+                >
+                  {user.member_name}
+                </div>
+                <div class="ns-account-sub ns-num">
+                  <span>Lv {user.rank}</span>
+                  <span>鸡腿 {user.coin}</span>
+                  <span>星辰 {user.stardust}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="ns-icon-btn"
+                title="查看个人空间"
+                onClick={() => {
+                  setAccountOpen(false);
+                  onOpenSpace(user.member_id, 'discussions');
+                }}
+              >
+                <IconUser size={16} />
+              </button>
+            </div>
+
+            <div class="ns-progress-box">
+              <div
+                style={{ cursor: 'pointer' }}
+                onClick={() => {
+                  setAccountOpen(false);
+                  onOpenAssets('progress');
+                }}
+                title="查看每日进度明细"
+              >
+                <div class="ns-progress-row ns-num">
+                  <span>升级进度 Lv{user.rank} → Lv{user.rank + 1}</span>
+                  <span>{user.coin} / {lvMax}</span>
+                </div>
+                <div class="ns-progress-bar">
+                  <div class="ns-progress-fill" style={{ width: `${lvPct}%` }} />
+                </div>
+                {progress && (
+                  <div class="ns-progress-row ns-num" style={{ marginBottom: '6px', fontSize: '11.5px' }}>
+                    <span>发帖 {progress.postBonusCount}/{progress.maxPostBonusCount}</span>
+                    <span>评论 {progress.commentBonusCount}/{progress.maxCommentBonusCount}</span>
+                    <span>免腿 {progress.maxFreeLike - progress.freeLikeUsed}/{progress.maxFreeLike}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Complete 2x4 Stats Grid matching EVERY stat in original NodeSeek user card */}
+              <div class="ns-mini-stats-4 ns-num">
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenAssets('credit');
+                  }}
+                >
+                  <strong>{user.coin}</strong>
+                  <span>鸡腿</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenAssets('stardust');
+                  }}
+                >
+                  <strong>{user.stardust}</strong>
+                  <span>星辰</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenSpace(user.member_id, 'discussions');
+                  }}
+                >
+                  <strong>{user.nPost ?? 0}</strong>
+                  <span>主题帖</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenSpace(user.member_id, 'comments');
+                  }}
+                >
+                  <strong>{user.nComment ?? 0}</strong>
+                  <span>评论</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenSpace(user.member_id, 'collections');
+                  }}
+                >
+                  <strong>{user.collectionCount ?? 0}</strong>
+                  <span>收藏</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenAssets('fans');
+                  }}
+                >
+                  <strong>{user.follows ?? 0}/{user.fans ?? 0}</strong>
+                  <span>关注/粉丝</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenAssets('progress');
+                  }}
+                >
+                  <strong>Lv{user.rank}</strong>
+                  <span>进度</span>
+                </button>
+                <button
+                  type="button"
+                  class="ns-mini-stat"
+                  onClick={() => {
+                    setAccountOpen(false);
+                    onOpenAssets('board');
+                  }}
+                >
+                  <strong>榜</strong>
+                  <span>签到榜</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Actions: Random Check-in, Fixed +5, Stardust Transfer */}
+            <div class="ns-checkin-row-3">
+              <button
+                type="button"
+                class="ns-btn ns-btn-primary ns-btn-sm"
+                disabled={checkingIn}
+                onClick={() => handleCheckIn(true)}
+              >
+                <IconFlame size={13} />
+                <span>{checkingIn ? '签到中' : '随机签到'}</span>
+              </button>
+              <button
+                type="button"
+                class="ns-btn ns-btn-secondary ns-btn-sm"
+                disabled={checkingIn}
+                onClick={() => handleCheckIn(false)}
+              >
+                <span>固定 +5</span>
+              </button>
+              <button
+                type="button"
+                class="ns-btn ns-btn-secondary ns-btn-sm"
+                onClick={() => {
+                  setAccountOpen(false);
+                  onOpenTransfer(null);
+                }}
+              >
+                <IconExchange size={13} />
+                <span>转账</span>
+              </button>
+            </div>
+
+            <div class="ns-menu-divider" />
+
+            {/* Theme quick toggle */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '5px 8px' }}>
+              <span style={{ fontSize: '12.5px', color: 'var(--ns-text-secondary)', fontWeight: 500 }}>外观</span>
+              <div class="ns-seg-inline">
+                {(
+                  [
+                    { id: 'auto', label: '自动' },
+                    { id: 'light', label: '浅色', icon: <IconSun size={12} /> },
+                    { id: 'dark', label: '深色', icon: <IconMoon size={12} /> },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    class={`ns-seg-inline-btn${settings.theme === t.id ? ' is-active' : ''}`}
+                    onClick={() => onChangeTheme(t.id)}
+                  >
+                    {'icon' in t ? t.icon : null}
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="ns-menu-item"
+              onClick={() => {
+                setAccountOpen(false);
+                onOpenSettings();
+              }}
+            >
+              <span class="ns-menu-item-left">
+                <IconShield size={15} />
+                <span>过滤、广告屏蔽与图床设置</span>
+              </span>
+            </button>
+
+            <a href="/invite" class="ns-menu-item" onClick={() => setAccountOpen(false)}>
+              <span class="ns-menu-item-left">
+                <IconKey size={15} />
+                <span>邀请好友 / 兑换邀请码</span>
+              </span>
+              <IconExternal size={13} />
+            </a>
+
+            <a href="/setting" class="ns-menu-item" onClick={() => setAccountOpen(false)}>
+              <span class="ns-menu-item-left">
+                <IconSettings size={15} />
+                <span>账号与安全设置</span>
+              </span>
+              <IconExternal size={13} />
+            </a>
+
+            <div class="ns-menu-divider" />
+
+            <button
+              type="button"
+              class="ns-menu-item"
+              onClick={() => {
+                setAccountOpen(false);
+                onToggleOriginal();
+              }}
+            >
+              <span>切回原版 NodeSeek</span>
+              <span class="ns-kbd">Alt+Shift+O</span>
+            </button>
+
+            <a href="/api/account/signOut" class="ns-menu-item is-danger">
+              <span>退出登录</span>
+            </a>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

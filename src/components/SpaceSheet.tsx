@@ -1,0 +1,441 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { NsSpaceProfile, NsUser, SpaceTab } from '../types/nodeseek';
+import type { AssetTab } from './TopBar';
+import {
+  apiToggleFollow,
+  apiUserCollections,
+  apiUserComments,
+  apiUserDiscussions,
+  apiUserInfo,
+  formatRelativeTime,
+} from '../services/nodeseek-api';
+import { IconClose, IconExchange, IconExternal, IconMessage, IconSettings, IconSparkles } from './Icons';
+
+interface SpaceSheetProps {
+  uid: number | null;
+  initialTab?: SpaceTab;
+  me: NsUser | null;
+  onClose: () => void;
+  onOpenPost: (postId: number, title?: string, floor?: number) => void;
+  onMessageUser: (uid: number) => void;
+  onTransferUser: (uid: number, name?: string) => void;
+  onOpenAssets: (tab: AssetTab) => void;
+  onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+export function SpaceSheet({
+  uid,
+  initialTab = 'discussions',
+  me,
+  onClose,
+  onOpenPost,
+  onMessageUser,
+  onTransferUser,
+  onOpenAssets,
+  onToast,
+}: SpaceSheetProps) {
+  const [profile, setProfile] = useState<NsSpaceProfile | null>(null);
+  const [tab, setTab] = useState<SpaceTab>(initialTab);
+  const [discussions, setDiscussions] = useState<Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>>([]);
+  const [comments, setComments] = useState<Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>>([]);
+  const [collections, setCollections] = useState<Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string }>>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadedListKey, setLoadedListKey] = useState('');
+  const [page, setPage] = useState(1);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const profileReqIdRef = useRef(0);
+  const listReqIdRef = useRef(0);
+
+  const isMe = Boolean(me && uid === me.member_id);
+
+  useEffect(() => {
+    if (!uid) {
+      profileReqIdRef.current++;
+      listReqIdRef.current++;
+      const t = setTimeout(() => {
+        setProfile(null);
+        setDiscussions([]);
+        setComments([]);
+        setCollections([]);
+        setLoadedListKey('');
+      }, 260);
+      return () => clearTimeout(t);
+    }
+    const nextTab = initialTab === 'collections' && !isMe ? 'discussions' : initialTab;
+    setTab(nextTab);
+    setPage(1);
+    setProfile(null);
+    setDiscussions([]);
+    setComments([]);
+    setCollections([]);
+    setLoadedListKey('');
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+
+    const reqId = ++profileReqIdRef.current;
+    apiUserInfo(uid)
+      .then((p) => {
+        if (reqId === profileReqIdRef.current) setProfile(p);
+      })
+      .catch(() => {
+        if (reqId === profileReqIdRef.current) onToast('加载用户信息失败', 'error');
+      });
+  }, [uid, initialTab, isMe]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const key = `${uid}:${tab}:${page}`;
+    const reqId = ++listReqIdRef.current;
+    setLoading(true);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+
+    const load = async () => {
+      try {
+        if (tab === 'discussions') {
+          const data = await apiUserDiscussions(uid, page);
+          if (reqId !== listReqIdRef.current) return;
+          setDiscussions(data);
+        } else if (tab === 'comments') {
+          const data = await apiUserComments(uid, page);
+          if (reqId !== listReqIdRef.current) return;
+          setComments(data);
+        } else if (tab === 'collections' && isMe) {
+          const data = await apiUserCollections(page);
+          if (reqId !== listReqIdRef.current) return;
+          setCollections(data);
+        }
+        if (reqId === listReqIdRef.current) setLoadedListKey(key);
+      } catch (e) {
+        if (reqId !== listReqIdRef.current) return;
+        onToast(e instanceof Error ? e.message : '加载列表失败', 'error');
+      } finally {
+        if (reqId === listReqIdRef.current) setLoading(false);
+      }
+    };
+    void load();
+  }, [uid, tab, page, isMe]);
+
+  const activeProfile = profile && uid !== null && profile.member_id === uid ? profile : null;
+  const currentListKey = uid ? `${uid}:${tab}:${page}` : '';
+  const listLoading = Boolean(uid && (loading || loadedListKey !== currentListKey));
+
+  const handleFollow = async () => {
+    if (!uid || !profile || !me) return;
+    try {
+      const res = await apiToggleFollow(uid, Boolean(profile.followed));
+      if (res.success) {
+        const nextFollowed = !profile.followed;
+        setProfile({
+          ...profile,
+          followed: nextFollowed,
+          fans: Math.max(0, (profile.fans ?? 0) + (nextFollowed ? 1 : -1)),
+        });
+        onToast(nextFollowed ? '已关注' : '已取消关注', 'success');
+      } else {
+        onToast(res.message || '操作失败', 'error');
+      }
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : '关注操作失败', 'error');
+    }
+  };
+
+  const joinDays = activeProfile?.created_at
+    ? Math.max(1, Math.ceil((Date.now() - Date.parse(activeProfile.created_at)) / 86_400_000))
+    : null;
+
+  const isOpen = uid !== null;
+
+  return (
+    <div class={`ns-sheet-layer${isOpen ? ' is-open' : ''}`} aria-hidden={!isOpen}>
+      <div class="ns-sheet-scrim" onClick={onClose} />
+      <section class="ns-sheet-panel is-narrow" role="dialog" aria-modal="true" aria-label="用户主页">
+        <div class="ns-sheet-header">
+          <div class="ns-sheet-header-left">
+            <button type="button" class="ns-icon-btn" onClick={onClose} aria-label="关闭">
+              <IconClose size={17} />
+            </button>
+            <strong style={{ fontSize: '15px' }}>{activeProfile?.member_name || '用户资料'}</strong>
+          </div>
+          {uid && (
+            <a
+              href={`/space/${uid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ns-icon-btn"
+              title="在新标签打开原主页"
+            >
+              <IconExternal size={15} />
+            </a>
+          )}
+        </div>
+
+        <div ref={scrollRef} class="ns-sheet-scroll" style={{ padding: '20px' }}>
+          {uid && (
+            <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+              <img
+                class="ns-avatar"
+                src={`/avatar/${uid}.png`}
+                alt={activeProfile?.member_name || ''}
+                width={72}
+                height={72}
+                style={{ display: 'block', margin: '0 auto 10px' }}
+              />
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <span style={{ fontSize: '19px', fontWeight: 700, letterSpacing: '-0.02em' }}>
+                  {activeProfile?.member_name || `UID ${uid}`}
+                </span>
+                {(activeProfile?.roles || []).map((r) => (
+                  <span key={r.name} class="ns-role-tag is-admin">
+                    {r.display_text}
+                  </span>
+                ))}
+              </div>
+              <div
+                style={{
+                  fontSize: '12.5px',
+                  color: 'var(--ns-text-secondary)',
+                  marginTop: '4px',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                }}
+                class="ns-num"
+              >
+                {activeProfile && <span>Lv {activeProfile.rank}</span>}
+                {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin}</span>}
+                {activeProfile?.stardust !== undefined && <span>星辰 {activeProfile.stardust}</span>}
+                {joinDays && <span>加入 {joinDays} 天</span>}
+              </div>
+              {activeProfile?.bio && (
+                <p style={{ fontSize: '13px', color: 'var(--ns-text-secondary)', margin: '8px auto 0', maxWidth: '42ch' }}>
+                  {activeProfile.bio}
+                </p>
+              )}
+
+              {!isMe && me && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-primary ns-btn-sm"
+                    onClick={() => onMessageUser(uid)}
+                  >
+                    <IconMessage size={14} />
+                    <span>发私信</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    onClick={() => void handleFollow()}
+                  >
+                    {activeProfile?.followed ? '已关注' : '关注'}
+                  </button>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    onClick={() => onTransferUser(uid, activeProfile?.member_name)}
+                  >
+                    <IconExchange size={14} />
+                    <span>星辰转账</span>
+                  </button>
+                </div>
+              )}
+
+              {isMe && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
+                  <a href="/setting" class="ns-btn ns-btn-secondary ns-btn-sm">
+                    <IconSettings size={14} />
+                    <span>账号与资料设置</span>
+                  </a>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    onClick={() => onOpenAssets('credit')}
+                  >
+                    <IconSparkles size={14} />
+                    <span>鸡腿与星辰账簿</span>
+                  </button>
+                </div>
+              )}
+
+              {activeProfile && (
+                <div class="ns-mini-stats ns-num" style={{ marginTop: '16px', gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                  <button
+                    type="button"
+                    class="ns-mini-stat"
+                    onClick={() => {
+                      setTab('discussions');
+                      setPage(1);
+                    }}
+                  >
+                    <strong>{activeProfile.nPost ?? 0}</strong>
+                    <span>主题帖</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="ns-mini-stat"
+                    onClick={() => {
+                      setTab('comments');
+                      setPage(1);
+                    }}
+                  >
+                    <strong>{activeProfile.nComment ?? 0}</strong>
+                    <span>评论</span>
+                  </button>
+                  <div class="ns-mini-stat">
+                    <strong>{activeProfile.follows ?? 0}</strong>
+                    <span>关注</span>
+                  </div>
+                  <div class="ns-mini-stat">
+                    <strong>{activeProfile.fans ?? 0}</strong>
+                    <span>粉丝</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Segmented Tabs */}
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+            <div class="ns-seg-inline">
+              {(
+                [
+                  { id: 'discussions', label: '主题帖' },
+                  { id: 'comments', label: '评论' },
+                  ...(isMe ? [{ id: 'collections', label: '收藏' }] : []),
+                ] as Array<{ id: SpaceTab; label: string }>
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  class={`ns-seg-inline-btn${tab === t.id ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setTab(t.id);
+                    setPage(1);
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {listLoading ? (
+            <div class="ns-grouped-list">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div key={idx} class="ns-skeleton-row">
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                    <div class="ns-skel" style={{ width: `${60 + (idx % 3) * 12}%`, height: '14px' }} />
+                    <div class="ns-skel" style={{ width: '32%', height: '11px' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : tab === 'discussions' ? (
+            discussions.length === 0 ? (
+              <div class="ns-empty">暂无主题帖</div>
+            ) : (
+              <div class="ns-grouped-list">
+                {discussions.map((d) => (
+                  <div
+                    key={d.post_id}
+                    class="ns-post-row"
+                    style={{ padding: '11px 14px' }}
+                    onClick={() => {
+                      onClose();
+                      onOpenPost(d.post_id, d.title);
+                    }}
+                  >
+                    <div class="ns-post-body">
+                      <div class="ns-post-title" style={{ fontSize: '14px' }}>{d.title}</div>
+                      <div class="ns-post-meta ns-num" style={{ marginTop: '3px' }}>
+                        <span>{formatRelativeTime(d.created_at)}</span>
+                        {d.comments !== undefined && <span>{d.comments} 回复</span>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : tab === 'comments' ? (
+            comments.length === 0 ? (
+              <div class="ns-empty">暂无评论</div>
+            ) : (
+              <div class="ns-grouped-list">
+                {comments.map((c) => (
+                  <div
+                    key={c.comment_id}
+                    class="ns-post-row"
+                    style={{ padding: '11px 14px', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
+                    onClick={() => {
+                      onClose();
+                      onOpenPost(c.post_id, c.title, c.floor_id);
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--ns-text-tertiary)' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '75%' }}>
+                        {c.title}
+                      </span>
+                      <span class="ns-num">#{c.floor_id} · {formatRelativeTime(c.created_at)}</span>
+                    </div>
+                    <div style={{ fontSize: '13.5px', color: 'var(--ns-text-primary)', lineHeight: 1.5 }}>
+                      {(c.text || '').slice(0, 140)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : collections.length === 0 ? (
+            <div class="ns-empty">暂无收藏</div>
+          ) : (
+            <div class="ns-grouped-list">
+              {collections.map((c) => (
+                <div
+                  key={c.post_id}
+                  class="ns-post-row"
+                  style={{ padding: '11px 14px' }}
+                  onClick={() => {
+                    onClose();
+                    onOpenPost(c.post_id, c.title);
+                  }}
+                >
+                  <div class="ns-post-body">
+                    <div class="ns-post-title" style={{ fontSize: '14px' }}>{c.title}</div>
+                    {c.author && (
+                      <div class="ns-post-meta" style={{ marginTop: '3px' }}>
+                        <span>{c.author}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Simple Pager */}
+          <div class="ns-pager-bar">
+            <button
+              type="button"
+              class="ns-btn ns-btn-secondary ns-btn-sm"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              上一页
+            </button>
+            <span class="ns-num" style={{ display: 'inline-flex', alignItems: 'center', fontSize: '12.5px', color: 'var(--ns-text-secondary)' }}>
+              第 {page} 页
+            </span>
+            <button
+              type="button"
+              class="ns-btn ns-btn-secondary ns-btn-sm"
+              disabled={loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              下一页
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
