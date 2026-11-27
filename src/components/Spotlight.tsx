@@ -52,6 +52,8 @@ import {
 
 interface SpotlightProps {
   open: boolean;
+  activeCategory?: string;
+  initialSearchCategory?: string;
   categories: NsCategory[];
   feedItems: NsPostListItem[];
   hotItems: NsHotPostItem[];
@@ -60,7 +62,7 @@ interface SpotlightProps {
   settings: AppleUiSettings;
   isTier3?: boolean;
   onClose: () => void;
-  onSearchPosts: (query: string) => void;
+  onSearchPosts: (query: string, category?: string) => void;
   onOpenPost: (postId: number, title?: string) => void;
   onSelectCategory: (key: string) => void;
   onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>, query?: string) => void;
@@ -82,6 +84,7 @@ interface SearchablePost {
   postId: number;
   title: string;
   authorName: string;
+  categoryKey: string;
   categoryName: string;
   commentsCount?: number;
   isHistory?: boolean;
@@ -94,6 +97,8 @@ interface NavAction {
 
 export function Spotlight({
   open,
+  activeCategory,
+  initialSearchCategory = 'all',
   categories,
   feedItems,
   hotItems,
@@ -120,19 +125,56 @@ export function Spotlight({
   onToast,
 }: SpotlightProps) {
   const [query, setQuery] = useState('');
+  const [scopeCat, setScopeCat] = useState<string>('all');
   const [members, setMembers] = useState<Array<{ uid: number; name: string; avatar: string }>>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  const searchableCats = useMemo(() => {
+    const base =
+      categories.length > 0
+        ? categories
+        : [
+            { key: 'daily', cn_text: '日常' },
+            { key: 'tech', cn_text: '技术' },
+            { key: 'info', cn_text: '情报' },
+            { key: 'review', cn_text: '测评' },
+            { key: 'trade', cn_text: '交易' },
+            { key: 'carpool', cn_text: '拼车' },
+            { key: 'promotion', cn_text: '推广' },
+            { key: 'life', cn_text: '生活' },
+            { key: 'dev', cn_text: 'Dev' },
+            { key: 'photo-share', cn_text: '贴图' },
+            { key: 'expose', cn_text: '曝光' },
+            { key: 'inside', cn_text: '内版' },
+            { key: 'sandbox', cn_text: '沙盒' },
+          ];
+    const visible = base.filter((c) => !c.adminOnly || user?.isAdmin);
+    return [{ key: 'all', cn_text: '全站' }, ...visible];
+  }, [categories, user?.isAdmin]);
+
+  const scopeCatLabel = useMemo(() => {
+    if (scopeCat === 'all') return '全站';
+    return searchableCats.find((c) => c.key === scopeCat)?.cn_text || scopeCat;
+  }, [scopeCat, searchableCats]);
+
   useEffect(() => {
     if (!open) return;
     setQuery('');
+    // Preserve current search scope if already searching, or default to 'all' (quick chip switches to current category in 1 click)
+    const validInit =
+      initialSearchCategory &&
+      initialSearchCategory !== 'all' &&
+      searchableCats.some((c) => c.key === initialSearchCategory)
+        ? initialSearchCategory
+        : 'all';
+    setScopeCat(validInit);
     setMembers([]);
     setActiveIdx(0);
     setTimeout(() => inputRef.current?.focus(), 20);
-  }, [open]);
+  }, [open, initialSearchCategory]);
 
   useEffect(() => {
     const q = query.trim();
@@ -158,6 +200,7 @@ export function Spotlight({
         postId: h.postId,
         title: h.title,
         authorName: h.authorName,
+        categoryKey: h.categoryKey || '',
         categoryName: h.categoryName,
         isHistory: true,
       });
@@ -169,6 +212,7 @@ export function Spotlight({
           postId: it.postId,
           title: it.title,
           authorName: it.authorName,
+          categoryKey: it.categoryKey || prev?.categoryKey || '',
           categoryName: it.categoryName,
           commentsCount: it.commentsCount,
           isHistory: prev?.isHistory,
@@ -183,11 +227,14 @@ export function Spotlight({
 
   const trimmed = query.trim();
 
-  // Instant fuzzy post hits (supports pinyin initials, multi-keyword, subsequence, typo tolerance)
+  // Instant fuzzy post hits (respects selected category scope!)
   const fuzzyPostHits = useMemo(() => {
     if (!trimmed) return [] as Array<{ post: SearchablePost; ranges: HighlightRange[]; score: number }>;
     const hits: Array<{ post: SearchablePost; ranges: HighlightRange[]; score: number }> = [];
     for (const post of localPostPool) {
+      if (scopeCat !== 'all' && post.categoryKey && post.categoryKey !== scopeCat) {
+        continue;
+      }
       const m = fuzzyMatchMultiField(
         [
           { text: post.title, weight: 1.0 },
@@ -207,13 +254,14 @@ export function Spotlight({
     }
     hits.sort((a, b) => b.score - a.score);
     return hits.slice(0, 6);
-  }, [trimmed, localPostPool]);
+  }, [trimmed, localPostPool, scopeCat]);
 
   const matchingCats = useMemo(() => {
     const visible = categories.filter((c) => !c.adminOnly || user?.isAdmin);
     const list = [
       { key: 'all', cn_text: '全部讨论' },
       { key: 'hot', cn_text: '热门榜单' },
+      { key: 'lottery', cn_text: '抽奖福利' },
       { key: 'award', cn_text: '精品推荐' },
       ...visible,
     ];
@@ -231,7 +279,16 @@ export function Spotlight({
   const commands = useMemo(() => {
     const goCat = (key: string) => {
       if (isTier3) {
-        location.href = key === 'all' ? '/' : key === 'hot' ? '/#hot' : key === 'award' ? '/award' : `/categories/${key}`;
+        location.href =
+          key === 'all'
+            ? '/'
+            : key === 'hot'
+              ? '/#hot'
+              : key === 'lottery'
+                ? '/#lottery'
+                : key === 'award'
+                  ? '/award'
+                  : `/categories/${key}`;
       } else {
         onSelectCategory(key);
       }
@@ -252,6 +309,14 @@ export function Spotlight({
         keywords: 'hot rb 热门 榜单 趋势',
         icon: <IconTrending size={15} />,
         run: () => goCat('hot'),
+      },
+      {
+        id: 'lottery-list',
+        label: '查看抽奖福利大类（抽奖帖聚合）',
+        hint: '快捷键 L',
+        keywords: 'lottery cj fl 抽奖 福利 开奖 白嫖',
+        icon: <IconGift size={15} />,
+        run: () => goCat('lottery'),
       },
       ...(user
         ? [
@@ -505,7 +570,7 @@ export function Spotlight({
       list.push({
         key: 'search:posts',
         run: () => {
-          onSearchPosts(trimmed);
+          onSearchPosts(trimmed, scopeCat);
           onClose();
         },
       });
@@ -560,6 +625,7 @@ export function Spotlight({
     return list;
   }, [
     trimmed,
+    scopeCat,
     fuzzyPostHits,
     members,
     recentHistory,
@@ -589,7 +655,16 @@ export function Spotlight({
   const handleCatClick = (key: string) => {
     onClose();
     if (isTier3) {
-      location.href = key === 'all' ? '/' : key === 'hot' ? '/#hot' : key === 'award' ? '/award' : `/categories/${key}`;
+      location.href =
+        key === 'all'
+          ? '/'
+          : key === 'hot'
+            ? '/#hot'
+            : key === 'lottery'
+              ? '/#lottery'
+              : key === 'award'
+                ? '/award'
+                : `/categories/${key}`;
     } else {
       onSelectCategory(key);
     }
@@ -619,13 +694,38 @@ export function Spotlight({
                 if (flatActions[activeIdx]) {
                   flatActions[activeIdx].run();
                 } else if (trimmed) {
-                  onSearchPosts(trimmed);
+                  onSearchPosts(trimmed, scopeCat);
                   onClose();
                 }
               }
             }}
           />
           <span class="ns-kbd">ESC</span>
+        </div>
+
+        {/* Category Scope Selector Bar — Always accessible inside single top Spotlight search */}
+        <div class="ns-spotlight-scope-bar" role="group" aria-label="按版块限定搜索范围">
+          <span class="ns-spotlight-scope-label">搜索范围</span>
+          <div class="ns-spotlight-scope-chips">
+            {searchableCats.map((c) => {
+              const isCurrentBoard = activeCategory === c.key && c.key !== 'all';
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  class={`ns-chip-btn ns-scope-chip${scopeCat === c.key ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setScopeCat(c.key);
+                    inputRef.current?.focus();
+                  }}
+                  title={c.key === 'all' ? '全站范围搜索' : `仅在「${c.cn_text}」版块内搜索`}
+                >
+                  <span>{c.cn_text}</span>
+                  {isCurrentBoard && scopeCat !== c.key && <span class="ns-scope-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div class="ns-spotlight-body" ref={bodyRef}>
@@ -666,10 +766,12 @@ export function Spotlight({
             </div>
           )}
 
-          {/* Full-Site & External Search Actions */}
+          {/* Full-Site / Scoped Category & External Search Actions */}
           {trimmed && (
             <div style={{ marginBottom: '6px' }}>
-              <div class="ns-spotlight-group-label">全站搜索</div>
+              <div class="ns-spotlight-group-label">
+                {scopeCat === 'all' ? '全站搜索' : `在「${scopeCatLabel}」版块中搜索`}
+              </div>
               <button
                 type="button"
                 data-spot-key="search:posts"
@@ -679,13 +781,17 @@ export function Spotlight({
                   if (idx >= 0) setActiveIdx(idx);
                 }}
                 onClick={() => {
-                  onSearchPosts(trimmed);
+                  onSearchPosts(trimmed, scopeCat);
                   onClose();
                 }}
               >
                 <span class="ns-menu-item-left">
                   <IconSearch size={15} />
-                  <span>站内全量搜索「{trimmed}」</span>
+                  <span>
+                    {scopeCat === 'all'
+                      ? `站内全量搜索「${trimmed}」`
+                      : `在「${scopeCatLabel}」搜索「${trimmed}」`}
+                  </span>
                 </span>
                 <span class="ns-kbd">Enter</span>
               </button>
@@ -810,8 +916,8 @@ export function Spotlight({
             </div>
           )}
 
-          {/* Quick Categories */}
-          {matchingCats.length > 0 && (
+          {/* Quick Categories (only shown when no query typed yet, keeping scope bar distinct) */}
+          {!trimmed && matchingCats.length > 0 && (
             <div style={{ marginBottom: '6px' }}>
               <div class="ns-spotlight-group-label">快速跳转版块</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '4px 8px 6px' }}>

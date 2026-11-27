@@ -315,9 +315,20 @@ export interface NsPageConfig {
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type SortMode = 'replyTime' | 'postTime';
 export type HotSortMode = 'composite' | 'comments' | 'views' | 'award';
+export type HotTimeRange = '6h' | '24h' | '3d' | '7d' | 'all';
+export type LotteryFilterMode = 'all' | 'active' | 'ended';
 export type ExportMdMode = 'op' | 'op-replies' | 'all';
 export type MainViewKind = 'feed' | 'ruling' | 'providers' | 'friends' | 'members';
 export type SpaceTab = 'discussions' | 'comments' | 'collections';
+
+export interface NsUserBadgeInfo {
+  uid: number;
+  name?: string;
+  rank: number;
+  coin?: number;
+  roles: Array<{ name: string; display_text: string }>;
+  fetchedAt: number;
+}
 
 export interface NsHotPostItem extends NsPostListItem {
   heatScore: number;

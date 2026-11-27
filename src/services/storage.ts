@@ -16,10 +16,12 @@ const HISTORY_KEY = 'ns_apple_history_v1';
 const CHECKIN_DATE_KEY = 'ns_apple_checkin_date_v1';
 
 const LEGACY_V113_NAV_KEYS = ['all', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
+const LEGACY_V120_NAV_KEYS = ['all', 'hot', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
 
 export const DEFAULT_PRIMARY_NAV_KEYS = [
   'all',
   'hot',
+  'lottery',
   'daily',
   'tech',
   'info',
@@ -85,8 +87,13 @@ function gmSet<T>(key: string, value: T): void {
 }
 
 function isExactLegacyDefaultNav(keys: string[]): boolean {
-  if (keys.length !== LEGACY_V113_NAV_KEYS.length) return false;
-  return keys.every((k, i) => k === LEGACY_V113_NAV_KEYS[i]);
+  if (keys.length === LEGACY_V113_NAV_KEYS.length && keys.every((k, i) => k === LEGACY_V113_NAV_KEYS[i])) {
+    return true;
+  }
+  if (keys.length === LEGACY_V120_NAV_KEYS.length && keys.every((k, i) => k === LEGACY_V120_NAV_KEYS[i])) {
+    return true;
+  }
+  return false;
 }
 
 function normalizeMdMode(v: unknown): ExportMdMode {

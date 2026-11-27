@@ -31,6 +31,8 @@ import {
 } from '../services/nodeseek-api';
 import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
 import { VoteCard } from './VoteCard';
+import { UserInlineBadges, useUserBadgesVersion } from './UserInlineBadges';
+import { requestUserBadges } from '../services/user-badges';
 import { enhanceRichProse } from '../utils/rich-render';
 import {
   buildPostMarkdown,
@@ -146,9 +148,13 @@ export function PostSheet({
   const [postSearchMatchIdx, setPostSearchMatchIdx] = useState(0);
   const postSearchInputRef = useRef<HTMLInputElement>(null);
 
+  // Subscribe to real-time user badge cache updates so OP & every floor displays Lv + roles immediately
+  useUserBadgesVersion();
+
   const expanded = Boolean(settings.postSheetExpanded);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const moreSentinelRef = useRef<HTMLDivElement>(null);
   const opTitleRef = useRef<HTMLHeadingElement>(null);
   const commentsHeadRef = useRef<HTMLDivElement>(null);
@@ -330,6 +336,25 @@ export function PostSheet({
       onToast,
     });
   }, [post?.postId, comments, settings.autoFoldLongCode, onToast]);
+
+  // Hydrate OP and commenter levels & role titles with high priority when post opens or new pages load
+  useEffect(() => {
+    if (!post || post.postId !== postId || comments.length === 0) return;
+    const uids = new Set<number>();
+    if (post.op?.uid) uids.add(post.op.uid);
+    for (const c of comments) {
+      if (c.poster?.uid) uids.add(c.poster.uid);
+    }
+    if (uids.size > 0) {
+      requestUserBadges(uids, 'urgent');
+    }
+  }, [post?.postId, postId, comments]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
 
   const maxLoadedPage = loadedPages.length > 0 ? Math.max(...loadedPages) : 1;
   const hasMorePages = Boolean(post && maxLoadedPage < post.postPageCount);
@@ -1001,8 +1026,8 @@ export function PostSheet({
                       return next;
                     });
                   }}
-                  title="帖内模糊搜索 / #楼层直达 (快捷键 F)"
-                  aria-label="帖内搜索"
+                  title="帖内定位 / #楼层直达 (快捷键 F)"
+                  aria-label="帖内定位"
                 >
                   <IconSearch size={15} />
                 </button>
@@ -1224,13 +1249,17 @@ export function PostSheet({
           class="ns-sheet-scroll"
           ref={scrollRef}
           onScroll={() => {
-            const el = scrollRef.current;
-            if (!el) return;
-            const top = el.scrollTop;
-            setShowHeaderTitle(top > 72);
-            setShowQuickJump(top > 260);
-            const maxScroll = el.scrollHeight - el.clientHeight;
-            setReadProgress(maxScroll > 16 ? Math.min(100, Math.max(0, (top / maxScroll) * 100)) : 100);
+            if (scrollRafRef.current !== null) return;
+            scrollRafRef.current = requestAnimationFrame(() => {
+              scrollRafRef.current = null;
+              const el = scrollRef.current;
+              if (!el) return;
+              const top = el.scrollTop;
+              setShowHeaderTitle(top > 72);
+              setShowQuickJump(top > 260);
+              const maxScroll = el.scrollHeight - el.clientHeight;
+              setReadProgress(maxScroll > 16 ? Math.min(100, Math.max(0, (top / maxScroll) * 100)) : 100);
+            });
           }}
         >
           {isPostLoading && (
@@ -1298,14 +1327,14 @@ export function PostSheet({
                         height={38}
                       />
                       <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                           <span class="ns-author-name">{opComment.poster.name}</span>
                           <span class="ns-role-tag">楼主</span>
-                          {(opComment.poster.roles || []).map((r) => (
-                            <span key={r.name} class="ns-role-tag is-admin">
-                              {r.display_text}
-                            </span>
-                          ))}
+                          <UserInlineBadges
+                            uid={opComment.poster.uid}
+                            fallbackRoles={opComment.poster.roles}
+                            extendedLevelEnabled={settings.extendedLevelEnabled}
+                          />
                         </div>
                         <div class="ns-author-sub ns-num">
                           <span title={opComment.time.createdDateFormated}>
@@ -1529,6 +1558,12 @@ export function PostSheet({
                             {c.poster.name}
                           </span>
                           {c.poster.isOp && <span class="ns-role-tag">楼主</span>}
+                          <UserInlineBadges
+                            uid={c.poster.uid}
+                            fallbackRoles={c.poster.roles}
+                            extendedLevelEnabled={settings.extendedLevelEnabled}
+                            compact
+                          />
                           {c.pined && <span class="ns-micro-badge is-pin">已置顶</span>}
                           {c.hot && <span class="ns-micro-badge is-award">热评</span>}
                           <span

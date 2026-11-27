@@ -136,15 +136,12 @@ export function estimateDaysToLevel(remainingCoins: number, dailyGain = 5): numb
 
 export function formatLevelTooltip(info: LevelInfo): string {
   const parts = [`当前 Lv${info.displayLevel}`];
-  if (info.isExtended) {
-    parts.push(`官方上限 Lv${OFFICIAL_MAX_LEVEL}，已按 100×Lv² 续算`);
-  }
   if (info.hasExactCoin) {
     parts.push(`鸡腿 ${info.coin.toLocaleString()}`);
     if (info.remainingToNext > 0) {
       parts.push(`距 Lv${info.nextLevel} 还差 ${info.remainingToNext.toLocaleString()} 鸡腿 (${info.progressPct.toFixed(1)}%)`);
     } else if (!info.isExtended && info.coin >= coinForLevel(OFFICIAL_MAX_LEVEL + 1)) {
-      parts.push(`已超出 Lv${OFFICIAL_MAX_LEVEL}（可在设置开启超限等级续算）`);
+      parts.push(`可在设置开启超限等级续算`);
     }
   }
   return parts.join(' · ');

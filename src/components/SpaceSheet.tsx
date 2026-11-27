@@ -9,7 +9,8 @@ import {
   apiUserInfo,
   formatRelativeTime,
 } from '../services/nodeseek-api';
-import { computeLevelInfo, formatLevelTooltip, OFFICIAL_MAX_LEVEL } from '../utils/level';
+import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
+import { getRoleTagClass } from '../services/user-badges';
 import { IconClose, IconExchange, IconExternal, IconMessage, IconSettings, IconSparkles } from './Icons';
 
 interface SpaceSheetProps {
@@ -196,7 +197,7 @@ export function SpaceSheet({
                   {activeProfile?.member_name || `UID ${uid}`}
                 </span>
                 {(activeProfile?.roles || []).map((r) => (
-                  <span key={r.name} class="ns-role-tag is-admin">
+                  <span key={r.name} class={`ns-role-tag ${getRoleTagClass(r.name)}`}>
                     {r.display_text}
                   </span>
                 ))}
@@ -219,7 +220,6 @@ export function SpaceSheet({
                     title={formatLevelTooltip(profileLevel)}
                   >
                     Lv {profileLevel.displayLevel}
-                    {profileLevel.isExtended ? ` (官方Lv${OFFICIAL_MAX_LEVEL})` : ''}
                   </span>
                 )}
                 {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin.toLocaleString()}</span>}

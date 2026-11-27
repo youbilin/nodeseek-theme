@@ -14,7 +14,7 @@ import {
   markCheckedInToday,
 } from '../services/storage';
 import { apiAttendance, apiTodayProgress } from '../services/nodeseek-api';
-import { computeLevelInfo, formatLevelTooltip, OFFICIAL_MAX_LEVEL } from '../utils/level';
+import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import {
   IconBell,
   IconCheck,
@@ -76,9 +76,10 @@ export function getAllNavCategoryOptions(
   const out: NavCategoryOption[] = [
     { key: 'all', label: '全部', fullLabel: '全部讨论' },
     { key: 'hot', label: '热榜', fullLabel: '热门榜单' },
+    { key: 'lottery', label: '抽奖', fullLabel: '抽奖福利' },
     { key: 'award', label: '精品', fullLabel: '精品推荐' },
   ];
-  const seen = new Set<string>(['all', 'hot', 'award']);
+  const seen = new Set<string>(['all', 'hot', 'lottery', 'award']);
   for (const c of visible) {
     if (!c.key || seen.has(c.key)) continue;
     seen.add(c.key);
@@ -90,6 +91,7 @@ export function getAllNavCategoryOptions(
 export function getCategoryHref(key: string): string {
   if (key === 'all') return '/';
   if (key === 'hot') return '/#hot';
+  if (key === 'lottery') return '/#lottery';
   if (key === 'award') return '/award';
   return `/categories/${key}`;
 }
@@ -213,8 +215,9 @@ export function TopBar({
     [allNavOptions, primaryKeySet]
   );
   const secondaryHot = secondaryCats.find((c) => c.key === 'hot');
+  const secondaryLottery = secondaryCats.find((c) => c.key === 'lottery');
   const secondaryAward = secondaryCats.find((c) => c.key === 'award');
-  const secondaryGridCats = secondaryCats.filter((c) => c.key !== 'award' && c.key !== 'hot');
+  const secondaryGridCats = secondaryCats.filter((c) => c.key !== 'award' && c.key !== 'hot' && c.key !== 'lottery');
 
   const isFeedView = !isTier3 && activeView === 'feed';
   const isSecondaryCatActive =
@@ -439,7 +442,7 @@ export function TopBar({
             type="button"
             class="ns-search-pill"
             onClick={onOpenSpotlight}
-            title="全局搜索与命令 (Ctrl+K / /)"
+            title="全局模糊搜索（支持拼音/多词/用户/命令，快捷键 Ctrl+K 或 / 或 F）"
             aria-label="打开搜索面板"
           >
             <IconSearch size={14} />
@@ -497,7 +500,6 @@ export function TopBar({
                 >
                   <span class="ns-level-pill-row">
                     <span class="ns-level-pill-lv">Lv{levelInfo.displayLevel}</span>
-                    {levelInfo.isExtended && <span class="ns-level-pill-plus">+</span>}
                     <span class="ns-level-pill-coin">{levelInfo.coin.toLocaleString()}</span>
                   </span>
                   <span class="ns-level-mini-track" aria-hidden="true">
@@ -621,6 +623,24 @@ export function TopBar({
                   </button>
                 )}
 
+                {secondaryLottery && (
+                  <button
+                    type="button"
+                    class={`ns-menu-item${isFeedView && activeCategory === 'lottery' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      if (isTier3) location.href = '/#lottery';
+                      else onSelectCategory('lottery');
+                    }}
+                  >
+                    <span class="ns-menu-item-left">
+                      <IconGift size={15} />
+                      <span>抽奖福利</span>
+                    </span>
+                    {isFeedView && activeCategory === 'lottery' && <IconCheck size={14} />}
+                  </button>
+                )}
+
                 {secondaryAward && (
                   <button
                     type="button"
@@ -657,7 +677,7 @@ export function TopBar({
                       </button>
                     ))}
                   </div>
-                ) : !secondaryAward && !secondaryHot ? (
+                ) : !secondaryAward && !secondaryHot && !secondaryLottery ? (
                   <div class="ns-mega-all-pinned">全部版块均已固定到顶部导航栏</div>
                 ) : null}
 
@@ -859,7 +879,6 @@ export function TopBar({
                     title={levelTooltip}
                   >
                     Lv {levelInfo?.displayLevel ?? user.rank}
-                    {levelInfo?.isExtended ? ` (官方Lv${OFFICIAL_MAX_LEVEL})` : ''}
                   </span>
                   <span>鸡腿 {user.coin.toLocaleString()}</span>
                   <span>星辰 {user.stardust}</span>
@@ -889,7 +908,7 @@ export function TopBar({
               >
                 <div class="ns-progress-row ns-num">
                   <span>
-                    {levelInfo?.isExtended ? '超限续算' : '升级进度'} Lv{levelInfo?.displayLevel ?? user.rank} → Lv{levelInfo?.nextLevel ?? user.rank + 1}
+                    升级进度 Lv{levelInfo?.displayLevel ?? user.rank} → Lv{levelInfo?.nextLevel ?? user.rank + 1}
                   </span>
                   <span>
                     {(levelInfo?.coin ?? user.coin).toLocaleString()} / {(levelInfo?.nextLevelCoin ?? (user.rank + 1) ** 2 * 100).toLocaleString()}

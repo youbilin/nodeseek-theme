@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type {
   AppleUiSettings,
   HotSortMode,
+  HotTimeRange,
   MainViewKind,
   NsCategory,
   NsCommentItem,
@@ -23,6 +24,7 @@ import {
   buildFeedUrl,
   fetchFeedPage,
   fetchHotList,
+  fetchLotteryFeedPage,
   fetchRuntimePageConfigFallback,
   getRuntimePageConfig,
   invalidateCache,
@@ -30,10 +32,12 @@ import {
   parsePostListFromDoc,
   peekCachedFeedPage,
   peekCachedHotList,
+  peekCachedLotteryPage,
   seedFeedCache,
   sortHotItems,
   subscribeFreshConfig,
 } from './services/nodeseek-api';
+import { seedFromCurrentUser } from './services/user-badges';
 import { applyNativeAdBlock } from './services/filters';
 import {
   clearReadingHistory,
@@ -45,7 +49,7 @@ import {
   saveSettings,
   type ReadRecord,
 } from './services/storage';
-import { computeLevelInfo, OFFICIAL_MAX_LEVEL } from './utils/level';
+import { computeLevelInfo } from './utils/level';
 import { TopBar, type AssetTab } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { CommunityView } from './components/CommunityView';
@@ -67,6 +71,7 @@ interface InitialRoute {
   mainView: MainViewKind;
   category: string;
   searchQuery?: string;
+  searchCategory?: string;
   memberQuery?: string;
   rulingId?: number | null;
   sort: SortMode;
@@ -177,7 +182,12 @@ function parseCurrentRoute(checkPageType = false): InitialRoute {
   if (path === '/award' || path.startsWith('/award/')) return { ...base, category: 'award' };
 
   if (path === '/search') {
-    return { ...base, category: 'search', searchQuery: search.get('q') || '' };
+    return {
+      ...base,
+      category: 'search',
+      searchQuery: search.get('q') || '',
+      searchCategory: search.get('category') || 'all',
+    };
   }
 
   const spaceMatch = /^\/space\/(\d+)/.exec(path);
@@ -213,6 +223,9 @@ function parseCurrentRoute(checkPageType = false): InitialRoute {
   if (path === '/' && hash === '#hot') {
     return { ...base, category: 'hot' };
   }
+  if (path === '/' && hash === '#lottery') {
+    return { ...base, category: 'lottery' };
+  }
 
   if (path === '/' || /^\/page-\d+/.test(path)) {
     return base;
@@ -237,8 +250,8 @@ function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function makeFeedKey(category: string, sort: SortMode, query?: string): string {
-  return `${category}|${sort}|${category === 'search' ? query || '' : ''}`;
+function makeFeedKey(category: string, sort: SortMode, query?: string, searchCategory?: string): string {
+  return `${category}|${sort}|${category === 'search' ? `${query || ''}|${searchCategory || 'all'}` : ''}`;
 }
 
 export function App() {
@@ -258,7 +271,6 @@ export function App() {
   const [readMap, setReadMap] = useState<Record<string, ReadRecord>>(() => loadReadMap());
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryItem[]>(() => loadReadingHistory());
   const [officialBlockedNames, setOfficialBlockedNames] = useState<Set<string>>(() => new Set());
-  const [focusFilterTick, setFocusFilterTick] = useState(0);
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -274,6 +286,7 @@ export function App() {
       !initial.tier3 &&
       initial.mainView === 'feed' &&
       initial.category !== 'hot' &&
+      initial.category !== 'lottery' &&
       !initial.postId &&
       !initial.spaceUid &&
       !initial.inboxOpen &&
@@ -292,7 +305,8 @@ export function App() {
               rotateTopics: cfg.rotateTopics || [],
               categories: cfg.allCategory,
             },
-            initial.searchQuery
+            initial.searchQuery,
+            initial.searchCategory
           );
         }
         return parsed;
@@ -301,9 +315,10 @@ export function App() {
     return null;
   }, [initial, cfg]);
 
-  const initialFeedKey = makeFeedKey(initial.category, initial.sort, initial.searchQuery);
+  const initialFeedKey = makeFeedKey(initial.category, initial.sort, initial.searchQuery, initial.searchCategory);
   const [activeCategory, setActiveCategory] = useState<string>(initial.category);
   const [searchQuery, setSearchQuery] = useState<string>(initial.searchQuery || '');
+  const [searchCategory, setSearchCategory] = useState<string>(initial.searchCategory || 'all');
   const [sort, setSort] = useState<SortMode>(initial.sort);
   const [loadedFeedKey, setLoadedFeedKey] = useState<string>(() => (initialListParsed ? initialFeedKey : ''));
   const [feedItems, setFeedItems] = useState<NsPostListItem[]>(() => initialListParsed?.items || []);
@@ -324,8 +339,8 @@ export function App() {
   // Hot / Trending list state
   const [hotItems, setHotItems] = useState<NsHotPostItem[]>([]);
   const [hotSort, setHotSort] = useState<HotSortMode>('composite');
+  const [hotTimeRange, setHotTimeRange] = useState<HotTimeRange>('24h');
   const [hotCategoryFilter, setHotCategoryFilter] = useState<string>('all');
-  const [hotPages, setHotPages] = useState<number>(4);
   const [hotSampledCount, setHotSampledCount] = useState<number>(0);
   const [hotFetchedAt, setHotFetchedAt] = useState<number | null>(null);
   const [hotLoading, setHotLoading] = useState<boolean>(false);
@@ -404,16 +419,15 @@ export function App() {
         const prevLv = computeLevelInfo(prev.coin, prev.rank, ext).displayLevel;
         const nextInfo = computeLevelInfo(nextCoin, patch.rank ?? prev.rank, ext);
         if (typeof patch.coin === 'number' && nextInfo.displayLevel > prevLv) {
-          pushToast(
-            `恭喜升级至 Lv${nextInfo.displayLevel}${nextInfo.isExtended ? `（超越官方 Lv${OFFICIAL_MAX_LEVEL} 上限）` : ''}！`,
-            'success'
-          );
+          pushToast(`恭喜升级至 Lv${nextInfo.displayLevel}！`, 'success');
         }
-        return {
+        const merged = {
           ...prev,
           ...patch,
           rank: typeof patch.coin === 'number' ? nextInfo.officialLevel : (patch.rank ?? prev.rank),
         };
+        seedFromCurrentUser(merged);
+        return merged;
       });
     },
     [pushToast]
@@ -512,6 +526,11 @@ export function App() {
     return unsub;
   }, [cfg]);
 
+  // Seed current logged-in user into badge cache immediately so our own posts show exact Lv & titles instantly
+  useEffect(() => {
+    if (user) seedFromCurrentUser(user);
+  }, [user]);
+
   // Load official block-list once when logged in
   useEffect(() => {
     if (!user) return;
@@ -547,18 +566,19 @@ export function App() {
     async (
       cat: string,
       sortMode: SortMode,
-      options?: { query?: string; force?: boolean; pushUrl?: boolean }
+      options?: { query?: string; searchCategory?: string; force?: boolean; pushUrl?: boolean }
     ) => {
       feedAbortRef.current?.abort();
       const reqId = ++feedReqIdRef.current;
       loadMoreReqIdRef.current++;
 
       const q = options?.query ?? (cat === 'search' ? searchQuery : '');
-      const nextKey = makeFeedKey(cat, sortMode, q);
-      const url = buildFeedUrl(cat, 1, sortMode, q);
+      const sCat = options?.searchCategory ?? (cat === 'search' ? searchCategory : 'all');
+      const nextKey = makeFeedKey(cat, sortMode, q, sCat);
+      const url = buildFeedUrl(cat, 1, sortMode, q, sCat);
       lastCanvasUrlRef.current = url;
       if (options?.pushUrl && !initial.tier3) {
-        history.pushState({ nsApple: true, type: 'feed', cat, sortMode, q }, '', url);
+        history.pushState({ nsApple: true, type: 'feed', cat, sortMode, q, sCat }, '', url);
       }
 
       setFeedError(null);
@@ -567,7 +587,10 @@ export function App() {
 
       // Instant 0ms synchronous cache hit when switching back to a recently loaded category
       if (!options?.force) {
-        const cached = peekCachedFeedPage(cat, 1, sortMode, q);
+        const cached =
+          cat === 'lottery'
+            ? peekCachedLotteryPage(1, sortMode)
+            : peekCachedFeedPage(cat, 1, sortMode, q, sCat);
         if (cached) {
           setFeedItems(cached.items);
           setRotateTopics(cached.rotateTopics || []);
@@ -591,11 +614,18 @@ export function App() {
       feedAbortRef.current = controller;
 
       try {
-        const res = await fetchFeedPage(cat, 1, sortMode, {
-          searchQuery: q,
-          force: options?.force,
-          signal: controller.signal,
-        });
+        const res =
+          cat === 'lottery'
+            ? await fetchLotteryFeedPage(1, sortMode, {
+                force: options?.force,
+                signal: controller.signal,
+              })
+            : await fetchFeedPage(cat, 1, sortMode, {
+                searchQuery: q,
+                searchCategory: sCat,
+                force: options?.force,
+                signal: controller.signal,
+              });
         if (reqId !== feedReqIdRef.current) return;
         setFeedItems(res.items);
         setRotateTopics(res.rotateTopics || []);
@@ -612,21 +642,21 @@ export function App() {
         }
       }
     },
-    [searchQuery, initial.tier3]
+    [searchQuery, searchCategory, initial.tier3]
   );
 
-  // Hot List loader — 0ms cache hit, multi-page native aggregation with clean skeleton on miss
+  // Hot List loader — 0ms cache hit, time-range aware multi-page aggregation with clean skeleton on miss
   const loadHot = useCallback(
     async (
       cat: string,
-      pages: number,
+      range: HotTimeRange,
       mode: HotSortMode,
       options?: { force?: boolean; pushUrl?: boolean }
     ) => {
       hotAbortRef.current?.abort();
       const reqId = ++hotReqIdRef.current;
       const effectiveMode: HotSortMode = mode === 'award' ? 'award' : 'composite';
-      const hotKey = `${effectiveMode === 'award' ? 'award' : cat}|${pages}`;
+      const hotKey = `${effectiveMode === 'award' ? 'award' : cat}|${range}`;
       lastCanvasUrlRef.current = '/#hot';
       if (options?.pushUrl && !initial.tier3) {
         history.pushState({ nsApple: true, type: 'feed', cat: 'hot' }, '', '/#hot');
@@ -635,7 +665,7 @@ export function App() {
       setSelectedIndex(-1);
 
       if (!options?.force) {
-        const cached = peekCachedHotList(cat, pages, effectiveMode);
+        const cached = peekCachedHotList(cat, range, effectiveMode);
         if (cached) {
           setHotItems(cached.items);
           setHotSampledCount(cached.sampledCount);
@@ -658,7 +688,7 @@ export function App() {
       try {
         const res = await fetchHotList({
           category: cat,
-          pages,
+          timeRange: range,
           mode: effectiveMode,
           force: options?.force,
           signal: controller.signal,
@@ -681,13 +711,16 @@ export function App() {
     [initial.tier3]
   );
 
-  // If landed directly on /post-*, /space/*, /notification, /credit, /#hot, etc. (where mainView === 'feed'), load initial feed/hot once
+  // If landed directly on /post-*, /space/*, /notification, /credit, /#hot, /#lottery, etc., load initial feed/hot once
   useEffect(() => {
     if (!initial.tier3 && initial.mainView === 'feed' && !initialListParsed && settings.enabled) {
       if (initial.category === 'hot') {
-        void loadHot('all', 4, 'composite');
+        void loadHot('all', '24h', 'composite');
       } else {
-        void loadFeed(initial.category, initial.sort, { query: initial.searchQuery });
+        void loadFeed(initial.category, initial.sort, {
+          query: initial.searchQuery,
+          searchCategory: initial.searchCategory,
+        });
       }
     }
     return () => {
@@ -703,7 +736,13 @@ export function App() {
     const expectedFeedReq = feedReqIdRef.current;
     setFeedLoadingMore(true);
     try {
-      const res = await fetchFeedPage(activeCategory, nextPage, sort, { searchQuery });
+      const res =
+        activeCategory === 'lottery'
+          ? await fetchLotteryFeedPage(nextPage, sort)
+          : await fetchFeedPage(activeCategory, nextPage, sort, {
+              searchQuery,
+              searchCategory,
+            });
       if (moreId !== loadMoreReqIdRef.current || expectedFeedReq !== feedReqIdRef.current) return;
       setFeedItems((prev) => {
         const seen = new Set(prev.map((p) => p.postId));
@@ -723,13 +762,22 @@ export function App() {
         setFeedLoadingMore(false);
       }
     }
-  }, [feedLoading, feedLoadingMore, feedPage, feedMaxPage, activeCategory, sort, searchQuery, pushToast]);
+  }, [feedLoading, feedLoadingMore, feedPage, feedMaxPage, activeCategory, sort, searchQuery, searchCategory, pushToast]);
 
   // Navigation handlers
   const handleSelectCategory = useCallback(
     (cat: string) => {
       if (initial.tier3) {
-        location.href = cat === 'all' ? '/' : cat === 'hot' ? '/#hot' : cat === 'award' ? '/award' : `/categories/${cat}`;
+        location.href =
+          cat === 'all'
+            ? '/'
+            : cat === 'hot'
+              ? '/#hot'
+              : cat === 'lottery'
+                ? '/#lottery'
+                : cat === 'award'
+                  ? '/award'
+                  : `/categories/${cat}`;
         return;
       }
       setActiveView('feed');
@@ -739,12 +787,12 @@ export function App() {
       setSpaceState((s) => ({ ...s, uid: null }));
       setAssetTab(null);
       if (cat === 'hot') {
-        void loadHot(hotCategoryFilter, hotPages, hotSort, { pushUrl: true });
+        void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { pushUrl: true });
       } else {
         void loadFeed(cat, sort, { pushUrl: true });
       }
     },
-    [initial.tier3, sort, loadFeed, loadHot, hotCategoryFilter, hotPages, hotSort]
+    [initial.tier3, sort, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]
   );
 
   const handleChangeHotSort = useCallback(
@@ -753,28 +801,28 @@ export function App() {
       const nextIsAward = nextMode === 'award';
       setHotSort(nextMode);
       if (prevWasAward !== nextIsAward) {
-        void loadHot(hotCategoryFilter, hotPages, nextMode);
+        void loadHot(hotCategoryFilter, hotTimeRange, nextMode);
       }
     },
-    [hotSort, hotCategoryFilter, hotPages, loadHot]
+    [hotSort, hotCategoryFilter, hotTimeRange, loadHot]
+  );
+
+  const handleChangeHotTimeRange = useCallback(
+    (nextRange: HotTimeRange) => {
+      setHotTimeRange(nextRange);
+      void loadHot(hotCategoryFilter, nextRange, hotSort);
+    },
+    [hotCategoryFilter, hotSort, loadHot]
   );
 
   const handleChangeHotCategory = useCallback(
     (nextCat: string) => {
       setHotCategoryFilter(nextCat);
       if (hotSort !== 'award') {
-        void loadHot(nextCat, hotPages, hotSort);
+        void loadHot(nextCat, hotTimeRange, hotSort);
       }
     },
-    [hotSort, hotPages, loadHot]
-  );
-
-  const handleChangeHotPages = useCallback(
-    (nextPages: number) => {
-      setHotPages(nextPages);
-      void loadHot(hotCategoryFilter, nextPages, hotSort);
-    },
-    [hotCategoryFilter, hotSort, loadHot]
+    [hotSort, hotTimeRange, loadHot]
   );
 
   const handleOpenCommunity = useCallback(
@@ -827,24 +875,53 @@ export function App() {
   const handleChangeSort = useCallback(
     (nextSort: SortMode) => {
       setSort(nextSort);
-      void loadFeed(activeCategory, nextSort, { query: searchQuery, pushUrl: true });
+      void loadFeed(activeCategory, nextSort, {
+        query: searchQuery,
+        searchCategory,
+        pushUrl: true,
+      });
     },
-    [activeCategory, searchQuery, loadFeed]
+    [activeCategory, searchQuery, searchCategory, loadFeed]
   );
 
   const handleSearchPosts = useCallback(
-    (q: string) => {
+    (q: string, cat = 'all') => {
+      const targetCat = cat || 'all';
       if (initial.tier3) {
-        location.href = `/search?q=${encodeURIComponent(q)}`;
+        const params = new URLSearchParams({ q });
+        if (targetCat !== 'all') params.set('category', targetCat);
+        location.href = `/search?${params.toString()}`;
         return;
       }
       setActiveView('feed');
       setSearchQuery(q);
+      setSearchCategory(targetCat);
       setActiveCategory('search');
       setActivePost(null);
-      void loadFeed('search', sort, { query: q, force: true, pushUrl: true });
+      setInboxState((s) => ({ ...s, open: false }));
+      setSpaceState((s) => ({ ...s, uid: null }));
+      setAssetTab(null);
+      void loadFeed('search', sort, {
+        query: q,
+        searchCategory: targetCat,
+        pushUrl: true,
+      });
     },
     [initial.tier3, sort, loadFeed]
+  );
+
+  const handleChangeSearchCategory = useCallback(
+    (nextCat: string) => {
+      const targetCat = nextCat || 'all';
+      setSearchCategory(targetCat);
+      if (!searchQuery.trim()) return;
+      void loadFeed('search', sort, {
+        query: searchQuery,
+        searchCategory: targetCat,
+        pushUrl: true,
+      });
+    },
+    [searchQuery, sort, loadFeed]
   );
 
   const restoreCanvasUrlIfNeeded = useCallback(() => {
@@ -985,28 +1062,30 @@ export function App() {
       setNewPostOpen(r.newPostOpen);
 
       if (r.mainView === 'feed' && !r.postId && !r.spaceUid && !r.inboxOpen && !r.assetTab) {
-        if (r.category !== activeCategory || (r.searchQuery || '') !== searchQuery) {
+        const nextSCat = r.searchCategory || 'all';
+        if (r.category !== activeCategory || (r.searchQuery || '') !== searchQuery || nextSCat !== searchCategory) {
           setActiveCategory(r.category);
           setSearchQuery(r.searchQuery || '');
+          setSearchCategory(nextSCat);
           if (r.category === 'hot') {
-            void loadHot(hotCategoryFilter, hotPages, hotSort);
+            void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
           } else {
-            void loadFeed(r.category, r.sort, { query: r.searchQuery });
+            void loadFeed(r.category, r.sort, { query: r.searchQuery, searchCategory: nextSCat });
           }
         }
       }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [activeCategory, searchQuery, loadFeed, loadHot, hotCategoryFilter, hotPages, hotSort]);
+  }, [activeCategory, searchQuery, searchCategory, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]);
 
   // Active ordered list for PostSheet prev/next navigation and J/K/Enter selection
   const navFeedList = useMemo<NsPostListItem[]>(() => {
     if (activeCategory === 'hot') {
-      return sortHotItems(hotItems, hotSort, hotCategoryFilter);
+      return sortHotItems(hotItems, hotSort, hotCategoryFilter, hotTimeRange);
     }
     return feedItems;
-  }, [activeCategory, hotItems, hotSort, hotCategoryFilter, feedItems]);
+  }, [activeCategory, hotItems, hotSort, hotCategoryFilter, hotTimeRange, feedItems]);
 
   // Global keyboard shortcuts
   const activePostIndex = useMemo(() => {
@@ -1096,15 +1175,18 @@ export function App() {
         handleOpenPost(item.postId, item.title);
       } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setFocusFilterTick((t) => t + 1);
+        setSpotlightOpen(true);
       } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         handleSelectCategory('hot');
+      } else if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        handleSelectCategory('lottery');
       } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (activeCategory === 'hot') {
           invalidateCache('hot:');
-          void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+          void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
         } else {
           invalidateCache('feed:');
           void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
@@ -1120,7 +1202,7 @@ export function App() {
     sort,
     searchQuery,
     hotCategoryFilter,
-    hotPages,
+    hotTimeRange,
     hotSort,
     lightbox,
     transferState.open,
@@ -1196,8 +1278,8 @@ export function App() {
     );
   }
 
-  const currentFeedKey = makeFeedKey(activeCategory, sort, searchQuery);
-  const currentHotKey = `${hotSort === 'award' ? 'award' : hotCategoryFilter}|${hotPages}`;
+  const currentFeedKey = makeFeedKey(activeCategory, sort, searchQuery, searchCategory);
+  const currentHotKey = `${hotSort === 'award' ? 'award' : hotCategoryFilter}|${hotTimeRange}`;
   const isHotCategory = activeCategory === 'hot';
   const feedIsStale = isHotCategory
     ? hotLoading || (loadedHotKey !== currentHotKey && !hotError)
@@ -1252,11 +1334,12 @@ export function App() {
             activeCategory={activeCategory}
             categories={categories}
             searchQuery={searchQuery}
+            searchCategory={searchCategory}
             items={feedItems}
             hotItems={hotItems}
             hotSort={hotSort}
+            hotTimeRange={hotTimeRange}
             hotCategoryFilter={hotCategoryFilter}
-            hotPages={hotPages}
             hotSampledCount={hotSampledCount}
             hotFetchedAt={hotFetchedAt}
             rotateTopics={rotateTopics}
@@ -1270,22 +1353,26 @@ export function App() {
             readMap={readMap}
             officialBlockedNames={officialBlockedNames}
             settings={settings}
-            focusFilterTick={focusFilterTick}
             onChangeSort={handleChangeSort}
+            onChangeSearchCategory={handleChangeSearchCategory}
             onChangeHotSort={handleChangeHotSort}
+            onChangeHotTimeRange={handleChangeHotTimeRange}
             onChangeHotCategory={handleChangeHotCategory}
-            onChangeHotPages={handleChangeHotPages}
             onRefresh={() => {
               if (isHotCategory) {
                 invalidateCache('hot:');
-                void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+                void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
               } else {
                 invalidateCache('feed:');
-                void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
+                void loadFeed(activeCategory, sort, {
+                  query: searchQuery,
+                  searchCategory,
+                  force: true,
+                });
               }
             }}
             onLoadMore={() => void loadMoreFeed()}
-            onSearchPosts={handleSearchPosts}
+            onOpenSpotlight={() => setSpotlightOpen(true)}
             onOpenCommunity={handleOpenCommunity}
             onOpenAssets={handleOpenAssets}
             onOpenPost={handleOpenPost}
@@ -1442,7 +1529,7 @@ export function App() {
           if (pid) {
             handleOpenPost(pid);
           } else if (!initial.tier3 && activeView === 'feed') {
-            if (isHotCategory) void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+            if (isHotCategory) void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
             else void loadFeed(activeCategory, sort, { force: true });
           }
         }}
@@ -1453,6 +1540,8 @@ export function App() {
       {/* macOS Spotlight Fuzzy Search & Command Modal */}
       <Spotlight
         open={spotlightOpen}
+        activeCategory={activeCategory}
+        initialSearchCategory={activeCategory === 'search' ? searchCategory : 'all'}
         categories={categories}
         feedItems={feedItems}
         hotItems={hotItems}

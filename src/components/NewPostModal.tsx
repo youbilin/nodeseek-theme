@@ -87,6 +87,7 @@ export function NewPostModal({
         defaultCategory &&
         defaultCategory !== 'all' &&
         defaultCategory !== 'hot' &&
+        defaultCategory !== 'lottery' &&
         defaultCategory !== 'award' &&
         defaultCategory !== 'search'
           ? defaultCategory

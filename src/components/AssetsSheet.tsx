@@ -23,7 +23,6 @@ import {
   computeLevelInfo,
   estimateDaysToLevel,
   formatLevelTooltip,
-  OFFICIAL_MAX_LEVEL,
 } from '../utils/level';
 import { IconCheck, IconClose, IconExchange, IconFlame, IconMessage, IconRefresh } from './Icons';
 
@@ -219,15 +218,9 @@ export function AssetsSheet({
                     <span class={`ns-level-hero ns-num${levelInfo.isExtended ? ' is-extended' : ''}`}>
                       Lv{levelInfo.displayLevel}
                     </span>
-                    {levelInfo.isExtended ? (
-                      <span class="ns-micro-badge is-amber">
-                        超越官方 Lv{OFFICIAL_MAX_LEVEL} 上限 · 续算中
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
-                        公式 100 × Lv²
-                      </span>
-                    )}
+                    <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
+                      公式 100 × Lv²
+                    </span>
                   </div>
                   <span class="ns-num" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ns-text-secondary)' }}>
                     {levelInfo.coin.toLocaleString()} / {levelInfo.nextLevelCoin.toLocaleString()} 鸡腿

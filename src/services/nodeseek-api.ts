@@ -1,5 +1,7 @@
 import type {
   HotSortMode,
+  HotTimeRange,
+  LotteryFilterMode,
   NsAttendanceBoardRow,
   NsCategory,
   NsCommentItem,
@@ -27,6 +29,7 @@ import type {
 } from '../types/nodeseek';
 
 import { ansiToHtml } from '../utils/rich-render';
+import { seedFromSpaceProfile, seedUserBadge } from './user-badges';
 
 /* ── Official NodeSeek Stickers ───────────────────────────────────────────── */
 export const STICKER_GROUPS: StickerGroup[] = [
@@ -281,11 +284,30 @@ async function fetchDoc(
   signal?: AbortSignal
 ): Promise<{ doc: Document; config: NsPageConfig | null; finalUrl: string }> {
   return withConcurrency(async () => {
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       credentials: 'same-origin',
       headers: { Accept: 'text/html,application/xhtml+xml' },
       signal,
     });
+    // Graceful automatic retry on transient HTTP 429 rate-limit (e.g. /search cooldown)
+    if (res.status === 429 && !signal?.aborted) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = window.setTimeout(resolve, 1400);
+        const onAbort = () => {
+          window.clearTimeout(timer);
+          reject(new DOMException('Aborted', 'AbortError'));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { Accept: 'text/html,application/xhtml+xml' },
+        signal,
+      });
+    }
+    if (res.status === 429) {
+      throw new Error('请求过于频繁，请稍候 2 秒后点击重试');
+    }
     if (res.status === 403 || res.status === 503) {
       throw new Error('CF_CHALLENGE');
     }
@@ -441,13 +463,25 @@ export function parsePostListFromDoc(doc: Document): {
   return { items, maxPage, currentPage };
 }
 
-export function buildFeedUrl(category: string, page: number, sort: SortMode, searchQuery?: string): string {
+export function buildFeedUrl(
+  category: string,
+  page: number,
+  sort: SortMode,
+  searchQuery?: string,
+  searchCategory?: string
+): string {
   const qs = sort === 'postTime' ? 'sortBy=postTime' : '';
   if (category === 'hot') {
     return '/#hot';
   }
+  if (category === 'lottery') {
+    return '/#lottery';
+  }
   if (category === 'search' && searchQuery) {
     const params = new URLSearchParams({ q: searchQuery });
+    if (searchCategory && searchCategory !== 'all' && searchCategory !== 'lottery') {
+      params.set('category', searchCategory);
+    }
     if (page > 1) params.set('page', String(page));
     if (sort === 'postTime') params.set('sortBy', 'postTime');
     return `/search?${params.toString()}`;
@@ -476,9 +510,10 @@ export function peekCachedFeedPage(
   category: string,
   page: number,
   sort: SortMode,
-  searchQuery?: string
+  searchQuery?: string,
+  searchCategory?: string
 ): FeedPageResult | null {
-  const url = buildFeedUrl(category, page, sort, searchQuery);
+  const url = buildFeedUrl(category, page, sort, searchQuery, searchCategory);
   return cacheGet<FeedPageResult>(`feed:${url}`);
 }
 
@@ -487,9 +522,10 @@ export function seedFeedCache(
   page: number,
   sort: SortMode,
   result: FeedPageResult,
-  searchQuery?: string
+  searchQuery?: string,
+  searchCategory?: string
 ): void {
-  const url = buildFeedUrl(category, page, sort, searchQuery);
+  const url = buildFeedUrl(category, page, sort, searchQuery, searchCategory);
   cacheSet(`feed:${url}`, result, 45_000);
 }
 
@@ -497,9 +533,9 @@ export async function fetchFeedPage(
   category: string,
   page: number,
   sort: SortMode,
-  options?: { searchQuery?: string; force?: boolean; signal?: AbortSignal }
+  options?: { searchQuery?: string; searchCategory?: string; force?: boolean; signal?: AbortSignal }
 ): Promise<FeedPageResult> {
-  const url = buildFeedUrl(category, page, sort, options?.searchQuery);
+  const url = buildFeedUrl(category, page, sort, options?.searchQuery, options?.searchCategory);
   const cacheKey = `feed:${url}`;
   if (!options?.force) {
     const cached = cacheGet<FeedPageResult>(cacheKey);
@@ -516,46 +552,144 @@ export async function fetchFeedPage(
   return res;
 }
 
-/* ── Native Multi-Page Hot / Trending Aggregator & Fuzzy Search Pool ──────── */
+/* ── Native Multi-Page Hot / Trending Aggregator (Time-Range Aware) ───────── */
 export interface HotListResult {
   items: NsHotPostItem[];
   fetchedAt: number;
   sampledCount: number;
   pages: number;
+  timeRange: HotTimeRange;
   categories?: NsCategory[];
 }
 
-export function computePostHeatScore(item: NsPostListItem, newestPostId: number): number {
+export const HOT_TIME_RANGE_HOURS: Record<HotTimeRange, number | null> = {
+  '6h': 6,
+  '24h': 24,
+  '3d': 72,
+  '7d': 168,
+  all: null,
+};
+
+function getHotRangeSamplePlan(
+  timeRange: HotTimeRange,
+  category: string,
+  mode: HotSortMode
+): { replyPages: number[]; postPages: number[] } {
+  if (mode === 'award') {
+    return {
+      replyPages: timeRange === '6h' || timeRange === '24h' ? [1, 2] : [1, 2, 3],
+      postPages: [],
+    };
+  }
+
+  const isAll = !category || category === 'all';
+  if (timeRange === '6h') {
+    return isAll
+      ? { replyPages: [1, 2, 3], postPages: [1, 2] }
+      : { replyPages: [1, 2], postPages: [1] };
+  }
+  if (timeRange === '24h') {
+    return isAll
+      ? { replyPages: [1, 2, 3, 5, 8], postPages: [1, 3, 7, 14] }
+      : { replyPages: [1, 2, 3], postPages: [1, 2] };
+  }
+  if (timeRange === '3d') {
+    return isAll
+      ? { replyPages: [1, 2, 5, 10], postPages: [1, 8, 20, 38] }
+      : { replyPages: [1, 2, 4, 6], postPages: [1, 3, 6] };
+  }
+  if (timeRange === '7d') {
+    return isAll
+      ? { replyPages: [1, 3, 8, 16], postPages: [1, 15, 40, 75] }
+      : { replyPages: [1, 3, 6, 10], postPages: [1, 5, 10] };
+  }
+  // 'all' — wide recent + curated award blend for broader horizon
+  return isAll
+    ? { replyPages: [1, 3, 8, 18], postPages: [1, 25, 65] }
+    : { replyPages: [1, 2, 5, 10], postPages: [1, 4, 10] };
+}
+
+export function computePostHeatScore(
+  item: NsPostListItem,
+  newestPostId: number,
+  timeRange: HotTimeRange = '24h'
+): number {
   const comments = Math.max(0, item.commentsCount || 0);
   const views = Math.max(0, item.views || 0);
 
-  // Active engagement: replies have strong discussion signal, views add broad interest
-  const engagement = comments * 10 + Math.sqrt(views) * 2.2 + Math.min(views, 15000) * 0.018;
+  // Discussion velocity & depth: replies signal conversation; views add broad reach with diminishing returns
+  const replyWeight = comments * 11 + Math.sqrt(comments) * 8;
+  const viewWeight = Math.sqrt(views) * 2.4 + Math.min(views, 25000) * 0.015;
+  const engagement = replyWeight + viewWeight;
 
-  // Time recency decay (based on last active timestamp)
+  // Time recency decay tuned per selected timeRange (shorter window -> sharper recency boost)
   let ageHours = 12;
   if (item.lastActiveIso) {
     const ts = Date.parse(item.lastActiveIso);
     if (!Number.isNaN(ts)) {
-      ageHours = Math.max(0.2, (Date.now() - ts) / 3_600_000);
+      ageHours = Math.max(0.15, (Date.now() - ts) / 3_600_000);
     }
   }
-  const timeFactor = 1 / Math.pow(ageHours + 2.5, 0.36);
+  const decayExp =
+    timeRange === '6h'
+      ? 0.55
+      : timeRange === '24h'
+        ? 0.38
+        : timeRange === '3d'
+          ? 0.24
+          : timeRange === '7d'
+            ? 0.16
+            : 0.1;
+  const timeFactor = 1 / Math.pow(ageHours + 2.0, decayExp);
 
-  // Freshness factor based on postId distance from newest post (prevents ancient bumped posts from dominating)
+  // Freshness factor based on postId distance (stronger for short ranges so ancient bumped threads don't dominate)
   const idGap = Math.max(0, newestPostId - item.postId);
-  const freshnessFactor = idGap > 3000 ? 0.72 : idGap > 1000 ? 0.88 : 1.05;
+  const idWindow =
+    timeRange === '6h'
+      ? 900
+      : timeRange === '24h'
+        ? 3600
+        : timeRange === '3d'
+          ? 12000
+          : timeRange === '7d'
+            ? 30000
+            : 120000;
+  const freshnessFactor =
+    idGap <= idWindow * 0.4
+      ? 1.08
+      : idGap <= idWindow
+        ? 0.96
+        : idGap <= idWindow * 2.5
+          ? 0.78
+          : 0.6;
 
   const awardBonus = item.isAward ? 1.18 : 1;
   return Math.round(engagement * timeFactor * freshnessFactor * awardBonus);
 }
 
+export function filterHotItemsByTimeRange(
+  items: NsHotPostItem[],
+  timeRange: HotTimeRange
+): NsHotPostItem[] {
+  const maxHours = HOT_TIME_RANGE_HOURS[timeRange];
+  if (maxHours === null) return items;
+  const cutoffMs = Date.now() - maxHours * 3_600_000;
+  const matched = items.filter((it) => {
+    if (!it.lastActiveIso) return true;
+    const ts = Date.parse(it.lastActiveIso);
+    if (Number.isNaN(ts)) return true;
+    return ts >= cutoffMs;
+  });
+  return matched;
+}
+
 export function sortHotItems(
   items: NsHotPostItem[],
   hotSort: HotSortMode,
-  filterCategory = 'all'
+  filterCategory = 'all',
+  timeRange: HotTimeRange = '24h'
 ): NsHotPostItem[] {
-  let list = items;
+  let list = filterHotItemsByTimeRange(items, timeRange);
   if (hotSort === 'award') {
     list = list.filter((it) => it.isAward);
   }
@@ -574,29 +708,29 @@ export function sortHotItems(
   return sorted.map((it, idx) => ({ ...it, rankNo: idx + 1 }));
 }
 
-function makeHotCacheKey(category: string, pages: number, mode: HotSortMode): string {
-  return `hot:${mode === 'award' ? 'award' : category || 'all'}:${pages}`;
+function makeHotCacheKey(category: string, timeRange: HotTimeRange, mode: HotSortMode): string {
+  return `hot:${mode === 'award' ? 'award' : category || 'all'}:${timeRange}`;
 }
 
 export function peekCachedHotList(
   category = 'all',
-  pages = 4,
+  timeRange: HotTimeRange = '24h',
   mode: HotSortMode = 'composite'
 ): HotListResult | null {
-  return cacheGet<HotListResult>(makeHotCacheKey(category, pages, mode));
+  return cacheGet<HotListResult>(makeHotCacheKey(category, timeRange, mode));
 }
 
 export async function fetchHotList(options?: {
   category?: string;
-  pages?: number;
+  timeRange?: HotTimeRange;
   mode?: HotSortMode;
   force?: boolean;
   signal?: AbortSignal;
 }): Promise<HotListResult> {
   const category = options?.category || 'all';
-  const pages = Math.max(2, Math.min(8, options?.pages ?? 4));
+  const timeRange: HotTimeRange = options?.timeRange ?? '24h';
   const mode = options?.mode ?? 'composite';
-  const cacheKey = makeHotCacheKey(category, pages, mode);
+  const cacheKey = makeHotCacheKey(category, timeRange, mode);
 
   if (!options?.force) {
     const cached = cacheGet<HotListResult>(cacheKey);
@@ -604,11 +738,10 @@ export async function fetchHotList(options?: {
   }
 
   const targetCat = mode === 'award' ? 'award' : category === 'all' ? 'all' : category;
-  const pageCount = mode === 'award' ? Math.min(3, pages) : pages;
+  const plan = getHotRangeSamplePlan(timeRange, targetCat, mode);
 
-  // Fetch recent active pages + page 1 of postTime (for brand-new viral posts) in parallel
   const jobs: Array<Promise<FeedPageResult | null>> = [];
-  for (let p = 1; p <= pageCount; p++) {
+  for (const p of plan.replyPages) {
     jobs.push(
       fetchFeedPage(targetCat, p, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
         if (isAbortError(e)) throw e;
@@ -616,9 +749,18 @@ export async function fetchHotList(options?: {
       })
     );
   }
-  if (mode !== 'award') {
+  for (const p of plan.postPages) {
     jobs.push(
-      fetchFeedPage(targetCat, 1, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+      fetchFeedPage(targetCat, p, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+        if (isAbortError(e)) throw e;
+        return null;
+      })
+    );
+  }
+  // For 'all' range in full-site mode, also include page 1 of /award so landmark posts surface naturally
+  if (timeRange === 'all' && mode !== 'award' && targetCat === 'all') {
+    jobs.push(
+      fetchFeedPage('award', 1, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
         if (isAbortError(e)) throw e;
         return null;
       })
@@ -652,7 +794,7 @@ export async function fetchHotList(options?: {
 
   const hotItems: NsHotPostItem[] = Array.from(byId.values()).map((it) => ({
     ...it,
-    heatScore: computePostHeatScore(it, newestPostId),
+    heatScore: computePostHeatScore(it, newestPostId, timeRange),
   }));
   hotItems.sort((a, b) => b.heatScore - a.heatScore || b.commentsCount - a.commentsCount);
 
@@ -660,11 +802,127 @@ export async function fetchHotList(options?: {
     items: hotItems,
     fetchedAt: Date.now(),
     sampledCount: hotItems.length,
-    pages: pageCount,
+    pages: jobs.length,
+    timeRange,
     categories,
   };
   cacheSet(cacheKey, out, 120_000);
   return out;
+}
+
+/* ── Dedicated Lottery (抽奖) Category Aggregator & Classifier ─────────────── */
+const LOTTERY_STRONG_RX =
+  /[\[【(（「『]\s*(?:[^\]】)）」』]{0,12})?(?:抽奖|福利|送鸡|送号|开奖|送福利|白嫖|免费送|抽个|抽台|抽点|抽\d+|赠送|已开奖)(?:[^\]】)）」』]{0,12})?[\]】)）」』]|(?:^|\s)(?:抽奖|开奖|抽个|抽台|抽一台|抽几台|抽\d+[台个份枚颗张套]|免费抽|福利抽|黑五抽奖|周年抽奖|节点抽奖|鸡腿抽奖)/i;
+
+const LOTTERY_GENERAL_RX =
+  /(?:抽奖|开奖|抽个|抽台|抽点|抽一台|抽几台|抽\d+\s*[台个份枚颗张套名]|送\d+\s*[台个份枚张]|免费送|福利贴|福利帖|回帖抽|评论抽|楼层抽)/i;
+
+const LOTTERY_QUESTION_EXCLUDE_RX =
+  /(?:哪里开奖|怎么抽奖|如何抽奖|抽奖工具|抽奖脚本|抽奖链接怎么|抽不到|中奖率|为什么.*抽奖|请问.*抽奖|求助.*抽奖|抽奖.*怎么|不出了\s*抽奖见新帖)/i;
+
+const LOTTERY_ENDED_RX =
+  /(?:已开奖|已结束|已抽完|已送完|已领完|已发奖|已失效|已过期|开奖完毕|抽奖结束|已兑奖|已领走|已出完)/i;
+
+export function isLotteryPost(title: string): boolean {
+  const t = (title || '').trim();
+  if (!t) return false;
+  if (LOTTERY_QUESTION_EXCLUDE_RX.test(t)) return false;
+  return LOTTERY_STRONG_RX.test(t) || LOTTERY_GENERAL_RX.test(t);
+}
+
+export function isLotteryEnded(item: NsPostListItem): boolean {
+  if (item.isLocked) return true;
+  return LOTTERY_ENDED_RX.test(item.title || '');
+}
+
+export function filterLotteryItems(
+  items: NsPostListItem[],
+  status: LotteryFilterMode
+): NsPostListItem[] {
+  if (status === 'all') return items;
+  if (status === 'ended') return items.filter((it) => isLotteryEnded(it));
+  return items.filter((it) => !isLotteryEnded(it));
+}
+
+export async function fetchLotteryFeedPage(
+  page: number,
+  sort: SortMode,
+  options?: { force?: boolean; signal?: AbortSignal }
+): Promise<FeedPageResult> {
+  const cacheKey = `feed:lottery:${sort}:p${page}`;
+  if (!options?.force) {
+    const cached = cacheGet<FeedPageResult>(cacheKey);
+    if (cached) return cached;
+  }
+
+  // Primary source: NodeSeek's full-text /search?q=抽奖 (supports pagination up to 100 pages & sortBy=postTime)
+  // On page 1, also blend recent /?sortBy=postTime page 1 so freshly posted "抽个/送鸡/福利" posts appear immediately
+  const jobs: Array<Promise<FeedPageResult | null>> = [
+    fetchFeedPage('search', page, sort, {
+      searchQuery: '抽奖',
+      force: options?.force,
+      signal: options?.signal,
+    }).catch((e) => {
+      if (isAbortError(e)) throw e;
+      return null;
+    }),
+  ];
+
+  if (page === 1) {
+    jobs.push(
+      fetchFeedPage('all', 1, sort, {
+        force: options?.force,
+        signal: options?.signal,
+      }).catch((e) => {
+        if (isAbortError(e)) throw e;
+        return null;
+      })
+    );
+  }
+
+  const [searchRes, recentRes] = await Promise.all(jobs);
+  if (options?.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  const byId = new Map<number, NsPostListItem>();
+  const addChecked = (list: NsPostListItem[] | undefined) => {
+    if (!list) return;
+    for (const it of list) {
+      if (it.isPinned) continue;
+      if (!isLotteryPost(it.title)) continue;
+      const existing = byId.get(it.postId);
+      if (!existing || it.commentsCount > existing.commentsCount) {
+        byId.set(it.postId, it);
+      }
+    }
+  };
+
+  addChecked(searchRes?.items);
+  addChecked(recentRes?.items);
+
+  const merged = Array.from(byId.values()).sort((a, b) => {
+    if (sort === 'postTime') {
+      return b.postId - a.postId;
+    }
+    const ta = a.lastActiveIso ? Date.parse(a.lastActiveIso) : 0;
+    const tb = b.lastActiveIso ? Date.parse(b.lastActiveIso) : 0;
+    return tb - ta || b.postId - a.postId;
+  });
+
+  const out: FeedPageResult = {
+    items: merged,
+    rotateTopics: [],
+    maxPage: searchRes?.maxPage || 1,
+    currentPage: page,
+    categories: searchRes?.categories || recentRes?.categories,
+  };
+  cacheSet(cacheKey, out, 45_000);
+  return out;
+}
+
+export function peekCachedLotteryPage(page: number, sort: SortMode): FeedPageResult | null {
+  return cacheGet<FeedPageResult>(`feed:lottery:${sort}:p${page}`);
 }
 
 /**
@@ -676,6 +934,27 @@ export async function fetchMultiPagePool(
   pages = 4,
   signal?: AbortSignal
 ): Promise<NsPostListItem[]> {
+  if (category === 'lottery') {
+    const jobs = Array.from({ length: Math.max(1, Math.min(4, pages)) }, (_, i) =>
+      fetchLotteryFeedPage(i + 1, sort, { signal }).catch((e) => {
+        if (isAbortError(e)) throw e;
+        return null;
+      })
+    );
+    const results = await Promise.all(jobs);
+    const seen = new Set<number>();
+    const out: NsPostListItem[] = [];
+    for (const res of results) {
+      if (!res) continue;
+      for (const it of res.items) {
+        if (!seen.has(it.postId)) {
+          seen.add(it.postId);
+          out.push(it);
+        }
+      }
+    }
+    return out;
+  }
   const safeCat = category === 'hot' || category === 'search' ? 'all' : category;
   const jobs = Array.from({ length: Math.max(1, Math.min(6, pages)) }, (_, i) =>
     fetchFeedPage(safeCat, i + 1, sort, { signal }).catch((e) => {
@@ -831,6 +1110,17 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
       renderBasicMarkdown(c.markdown || ''),
   }));
 
+  // Also seed known poster roles from PostDetail JSON into badge cache
+  for (const c of pd.comments || []) {
+    if (c.poster?.uid && c.poster.roles && c.poster.roles.length > 0) {
+      seedUserBadge({
+        uid: c.poster.uid,
+        name: c.poster.name,
+        roles: c.poster.roles,
+      });
+    }
+  }
+
   const hasVote = voteIds.length > 0 || Boolean(doc.querySelector('.vote-wrapper, [data-vote-id], .nsk-vote'));
 
   return {
@@ -860,6 +1150,24 @@ export function peekCachedPostPage(postId: number, page = 1): NsPostDetail | nul
 
 export function seedPostCache(post: NsPostDetail): void {
   cacheSet(`post:${post.postId}:${post.postPage || 1}`, post, 45_000);
+}
+
+/**
+ * Gently prefetches page 1 of a post on hover so opening PostSheet feels 0ms instantaneous.
+ */
+const prefetchInFlight = new Set<number>();
+export function prefetchPostPage(postId: number): void {
+  if (!postId || prefetchInFlight.has(postId)) return;
+  if (peekCachedPostPage(postId, 1)) return;
+  if (activeRequests >= 2) return; // Don't compete with active user navigation
+  prefetchInFlight.add(postId);
+  void fetchPostPage(postId, 1, false)
+    .catch(() => {
+      // ignore prefetch errors silently
+    })
+    .finally(() => {
+      prefetchInFlight.delete(postId);
+    });
 }
 
 export async function fetchPostPage(
@@ -1118,6 +1426,7 @@ export async function apiUserInfo(uid: number): Promise<NsSpaceProfile | null> {
     `/api/account/getInfo/${uid}`
   );
   const p = res.detail || res.data || (res.member_id ? (res as NsSpaceProfile) : null);
+  if (p) seedFromSpaceProfile(p);
   return p || null;
 }
 
@@ -1490,20 +1799,30 @@ export async function apiSearchMemberCards(query: string, force = false): Promis
   }
 
   const mapList = (list: NsFanMember[]): NsMemberCardItem[] =>
-    list.map((m) => ({
-      uid: m.member_id,
-      name: m.member_name,
-      avatar: `/avatar/${m.member_id}.png`,
-      bio: m.bio || undefined,
-      rank: m.rank,
-      coin: m.coin,
-      stardust: m.stardust,
-      nPost: m.nPost,
-      nComment: m.nComment,
-      follows: m.follows,
-      fans: m.fans,
-      followed: Boolean(m.followed),
-    }));
+    list.map((m) => {
+      if (m.member_id) {
+        seedUserBadge({
+          uid: m.member_id,
+          name: m.member_name,
+          rank: m.rank,
+          coin: m.coin,
+        });
+      }
+      return {
+        uid: m.member_id,
+        name: m.member_name,
+        avatar: `/avatar/${m.member_id}.png`,
+        bio: m.bio || undefined,
+        rank: m.rank,
+        coin: m.coin,
+        stardust: m.stardust,
+        nPost: m.nPost,
+        nComment: m.nComment,
+        follows: m.follows,
+        fans: m.fans,
+        followed: Boolean(m.followed),
+      };
+    });
 
   // If landed directly on /member?q=..., native hidden #findUser-mount may have already fetched and rendered cards.
   if (location.pathname.startsWith('/member') && !force) {

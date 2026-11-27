@@ -111,6 +111,7 @@ export function filterFeedItems<T extends NsPostListItem>(
     }
 
     // 2. Ad-block: optionally hide 推广 category posts inside "全部" / "热榜" feed
+    // (never hide inside "抽奖" category where merchant giveaway promos live)
     if (
       settings.adBlockEnabled &&
       settings.hidePromotionInAll &&
@@ -122,8 +123,8 @@ export function filterFeedItems<T extends NsPostListItem>(
       continue;
     }
 
-    // 3. Hide sold / closed trade/carpool posts
-    if (settings.hideSoldPosts && SOLD_PATTERN.test(item.title)) {
+    // 3. Hide sold / closed trade/carpool posts (never hide inside lottery where status filter handles ended)
+    if (settings.hideSoldPosts && options.activeCategory !== 'lottery' && SOLD_PATTERN.test(item.title)) {
       hiddenByReason.sold++;
       hiddenCount++;
       continue;

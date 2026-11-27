@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
   HotSortMode,
+  HotTimeRange,
+  LotteryFilterMode,
   MainViewKind,
   NsCategory,
   NsHotPostItem,
@@ -13,18 +15,22 @@ import type { ReadRecord } from '../services/storage';
 import type { AssetTab } from './TopBar';
 import { filterFeedItems } from '../services/filters';
 import {
-  fetchMultiPagePool,
+  filterLotteryItems,
   formatRelativeTime,
+  isLotteryEnded,
+  prefetchPostPage,
   sortHotItems,
 } from '../services/nodeseek-api';
-import { HighlightText } from './HighlightText';
+import { requestUserBadges } from '../services/user-badges';
+import { UserInlineBadges, useUserBadgesVersion } from './UserInlineBadges';
 import { SiteFooter } from './SiteFooter';
 import {
   IconArrowUp,
   IconChevronLeft,
   IconChevronRight,
-  IconClose,
+  IconExternal,
   IconFlame,
+  IconGift,
   IconGlobe,
   IconRefresh,
   IconSearch,
@@ -36,11 +42,12 @@ interface FeedViewProps {
   activeCategory: string;
   categories: NsCategory[];
   searchQuery?: string;
+  searchCategory?: string;
   items: NsPostListItem[];
   hotItems: NsHotPostItem[];
   hotSort: HotSortMode;
+  hotTimeRange: HotTimeRange;
   hotCategoryFilter: string;
-  hotPages: number;
   hotSampledCount: number;
   hotFetchedAt: number | null;
   rotateTopics: NsRotateTopic[];
@@ -54,14 +61,14 @@ interface FeedViewProps {
   readMap: Record<string, ReadRecord>;
   officialBlockedNames: Set<string>;
   settings: AppleUiSettings;
-  focusFilterTick: number;
   onChangeSort: (sort: SortMode) => void;
+  onChangeSearchCategory: (cat: string) => void;
   onChangeHotSort: (sort: HotSortMode) => void;
+  onChangeHotTimeRange: (range: HotTimeRange) => void;
   onChangeHotCategory: (cat: string) => void;
-  onChangeHotPages: (pages: number) => void;
   onRefresh: () => void;
   onLoadMore: () => void;
-  onSearchPosts: (query: string) => void;
+  onOpenSpotlight: () => void;
   onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>, query?: string) => void;
   onOpenAssets: (tab: AssetTab) => void;
   onOpenPost: (postId: number, title?: string, targetFloor?: number) => void;
@@ -82,15 +89,24 @@ const HOT_FILTER_CATS = [
   { key: 'life', label: '生活' },
 ];
 
+const HOT_TIME_RANGES: Array<{ id: HotTimeRange; label: string; title: string }> = [
+  { id: '6h', label: '6小时', title: '近 6 小时实时飙升热帖' },
+  { id: '24h', label: '24小时', title: '近 24 小时今日热榜' },
+  { id: '3d', label: '3天', title: '近 3 天热门讨论' },
+  { id: '7d', label: '7天', title: '近 7 天周榜精选' },
+  { id: 'all', label: '全部', title: '综合近期与历史精品热帖' },
+];
+
 export function FeedView({
   activeCategory,
   categories,
   searchQuery,
+  searchCategory = 'all',
   items,
   hotItems,
   hotSort,
+  hotTimeRange,
   hotCategoryFilter,
-  hotPages,
   hotSampledCount,
   hotFetchedAt,
   rotateTopics,
@@ -104,14 +120,14 @@ export function FeedView({
   readMap,
   officialBlockedNames,
   settings,
-  focusFilterTick,
   onChangeSort,
+  onChangeSearchCategory,
   onChangeHotSort,
+  onChangeHotTimeRange,
   onChangeHotCategory,
-  onChangeHotPages,
   onRefresh,
   onLoadMore,
-  onSearchPosts,
+  onOpenSpotlight,
   onOpenCommunity,
   onOpenAssets,
   onOpenPost,
@@ -119,52 +135,65 @@ export function FeedView({
   onSelectCategory,
   onOpenSettings,
 }: FeedViewProps) {
-  const [searchBox, setSearchBox] = useState(searchQuery || '');
-  const [localFuzzy, setLocalFuzzy] = useState('');
-  const [deepPool, setDeepPool] = useState<NsPostListItem[] | null>(null);
-  const [deepScanning, setDeepScanning] = useState(false);
+  const [lotteryStatus, setLotteryStatus] = useState<LotteryFilterMode>('all');
   const [tempShowHidden, setTempShowHidden] = useState(false);
   const [announceIdx, setAnnounceIdx] = useState(0);
   const [announceExpanded, setAnnounceExpanded] = useState(false);
   const [showBackTop, setShowBackTop] = useState(false);
 
+  // Subscribe to real-time user badge cache updates so author Lv & roles render as soon as hydrated
+  useUserBadgesVersion();
+
   const mainScrollRef = useRef<HTMLElement>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const fuzzyInputRef = useRef<HTMLInputElement>(null);
-  const deepAbortRef = useRef<AbortController | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
 
   const isHotView = activeCategory === 'hot';
+  const isLotteryView = activeCategory === 'lottery';
+  const isSearchView = activeCategory === 'search';
 
-  useEffect(() => {
-    setSearchBox(searchQuery || '');
-  }, [searchQuery]);
+    // Always show all searchable categories cleanly (fall back to DEFAULT_CATEGORIES if SSR categories haven't populated yet)
+  const searchableCats = useMemo(() => {
+    const base =
+      categories.length > 0
+        ? categories
+        : [
+            { key: 'daily', cn_text: '日常' },
+            { key: 'tech', cn_text: '技术' },
+            { key: 'info', cn_text: '情报' },
+            { key: 'review', cn_text: '测评' },
+            { key: 'trade', cn_text: '交易' },
+            { key: 'carpool', cn_text: '拼车' },
+            { key: 'promotion', cn_text: '推广' },
+            { key: 'life', cn_text: '生活' },
+            { key: 'dev', cn_text: 'Dev' },
+            { key: 'photo-share', cn_text: '贴图' },
+            { key: 'expose', cn_text: '曝光' },
+            { key: 'inside', cn_text: '内版' },
+            { key: 'sandbox', cn_text: '沙盒' },
+          ];
+    const visible = base.filter((c) => !c.adminOnly);
+    return [{ key: 'all', cn_text: '全站' }, ...visible];
+  }, [categories]);
 
-  // Focus fuzzy filter input when user triggers 'F' shortcut from App
-  useEffect(() => {
-    if (focusFilterTick > 0) {
-      fuzzyInputRef.current?.focus();
-      fuzzyInputRef.current?.select();
-    }
-  }, [focusFilterTick]);
-
-  // Reset scroll position and local view state immediately whenever category, sort, or search changes
+  // Reset scroll position and local view state whenever category, sort, or search changes
   useEffect(() => {
     setAnnounceIdx(0);
     setAnnounceExpanded(false);
     setTempShowHidden(false);
-    setLocalFuzzy('');
-    setDeepPool(null);
-    deepAbortRef.current?.abort();
-    setDeepScanning(false);
+    setLotteryStatus('all');
     setShowBackTop(false);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
-  }, [activeCategory, sort, searchQuery]);
+  }, [activeCategory, sort, searchQuery, searchCategory]);
 
   useEffect(() => {
     return () => {
-      deepAbortRef.current?.abort();
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
     };
   }, []);
 
@@ -174,21 +203,16 @@ export function FeedView({
     return set;
   }, [readMap]);
 
-  // Source items for current view (Hot ranked list, deep multi-page fuzzy pool, or regular feed items)
+  // Source items for current view (Hot ranked list, Lottery filtered list, or regular feed items)
   const sourceItems = useMemo<NsPostListItem[]>(() => {
     if (isHotView) {
-      return sortHotItems(hotItems, hotSort, hotCategoryFilter);
+      return sortHotItems(hotItems, hotSort, hotCategoryFilter, hotTimeRange);
     }
-    if (deepPool && localFuzzy.trim()) {
-      const byId = new Map<number, NsPostListItem>();
-      for (const it of items) byId.set(it.postId, it);
-      for (const it of deepPool) {
-        if (!byId.has(it.postId)) byId.set(it.postId, it);
-      }
-      return Array.from(byId.values());
+    if (isLotteryView) {
+      return filterLotteryItems(items, lotteryStatus);
     }
     return items;
-  }, [isHotView, hotItems, hotSort, hotCategoryFilter, deepPool, localFuzzy, items]);
+  }, [isHotView, isLotteryView, hotItems, hotSort, hotCategoryFilter, hotTimeRange, items, lotteryStatus]);
 
   const filtered = useMemo(
     () =>
@@ -197,60 +221,88 @@ export function FeedView({
         officialBlockedNames,
         readPostIds,
         temporarilyShowHidden: tempShowHidden,
-        localSearch: localFuzzy,
-        sortByRelevance: Boolean(localFuzzy.trim()),
       }),
-    [sourceItems, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden, localFuzzy]
+    [sourceItems, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden]
   );
 
-  // Trigger multi-page deep fuzzy scan (4 pages)
-  const handleDeepFuzzyScan = async () => {
-    if (deepScanning) return;
-    deepAbortRef.current?.abort();
-    const controller = new AbortController();
-    deepAbortRef.current = controller;
-    setDeepScanning(true);
-    try {
-      const pool = await fetchMultiPagePool(activeCategory, sort, 4, controller.signal);
-      if (!controller.signal.aborted) {
-        setDeepPool(pool);
-      }
-    } catch {
-      // ignore aborted or failed scan
-    } finally {
-      if (!controller.signal.aborted) {
-        setDeepScanning(false);
-      }
+  // Hydrate author level & role titles: first batch immediately + viewport-prioritized via IntersectionObserver
+  useEffect(() => {
+    if (loading || filtered.visible.length === 0) return;
+
+    // Immediately prioritize top 14 visible rows so above-the-fold authors get Lv & titles right away
+    const initialUids = filtered.visible
+      .slice(0, 14)
+      .map((it) => it.authorUid)
+      .filter((uid) => uid > 0);
+    if (initialUids.length > 0) {
+      requestUserBadges(initialUids, 'high');
     }
-  };
+
+    const listEl = listContainerRef.current;
+    if (!listEl || typeof IntersectionObserver === 'undefined') return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visibleUids: number[] = [];
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const uidAttr = (entry.target as HTMLElement).dataset.authorUid;
+          if (uidAttr) {
+            const uid = Number(uidAttr);
+            if (uid > 0) visibleUids.push(uid);
+          }
+          io.unobserve(entry.target);
+        }
+        if (visibleUids.length > 0) {
+          requestUserBadges(visibleUids, 'high');
+        }
+      },
+      { root: mainScrollRef.current, rootMargin: '120px 0px' }
+    );
+
+    listEl.querySelectorAll<HTMLElement>('[data-author-uid]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [loading, filtered.visible]);
+
+  // Smooth keyboard J/K selected row tracking
+  useEffect(() => {
+    if (selectedIndex < 0 || !listContainerRef.current) return;
+    const row = listContainerRef.current.querySelector<HTMLElement>(`[data-row-idx="${selectedIndex}"]`);
+    row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selectedIndex]);
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || isHotView || !hasMore || loading || loadingMore || localFuzzy.trim()) return;
+    if (!el || isHotView || !hasMore || loading || loadingMore) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) onLoadMore();
       },
-      { rootMargin: '260px' }
+      { root: mainScrollRef.current, rootMargin: '320px' }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [isHotView, hasMore, loading, loadingMore, localFuzzy, onLoadMore]);
+  }, [isHotView, hasMore, loading, loadingMore, onLoadMore]);
 
   const headingTitle =
     activeCategory === 'all'
       ? '全部讨论'
       : activeCategory === 'hot'
         ? '热门榜单'
-        : activeCategory === 'award'
-          ? '精品推荐'
-          : activeCategory === 'search'
-            ? `搜索「${searchQuery || ''}」`
-            : categories.find((c) => c.key === activeCategory)?.cn_text || activeCategory;
+        : activeCategory === 'lottery'
+          ? '抽奖福利'
+          : activeCategory === 'award'
+            ? '精品推荐'
+            : activeCategory === 'search'
+              ? searchCategory && searchCategory !== 'all'
+                ? `搜索「${searchQuery || ''}」· ${categories.find((c) => c.key === searchCategory)?.cn_text || searchCategory}`
+                : `搜索「${searchQuery || ''}」`
+              : categories.find((c) => c.key === activeCategory)?.cn_text || activeCategory;
 
-  const currentAnnouncement = !isHotView
-    ? rotateTopics[announceIdx % Math.max(1, rotateTopics.length)]
-    : undefined;
+  const currentAnnouncement =
+    !isHotView && !isLotteryView && !isSearchView
+      ? rotateTopics[announceIdx % Math.max(1, rotateTopics.length)]
+      : undefined;
 
   const hiddenParts: string[] = [];
   if (filtered.hiddenByReason.promo) hiddenParts.push(`推广 ${filtered.hiddenByReason.promo}`);
@@ -258,8 +310,6 @@ export function FeedView({
   if (filtered.hiddenByReason.keyword) hiddenParts.push(`关键词 ${filtered.hiddenByReason.keyword}`);
   if (filtered.hiddenByReason.user) hiddenParts.push(`屏蔽用户 ${filtered.hiddenByReason.user}`);
   if (filtered.hiddenByReason.read) hiddenParts.push(`已读 ${filtered.hiddenByReason.read}`);
-
-  const fuzzyTrimmed = localFuzzy.trim();
 
   const availableHotCats = useMemo(() => {
     if (categories.length === 0) return HOT_FILTER_CATS;
@@ -270,77 +320,66 @@ export function FeedView({
     }));
   }, [categories]);
 
+  const lotteryCounts = useMemo(() => {
+    if (!isLotteryView) return { total: 0, active: 0, ended: 0 };
+    let ended = 0;
+    for (const it of items) {
+      if (isLotteryEnded(it)) ended++;
+    }
+    return { total: items.length, active: items.length - ended, ended };
+  }, [isLotteryView, items]);
+
   const hotUpdatedStr = hotFetchedAt
     ? formatRelativeTime(new Date(hotFetchedAt).toISOString(), '刚刚')
     : '';
+
+  const schedulePrefetch = (postId: number) => {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      prefetchPostPage(postId);
+    }, 95);
+  };
+
+  const cancelPrefetch = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
 
   return (
     <main
       ref={mainScrollRef}
       class="ns-main-scroll"
-      aria-label={isHotView ? '热门榜单' : '讨论列表'}
+      aria-label={isHotView ? '热门榜单' : isLotteryView ? '抽奖福利' : '讨论列表'}
       onScroll={() => {
-        const top = mainScrollRef.current?.scrollTop || 0;
-        setShowBackTop(top > 480);
+        if (scrollRafRef.current !== null) return;
+        scrollRafRef.current = requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          const top = mainScrollRef.current?.scrollTop || 0;
+          setShowBackTop((prev) => (top > 480 ? true : prev ? false : prev));
+        });
       }}
     >
       <div class="ns-feed-container">
-        {/* Feed Header & Controls (Minimalist Apple Rhythm) */}
+        {/* Feed Header & Controls — Clean Apple Rhythm (Single Global Search in TopBar) */}
         <div class="ns-feed-header">
           <div class="ns-feed-title-wrap">
             <h1 class="ns-feed-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
               {isHotView && <IconTrending size={20} class="ns-hot-heading-icon" />}
+              {isLotteryView && <IconGift size={20} class="ns-lottery-heading-icon" />}
               <span>{headingTitle}</span>
             </h1>
             {!loading && filtered.visible.length > 0 && (
               <span class="ns-feed-subtitle ns-num">
-                {fuzzyTrimmed
-                  ? `匹配 ${filtered.visible.length} 篇`
-                  : isHotView
-                    ? `Top ${filtered.visible.length}${hotSampledCount ? ` · 采样 ${hotSampledCount} 帖` : ''}`
-                    : `${filtered.visible.length} 篇`}
+                {isHotView
+                  ? `Top ${filtered.visible.length}${hotSampledCount ? ` · 采样 ${hotSampledCount} 帖` : ''}`
+                  : `${filtered.visible.length} 篇`}
               </span>
             )}
           </div>
 
           <div class="ns-feed-controls">
-            {/* Instant Fuzzy Filter Input (supports Pinyin initials, multi-word, typo tolerance) */}
-            <div class={`ns-inline-filter ns-feed-fuzzy${fuzzyTrimmed ? ' has-value' : ''}`}>
-              <IconSearch size={13} />
-              <input
-                ref={fuzzyInputRef}
-                type="text"
-                value={localFuzzy}
-                placeholder="模糊筛选 (拼音/多词)…"
-                title="支持多关键词、中文拼音首字母（如 bwg、js）、子序列与拼写容错，快捷键 F"
-                onInput={(e) => setLocalFuzzy((e.target as HTMLInputElement).value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation();
-                    setLocalFuzzy('');
-                    (e.target as HTMLInputElement).blur();
-                  } else if (e.key === 'Enter' && fuzzyTrimmed && filtered.visible.length === 0) {
-                    onSearchPosts(fuzzyTrimmed);
-                  }
-                }}
-              />
-              {fuzzyTrimmed ? (
-                <button
-                  type="button"
-                  class="ns-filter-clear-btn"
-                  onClick={() => {
-                    setLocalFuzzy('');
-                    fuzzyInputRef.current?.focus();
-                  }}
-                  aria-label="清除筛选"
-                >
-                  <IconClose size={11} />
-                </button>
-              ) : (
-                <span class="ns-kbd ns-fuzzy-kbd">F</span>
-              )}
-            </div>
-
             {isHotView ? (
               <div class="ns-seg-inline" role="group" aria-label="热榜维度">
                 {(
@@ -361,7 +400,56 @@ export function FeedView({
                   </button>
                 ))}
               </div>
-            ) : activeCategory !== 'search' ? (
+            ) : activeCategory === 'search' ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <div class="ns-seg-inline" role="group" aria-label="搜索结果排序">
+                  {(
+                    [
+                      { id: 'replyTime', label: '最新回复' },
+                      { id: 'postTime', label: '最新发布' },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      class={`ns-seg-inline-btn${sort === s.id ? ' is-active' : ''}`}
+                      onClick={() => onChangeSort(s.id)}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  class="ns-btn ns-btn-secondary ns-btn-sm"
+                  onClick={onOpenSpotlight}
+                >
+                  <IconSearch size={13} />
+                  <span>修改搜索</span>
+                </button>
+                {searchQuery && (
+                  <>
+                    <button
+                      type="button"
+                      class="ns-btn ns-btn-secondary ns-btn-sm"
+                      onClick={() => onOpenCommunity('members', searchQuery)}
+                    >
+                      <IconUsers size={13} />
+                      <span>搜用户</span>
+                    </button>
+                    <a
+                      href={`https://www.google.com/search?q=${encodeURIComponent(`site:www.nodeseek.com ${searchQuery}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="ns-btn ns-btn-ghost ns-btn-sm"
+                    >
+                      <IconGlobe size={13} />
+                      <span>Google</span>
+                    </a>
+                  </>
+                )}
+              </div>
+            ) : (
               <div class="ns-seg-inline" role="group" aria-label="排序方式">
                 {(
                   [
@@ -379,7 +467,7 @@ export function FeedView({
                   </button>
                 ))}
               </div>
-            ) : null}
+            )}
 
             <button
               type="button"
@@ -394,117 +482,107 @@ export function FeedView({
           </div>
         </div>
 
-        {/* Hot List Sub-toolbar: Category Filter Pills & Sampling Scope */}
+        {/* Search Results Category Filter Bar (re-queries native /search?q=...&category=...) */}
+        {isSearchView && (
+          <div class="ns-hot-panel" style={{ gap: '6px' }}>
+              <div class="ns-hot-cats" role="group" aria-label="按版块筛选搜索结果">
+                <span class="ns-hot-range-label" style={{ marginRight: '4px' }}>按版块</span>
+                {searchableCats.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    class={`ns-chip-btn${searchCategory === c.key ? ' is-active' : ''}`}
+                    style={{ height: '26px', fontSize: '12px', padding: '0 10px' }}
+                    onClick={() => onChangeSearchCategory(c.key)}
+                  >
+                    {c.cn_text}
+                  </button>
+                ))}
+              </div>
+          </div>
+        )}
+
+        {/* Hot List Sub-toolbar: Time Range Picker + Category Filter Pills */}
         {isHotView && (
-          <div class="ns-hot-subbar">
+          <div class="ns-hot-panel">
+            <div class="ns-hot-range-row">
+              <div class="ns-hot-range-group">
+                <span class="ns-hot-range-label">时间范围</span>
+                <div class="ns-seg-inline" role="group" aria-label="热榜时间范围">
+                  {HOT_TIME_RANGES.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      class={`ns-seg-inline-btn${hotTimeRange === r.id ? ' is-active' : ''}`}
+                      disabled={loading && hotTimeRange === r.id}
+                      onClick={() => onChangeHotTimeRange(r.id)}
+                      title={r.title}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {hotUpdatedStr && (
+                <span class="ns-num" style={{ fontSize: '11.5px', color: 'var(--ns-text-tertiary)' }}>
+                  更新于 {hotUpdatedStr}
+                </span>
+              )}
+            </div>
+
             <div class="ns-hot-cats" role="group" aria-label="热榜版块筛选">
               {availableHotCats.map((c) => (
                 <button
                   key={c.key}
                   type="button"
                   class={`ns-chip-btn${hotCategoryFilter === c.key ? ' is-active' : ''}`}
-                  style={{ height: '27px', fontSize: '12px', padding: '0 10px' }}
+                  style={{ height: '26px', fontSize: '12px', padding: '0 10px' }}
                   onClick={() => onChangeHotCategory(c.key)}
                 >
                   {c.label}
                 </button>
               ))}
             </div>
-            <div class="ns-hot-meta-right ns-num">
-              {hotUpdatedStr && (
-                <span style={{ fontSize: '11.5px', color: 'var(--ns-text-tertiary)' }}>
-                  更新于 {hotUpdatedStr}
-                </span>
-              )}
-              <button
-                type="button"
-                class={`ns-chip-btn${hotPages >= 8 ? ' is-active' : ''}`}
-                style={{ height: '26px', fontSize: '11.5px', padding: '0 9px' }}
-                disabled={loading}
-                onClick={() => onChangeHotPages(hotPages >= 8 ? 4 : 8)}
-                title="切换热榜采样深度：默认 4 页快速聚合，8 页覆盖更长周期热帖"
-              >
-                {hotPages >= 8 ? '深度 8 页' : '扩展至 8 页'}
-              </button>
-            </div>
           </div>
         )}
 
-        {/* Active Fuzzy Filter Context Banner (with One-Click Deep 4-Page Scan + Full-Site Search) */}
-        {fuzzyTrimmed && !loading && (
-          <div class="ns-fuzzy-banner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span class="ns-announce-tag">模糊匹配</span>
-              <span style={{ fontSize: '12.5px', color: 'var(--ns-text-secondary)' }}>
-                「{fuzzyTrimmed}」命中 <strong class="ns-num">{filtered.visible.length}</strong> 条
-                {deepPool ? `（已扫描 ${sourceItems.length} 篇）` : `（当前已加载 ${sourceItems.length} 篇）`}
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-              {!isHotView && !deepPool && (
+        {/* Lottery Category Sub-toolbar: Status Filter + Quick Link to /lucky Tool */}
+        {isLotteryView && (
+          <div class="ns-hot-subbar" style={{ marginBottom: '12px' }}>
+            <div class="ns-hot-cats ns-num" role="group" aria-label="抽奖状态筛选">
+              {(
+                [
+                  { id: 'all', label: `全部抽奖 (${lotteryCounts.total})` },
+                  { id: 'active', label: `进行中 (${lotteryCounts.active})` },
+                  { id: 'ended', label: `已开奖 (${lotteryCounts.ended})` },
+                ] as Array<{ id: LotteryFilterMode; label: string }>
+              ).map((tab) => (
                 <button
+                  key={tab.id}
                   type="button"
-                  class="ns-btn ns-btn-secondary ns-btn-sm"
-                  style={{ height: '25px', fontSize: '11.5px' }}
-                  disabled={deepScanning}
-                  onClick={() => void handleDeepFuzzyScan()}
+                  class={`ns-chip-btn${lotteryStatus === tab.id ? ' is-active' : ''}`}
+                  style={{ height: '27px', fontSize: '12px', padding: '0 10px' }}
+                  onClick={() => setLotteryStatus(tab.id)}
                 >
-                  {deepScanning ? '扫描中…' : '深度扫描 4 页'}
+                  {tab.label}
                 </button>
-              )}
-              <button
-                type="button"
-                class="ns-btn ns-btn-ghost ns-btn-sm"
-                style={{ height: '25px', fontSize: '11.5px' }}
-                onClick={() => onSearchPosts(fuzzyTrimmed)}
-              >
-                全站搜索
-              </button>
+              ))}
             </div>
-          </div>
-        )}
-
-        {/* Dedicated Search Bar when in /search view */}
-        {activeCategory === 'search' && (
-          <form
-            class="ns-search-bar-card"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (searchBox.trim()) onSearchPosts(searchBox.trim());
-            }}
-          >
-            <IconSearch size={15} />
-            <input
-              type="text"
-              value={searchBox}
-              placeholder="输入关键词重新搜索站内帖子…"
-              onInput={(e) => setSearchBox((e.target as HTMLInputElement).value)}
-            />
-            <button type="submit" class="ns-btn ns-btn-primary ns-btn-sm">
-              搜帖子
-            </button>
-            <button
-              type="button"
-              class="ns-btn ns-btn-secondary ns-btn-sm"
-              onClick={() => onOpenCommunity('members', searchBox.trim())}
-            >
-              <IconUsers size={13} />
-              <span>搜用户</span>
-            </button>
             <a
-              href={`https://www.google.com/search?q=${encodeURIComponent(`site:www.nodeseek.com ${searchBox.trim()}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="ns-btn ns-btn-ghost ns-btn-sm"
+              href="/lucky"
+              class="ns-chip-btn"
+              style={{ height: '27px', fontSize: '12px', padding: '0 10px' }}
+              title="前往官方幸运抽奖开奖工具"
             >
-              <IconGlobe size={13} />
-              <span>Google</span>
+              <IconGift size={12} />
+              <span>官方开奖工具</span>
+              <IconExternal size={11} />
             </a>
-          </form>
+          </div>
         )}
 
         {/* Compact Collapsible Announcement Bar */}
-        {!isHotView && rotateTopics.length > 0 && currentAnnouncement && (
+        {!isHotView && !isLotteryView && rotateTopics.length > 0 && currentAnnouncement && (
           <div class="ns-announce-bar">
             <div class="ns-announce-main">
               <span class="ns-announce-tag">公告</span>
@@ -554,7 +632,7 @@ export function FeedView({
           </div>
         )}
 
-        {!isHotView && announceExpanded && rotateTopics.length > 1 && (
+        {!isHotView && !isLotteryView && announceExpanded && rotateTopics.length > 1 && (
           <div class="ns-grouped-list" style={{ marginBottom: '12px' }}>
             {rotateTopics.map((rt) => (
               <div
@@ -611,7 +689,7 @@ export function FeedView({
                 <div class="ns-skel" style={{ width: '38px', height: '38px', borderRadius: '999px' }} />
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div class="ns-skel" style={{ width: `${58 + (idx % 4) * 9}%`, height: '16px' }} />
-                  <div class="ns-skel" style={{ width: '34%', height: '12px' }} />
+                  <div class="ns-skel" style={{ width: '38%', height: '12px' }} />
                 </div>
                 <div class="ns-skel" style={{ width: '34px', height: '22px', borderRadius: '999px' }} />
               </div>
@@ -621,7 +699,7 @@ export function FeedView({
 
         {/* Grouped Inset Post List */}
         {!loading && !error && filtered.visible.length > 0 && (
-          <div class="ns-grouped-list" role="list">
+          <div ref={listContainerRef} class="ns-grouped-list" role="list">
             {filtered.visible.map((item, idx) => {
               const hotItem = isHotView ? (item as NsHotPostItem) : null;
               const rankNo = isHotView ? (hotItem?.rankNo ?? idx + 1) : 0;
@@ -632,13 +710,17 @@ export function FeedView({
                   ? item.commentsCount - readRec.comments
                   : 0;
               const isSelected = idx === selectedIndex || item.postId === activePostId;
-              const ranges = filtered.matchRanges.get(item.postId);
+              const endedLottery = isLotteryView && isLotteryEnded(item);
 
               return (
                 <article
                   key={item.postId}
                   role="listitem"
-                  class={`ns-post-row${isRead && unreadDelta === 0 && !isHotView ? ' is-read' : ''}${isSelected ? ' is-selected' : ''}${isHotView ? ' is-hot-row' : ''}`}
+                  data-row-idx={idx}
+                  data-author-uid={item.authorUid || undefined}
+                  class={`ns-post-row${isRead && unreadDelta === 0 && !isHotView ? ' is-read' : ''}${isSelected ? ' is-selected' : ''}${isHotView ? ' is-hot-row' : ''}${endedLottery ? ' is-ended-lottery' : ''}`}
+                  onMouseEnter={() => schedulePrefetch(item.postId)}
+                  onMouseLeave={cancelPrefetch}
                   onClick={() => onOpenPost(item.postId, item.title)}
                 >
                   {isHotView && (
@@ -664,6 +746,7 @@ export function FeedView({
                     width={38}
                     height={38}
                     loading="lazy"
+                    decoding="async"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (item.authorUid) onOpenSpace(item.authorUid);
@@ -674,35 +757,55 @@ export function FeedView({
                   <div class="ns-post-body">
                     <h2 class="ns-post-title">
                       {item.isPinned && <span class="ns-micro-badge is-pin">置顶</span>}
+                      {isLotteryView && (
+                        <span class={`ns-micro-badge ${endedLottery ? 'is-lock' : 'is-lottery'}`}>
+                          {endedLottery ? '已开奖' : '进行中'}
+                        </span>
+                      )}
                       {item.isAward && <span class="ns-micro-badge is-award">精华</span>}
                       {item.isLocked && <span class="ns-micro-badge is-lock">锁定</span>}
                       {item.rankLimit ? (
                         <span class="ns-micro-badge is-lock">Lv{item.rankLimit}</span>
                       ) : null}
-                      <HighlightText text={item.title} ranges={ranges} />
+                      <span>{item.title}</span>
                     </h2>
 
                     <div class="ns-post-meta ns-num">
                       <span
-                        class="ns-post-author"
+                        class="ns-post-author-wrap"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (item.authorUid) onOpenSpace(item.authorUid);
                         }}
                       >
-                        {item.authorName}
+                        <span class="ns-post-author">{item.authorName}</span>
+                        <UserInlineBadges
+                          uid={item.authorUid}
+                          extendedLevelEnabled={settings.extendedLevelEnabled}
+                          compact
+                        />
                       </span>
                       {item.categoryName &&
                         (activeCategory === 'all' ||
                           activeCategory === 'hot' ||
+                          activeCategory === 'lottery' ||
                           activeCategory === 'award' ||
                           activeCategory === 'search') && (
                           <span
                             class="ns-post-cat-pill"
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (item.categoryKey) onSelectCategory(item.categoryKey);
+                              if (activeCategory === 'search' && item.categoryKey) {
+                                onChangeSearchCategory(item.categoryKey);
+                              } else if (item.categoryKey) {
+                                onSelectCategory(item.categoryKey);
+                              }
                             }}
+                            title={
+                              activeCategory === 'search'
+                                ? `仅在「${item.categoryName}」版块搜索「${searchQuery || ''}」`
+                                : `进入「${item.categoryName}」版块`
+                            }
                           >
                             {item.categoryName}
                           </span>
@@ -727,7 +830,7 @@ export function FeedView({
                       {isHotView && hotItem && hotItem.heatScore > 0 && (
                         <span
                           class="ns-heat-pill ns-num"
-                          title={`综合热度指数 ${hotItem.heatScore}（基于回复数、浏览量、时效与精华加权）`}
+                          title={`综合热度指数 ${hotItem.heatScore}（基于回复数、浏览量、时间窗口衰减与精华加权）`}
                         >
                           <IconFlame size={11} />
                           <span>{hotItem.heatScore}</span>
@@ -759,45 +862,43 @@ export function FeedView({
           <div class="ns-grouped-list">
             <div class="ns-empty">
               <div style={{ fontWeight: 600, color: 'var(--ns-text-primary)' }}>
-                {fuzzyTrimmed ? `未找到与「${fuzzyTrimmed}」模糊匹配的讨论` : '暂无匹配的讨论'}
+                {isHotView
+                  ? `所选时间范围（${HOT_TIME_RANGES.find((r) => r.id === hotTimeRange)?.label || hotTimeRange}）内暂无热帖`
+                  : isLotteryView && lotteryStatus !== 'all'
+                    ? lotteryStatus === 'active'
+                      ? '当前页暂无进行中的抽奖帖'
+                      : '当前页暂无已开奖帖子'
+                    : '暂无匹配的讨论'}
               </div>
               <div style={{ fontSize: '13px' }}>
-                {fuzzyTrimmed
-                  ? '可尝试扫描更多分页，或直接使用站内搜索检索全部历史帖子。'
-                  : filtered.hiddenCount > 0
-                    ? `当前有 ${filtered.hiddenCount} 条内容被屏蔽或过滤规则隐藏。`
-                    : '尝试切换版块或刷新列表。'}
+                {isHotView
+                  ? '可尝试放宽时间范围或切换至「全站」查看全部热帖。'
+                  : isLotteryView && lotteryStatus !== 'all'
+                    ? '可切换回「全部抽奖」或点击下方加载下一页查看更多。'
+                    : filtered.hiddenCount > 0
+                      ? `当前有 ${filtered.hiddenCount} 条内容被屏蔽或过滤规则隐藏。`
+                      : '尝试切换版块或刷新列表。'}
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                {fuzzyTrimmed && !isHotView && !deepPool && (
+                {isHotView && hotTimeRange !== 'all' && (
                   <button
                     type="button"
                     class="ns-btn ns-btn-primary ns-btn-sm"
-                    disabled={deepScanning}
-                    onClick={() => void handleDeepFuzzyScan()}
+                    onClick={() => onChangeHotTimeRange(hotTimeRange === '6h' ? '24h' : hotTimeRange === '24h' ? '3d' : 'all')}
                   >
-                    {deepScanning ? '正在扫描 4 页…' : '深度模糊扫描 4 页'}
+                    扩大时间范围
                   </button>
                 )}
-                {fuzzyTrimmed && (
+                {isLotteryView && lotteryStatus !== 'all' && (
                   <button
                     type="button"
-                    class="ns-btn ns-btn-secondary ns-btn-sm"
-                    onClick={() => onSearchPosts(fuzzyTrimmed)}
+                    class="ns-btn ns-btn-primary ns-btn-sm"
+                    onClick={() => setLotteryStatus('all')}
                   >
-                    站内全量搜索「{fuzzyTrimmed}」
+                    查看全部抽奖
                   </button>
                 )}
-                {fuzzyTrimmed && (
-                  <button
-                    type="button"
-                    class="ns-btn ns-btn-ghost ns-btn-sm"
-                    onClick={() => setLocalFuzzy('')}
-                  >
-                    清除筛选
-                  </button>
-                )}
-                {!fuzzyTrimmed && filtered.hiddenCount > 0 && (
+                {filtered.hiddenCount > 0 && (
                   <button
                     type="button"
                     class="ns-btn ns-btn-secondary ns-btn-sm"
@@ -836,18 +937,10 @@ export function FeedView({
 
         {/* Load More / Infinite Scroll Sentinel */}
         <div ref={sentinelRef} class="ns-load-more">
-          {loading || fuzzyTrimmed ? null : isHotView ? (
-            filtered.visible.length > 0 && hotPages < 8 ? (
-              <button
-                type="button"
-                class="ns-btn ns-btn-secondary ns-btn-sm"
-                onClick={() => onChangeHotPages(8)}
-              >
-                扩大采样至 8 页，发现更多热帖
-              </button>
-            ) : filtered.visible.length > 0 ? (
+          {loading ? null : isHotView ? (
+            filtered.visible.length > 0 ? (
               <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
-                已聚合最近 {hotPages} 页共 {hotSampledCount} 篇讨论的热度排行
+                已按「{HOT_TIME_RANGES.find((r) => r.id === hotTimeRange)?.label}」范围聚合 {hotSampledCount} 篇讨论并筛选出 {filtered.visible.length} 条热榜
               </span>
             ) : null
           ) : loadingMore ? (
