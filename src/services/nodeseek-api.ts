@@ -1,4 +1,5 @@
 import type {
+  HotSortMode,
   NsAttendanceBoardRow,
   NsCategory,
   NsCommentItem,
@@ -6,6 +7,7 @@ import type {
   NsDirectMessage,
   NsFanMember,
   NsFriendItem,
+  NsHotPostItem,
   NsMemberCardItem,
   NsMessageSummary,
   NsNotificationItem,
@@ -441,6 +443,9 @@ export function parsePostListFromDoc(doc: Document): {
 
 export function buildFeedUrl(category: string, page: number, sort: SortMode, searchQuery?: string): string {
   const qs = sort === 'postTime' ? 'sortBy=postTime' : '';
+  if (category === 'hot') {
+    return '/#hot';
+  }
   if (category === 'search' && searchQuery) {
     const params = new URLSearchParams({ q: searchQuery });
     if (page > 1) params.set('page', String(page));
@@ -509,6 +514,254 @@ export async function fetchFeedPage(
   };
   cacheSet(cacheKey, res, 45_000);
   return res;
+}
+
+/* ── Native Multi-Page Hot / Trending Aggregator & Fuzzy Search Pool ──────── */
+export interface HotListResult {
+  items: NsHotPostItem[];
+  fetchedAt: number;
+  sampledCount: number;
+  pages: number;
+  categories?: NsCategory[];
+}
+
+export function computePostHeatScore(item: NsPostListItem, newestPostId: number): number {
+  const comments = Math.max(0, item.commentsCount || 0);
+  const views = Math.max(0, item.views || 0);
+
+  // Active engagement: replies have strong discussion signal, views add broad interest
+  const engagement = comments * 10 + Math.sqrt(views) * 2.2 + Math.min(views, 15000) * 0.018;
+
+  // Time recency decay (based on last active timestamp)
+  let ageHours = 12;
+  if (item.lastActiveIso) {
+    const ts = Date.parse(item.lastActiveIso);
+    if (!Number.isNaN(ts)) {
+      ageHours = Math.max(0.2, (Date.now() - ts) / 3_600_000);
+    }
+  }
+  const timeFactor = 1 / Math.pow(ageHours + 2.5, 0.36);
+
+  // Freshness factor based on postId distance from newest post (prevents ancient bumped posts from dominating)
+  const idGap = Math.max(0, newestPostId - item.postId);
+  const freshnessFactor = idGap > 3000 ? 0.72 : idGap > 1000 ? 0.88 : 1.05;
+
+  const awardBonus = item.isAward ? 1.18 : 1;
+  return Math.round(engagement * timeFactor * freshnessFactor * awardBonus);
+}
+
+export function sortHotItems(
+  items: NsHotPostItem[],
+  hotSort: HotSortMode,
+  filterCategory = 'all'
+): NsHotPostItem[] {
+  let list = items;
+  if (hotSort === 'award') {
+    list = list.filter((it) => it.isAward);
+  }
+  if (filterCategory && filterCategory !== 'all') {
+    list = list.filter((it) => it.categoryKey === filterCategory);
+  }
+  const sorted = [...list].sort((a, b) => {
+    if (hotSort === 'comments') {
+      return b.commentsCount - a.commentsCount || b.views - a.views;
+    }
+    if (hotSort === 'views') {
+      return b.views - a.views || b.commentsCount - a.commentsCount;
+    }
+    return b.heatScore - a.heatScore || b.commentsCount - a.commentsCount;
+  });
+  return sorted.map((it, idx) => ({ ...it, rankNo: idx + 1 }));
+}
+
+function makeHotCacheKey(category: string, pages: number, mode: HotSortMode): string {
+  return `hot:${mode === 'award' ? 'award' : category || 'all'}:${pages}`;
+}
+
+export function peekCachedHotList(
+  category = 'all',
+  pages = 4,
+  mode: HotSortMode = 'composite'
+): HotListResult | null {
+  return cacheGet<HotListResult>(makeHotCacheKey(category, pages, mode));
+}
+
+export async function fetchHotList(options?: {
+  category?: string;
+  pages?: number;
+  mode?: HotSortMode;
+  force?: boolean;
+  signal?: AbortSignal;
+}): Promise<HotListResult> {
+  const category = options?.category || 'all';
+  const pages = Math.max(2, Math.min(8, options?.pages ?? 4));
+  const mode = options?.mode ?? 'composite';
+  const cacheKey = makeHotCacheKey(category, pages, mode);
+
+  if (!options?.force) {
+    const cached = cacheGet<HotListResult>(cacheKey);
+    if (cached) return cached;
+  }
+
+  const targetCat = mode === 'award' ? 'award' : category === 'all' ? 'all' : category;
+  const pageCount = mode === 'award' ? Math.min(3, pages) : pages;
+
+  // Fetch recent active pages + page 1 of postTime (for brand-new viral posts) in parallel
+  const jobs: Array<Promise<FeedPageResult | null>> = [];
+  for (let p = 1; p <= pageCount; p++) {
+    jobs.push(
+      fetchFeedPage(targetCat, p, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+        if (isAbortError(e)) throw e;
+        return null;
+      })
+    );
+  }
+  if (mode !== 'award') {
+    jobs.push(
+      fetchFeedPage(targetCat, 1, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+        if (isAbortError(e)) throw e;
+        return null;
+      })
+    );
+  }
+
+  const results = await Promise.all(jobs);
+  if (options?.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  const byId = new Map<number, NsPostListItem>();
+  let categories: NsCategory[] | undefined;
+  let newestPostId = 0;
+
+  for (const res of results) {
+    if (!res) continue;
+    if (!categories && res.categories && res.categories.length > 0) {
+      categories = res.categories;
+    }
+    for (const it of res.items) {
+      if (it.postId > newestPostId) newestPostId = it.postId;
+      // Exclude pinned global announcements so real trending posts occupy the top ranks
+      if (it.isPinned && mode !== 'award') continue;
+      const existing = byId.get(it.postId);
+      if (!existing || it.commentsCount > existing.commentsCount || it.views > existing.views) {
+        byId.set(it.postId, it);
+      }
+    }
+  }
+
+  const hotItems: NsHotPostItem[] = Array.from(byId.values()).map((it) => ({
+    ...it,
+    heatScore: computePostHeatScore(it, newestPostId),
+  }));
+  hotItems.sort((a, b) => b.heatScore - a.heatScore || b.commentsCount - a.commentsCount);
+
+  const out: HotListResult = {
+    items: hotItems,
+    fetchedAt: Date.now(),
+    sampledCount: hotItems.length,
+    pages: pageCount,
+    categories,
+  };
+  cacheSet(cacheKey, out, 120_000);
+  return out;
+}
+
+/**
+ * Fetches multiple pages of a category (up to 4) for deeper client-side fuzzy search.
+ */
+export async function fetchMultiPagePool(
+  category: string,
+  sort: SortMode,
+  pages = 4,
+  signal?: AbortSignal
+): Promise<NsPostListItem[]> {
+  const safeCat = category === 'hot' || category === 'search' ? 'all' : category;
+  const jobs = Array.from({ length: Math.max(1, Math.min(6, pages)) }, (_, i) =>
+    fetchFeedPage(safeCat, i + 1, sort, { signal }).catch((e) => {
+      if (isAbortError(e)) throw e;
+      return null;
+    })
+  );
+  const results = await Promise.all(jobs);
+  const seen = new Set<number>();
+  const out: NsPostListItem[] = [];
+  for (const res of results) {
+    if (!res) continue;
+    for (const it of res.items) {
+      if (!seen.has(it.postId)) {
+        seen.add(it.postId);
+        out.push(it);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Returns a deduplicated pool of all recently cached feed & hot posts for 0ms Spotlight fuzzy search.
+ */
+export function getCachedPostsPool(): NsPostListItem[] {
+  const seen = new Set<number>();
+  const out: NsPostListItem[] = [];
+  const now = Date.now();
+  for (const [key, entry] of htmlCache.entries()) {
+    if (now > entry.expiresAt) continue;
+    if (key.startsWith('feed:') || key.startsWith('hot:')) {
+      const val = entry.value as { items?: NsPostListItem[] } | null;
+      if (val && Array.isArray(val.items)) {
+        for (const it of val.items) {
+          if (!seen.has(it.postId)) {
+            seen.add(it.postId);
+            out.push(it);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Fetches remaining unloaded pages of a post (for full-thread Markdown export).
+ */
+export async function fetchAllPostComments(
+  post: NsPostDetail,
+  existingComments: NsCommentItem[],
+  loadedPages: number[],
+  options?: { maxPages?: number; onProgress?: (done: number, total: number) => void }
+): Promise<NsCommentItem[]> {
+  const loadedSet = new Set(loadedPages);
+  const maxPages = Math.min(post.postPageCount, options?.maxPages ?? 20);
+  const missing: number[] = [];
+  for (let p = 1; p <= maxPages; p++) {
+    if (!loadedSet.has(p)) missing.push(p);
+  }
+  if (missing.length === 0) {
+    return [...existingComments].sort((a, b) => a.floorIndex - b.floorIndex);
+  }
+
+  const byId = new Map<number, NsCommentItem>();
+  for (const c of existingComments) byId.set(c.commentId, c);
+
+  let done = 0;
+  options?.onProgress?.(0, missing.length);
+
+  await Promise.all(
+    missing.map(async (page) => {
+      try {
+        const res = await fetchPostPage(post.postId, page, false);
+        for (const c of res.comments) {
+          if (!byId.has(c.commentId)) byId.set(c.commentId, c);
+        }
+      } finally {
+        done++;
+        options?.onProgress?.(done, missing.length);
+      }
+    })
+  );
+
+  return Array.from(byId.values()).sort((a, b) => a.floorIndex - b.floorIndex);
 }
 
 /* ── Parse Post Detail & Comments (+ Embedded Vote IDs) ───────────────────── */

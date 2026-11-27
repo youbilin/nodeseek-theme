@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   NsAttendanceBoardRow,
   NsCreditRow,
@@ -17,12 +17,21 @@ import {
   apiTodayProgress,
   formatExactTime,
 } from '../services/nodeseek-api';
-import { IconClose, IconExchange, IconFlame, IconMessage, IconRefresh } from './Icons';
+import { hasCheckedInToday, markCheckedInToday } from '../services/storage';
+import {
+  buildLevelMilestones,
+  computeLevelInfo,
+  estimateDaysToLevel,
+  formatLevelTooltip,
+  OFFICIAL_MAX_LEVEL,
+} from '../utils/level';
+import { IconCheck, IconClose, IconExchange, IconFlame, IconMessage, IconRefresh } from './Icons';
 
 interface AssetsSheetProps {
   tab: AssetTab | null;
   initialFansType?: 'follow' | 'fans';
   user: NsUser | null;
+  extendedLevelEnabled?: boolean;
   onChangeTab: (tab: AssetTab) => void;
   onClose: () => void;
   onOpenSpace: (uid: number) => void;
@@ -36,6 +45,7 @@ export function AssetsSheet({
   tab,
   initialFansType = 'follow',
   user,
+  extendedLevelEnabled = true,
   onChangeTab,
   onClose,
   onOpenSpace,
@@ -54,9 +64,24 @@ export function AssetsSheet({
   const [fans, setFans] = useState<NsFanMember[]>([]);
   const [board, setBoard] = useState<NsAttendanceBoardRow[]>([]);
   const [boardPage, setBoardPage] = useState(1);
+  const [checkedInToday, setCheckedInToday] = useState(() => hasCheckedInToday(user?.member_id));
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    setCheckedInToday(hasCheckedInToday(user?.member_id));
+  }, [user?.member_id]);
+
+  const levelInfo = useMemo(
+    () => (user ? computeLevelInfo(user.coin, user.rank, extendedLevelEnabled) : null),
+    [user?.coin, user?.rank, extendedLevelEnabled]
+  );
+
+  const milestones = useMemo(
+    () => (user ? buildLevelMilestones(user.coin, extendedLevelEnabled) : []),
+    [user?.coin, extendedLevelEnabled]
+  );
 
   useEffect(() => {
     setFansType(initialFansType);
@@ -186,33 +211,66 @@ export function AssetsSheet({
                 </div>
               ))}
             </div>
-          ) : tab === 'progress' && user ? (
+          ) : tab === 'progress' && user && levelInfo ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div class="ns-settings-group" style={{ padding: '16px' }}>
-                <div class="ns-progress-row ns-num">
-                  <strong>等级进度 Lv{user.rank} → Lv{user.rank + 1}</strong>
-                  <span>{user.coin} / {(user.rank + 1) ** 2 * 100}</span>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', marginBottom: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span class={`ns-level-hero ns-num${levelInfo.isExtended ? ' is-extended' : ''}`}>
+                      Lv{levelInfo.displayLevel}
+                    </span>
+                    {levelInfo.isExtended ? (
+                      <span class="ns-micro-badge is-amber">
+                        超越官方 Lv{OFFICIAL_MAX_LEVEL} 上限 · 续算中
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
+                        公式 100 × Lv²
+                      </span>
+                    )}
+                  </div>
+                  <span class="ns-num" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ns-text-secondary)' }}>
+                    {levelInfo.coin.toLocaleString()} / {levelInfo.nextLevelCoin.toLocaleString()} 鸡腿
+                  </span>
                 </div>
-                <div class="ns-progress-bar">
+
+                <div class="ns-progress-bar" style={{ height: '7px' }}>
                   <div
-                    class="ns-progress-fill"
-                    style={{
-                      width: `${Math.min(100, Math.max(4, ((user.coin - user.rank ** 2 * 100) / (((user.rank + 1) ** 2 - user.rank ** 2) * 100)) * 100))}%`,
-                    }}
+                    class={`ns-progress-fill${levelInfo.isExtended ? ' is-extended' : ''}`}
+                    style={{ width: `${levelInfo.barPct}%` }}
                   />
                 </div>
-                <div class="ns-checkin-row" style={{ marginTop: '12px', marginBottom: 0 }}>
+
+                <div class="ns-progress-row ns-num" style={{ marginBottom: 0, fontSize: '12px' }}>
+                  <span>
+                    {levelInfo.remainingToNext > 0
+                      ? `距 Lv${levelInfo.nextLevel} 还差 ${levelInfo.remainingToNext.toLocaleString()} 鸡腿（当前进度 ${levelInfo.progressPct.toFixed(1)}%）`
+                      : `已达到 Lv${levelInfo.nextLevel} 所需鸡腿`}
+                  </span>
+                  {levelInfo.remainingToNext > 0 && (
+                    <span title="按每日固定签到 +5 鸡腿估算">
+                      约 {estimateDaysToLevel(levelInfo.remainingToNext, 5)} 天签满
+                    </span>
+                  )}
+                </div>
+
+                <div class="ns-checkin-row" style={{ marginTop: '14px', marginBottom: 0 }}>
                   <button
                     type="button"
-                    class="ns-btn ns-btn-primary ns-btn-sm"
+                    class={`ns-btn ${checkedInToday ? 'ns-btn-secondary' : 'ns-btn-primary'} ns-btn-sm`}
                     onClick={async () => {
                       const res = await apiAttendance(true);
                       onToast(res.message || '签到完成', res.success ? 'success' : 'default');
+                      if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
+                        markCheckedInToday(user.member_id);
+                        setCheckedInToday(true);
+                      }
                       if (typeof res.current === 'number') onUpdateUser({ coin: res.current });
+                      else if (res.success && typeof res.gain === 'number') onUpdateUser({ coin: user.coin + res.gain });
                     }}
                   >
-                    <IconFlame size={14} />
-                    <span>随机签到</span>
+                    {checkedInToday ? <IconCheck size={14} /> : <IconFlame size={14} />}
+                    <span>{checkedInToday ? '今日已签 · 再次确认' : '随机签到'}</span>
                   </button>
                   <button
                     type="button"
@@ -220,11 +278,43 @@ export function AssetsSheet({
                     onClick={async () => {
                       const res = await apiAttendance(false);
                       onToast(res.message || '签到完成', res.success ? 'success' : 'default');
+                      if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
+                        markCheckedInToday(user.member_id);
+                        setCheckedInToday(true);
+                      }
                       if (typeof res.current === 'number') onUpdateUser({ coin: res.current });
+                      else if (res.success && typeof res.gain === 'number') onUpdateUser({ coin: user.coin + res.gain });
                     }}
                   >
                     <span>固定 +5 鸡腿</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Real-time Level Milestones (including Extended Lv7+) */}
+              <div class="ns-settings-group" style={{ padding: '14px 16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                  <strong style={{ fontSize: '13.5px' }}>等级里程碑（100 × Lv²）</strong>
+                  <span style={{ fontSize: '11.5px', color: 'var(--ns-text-tertiary)' }}>
+                    {extendedLevelEnabled ? '超过 Lv6 自动续算 Lv7+' : '当前按官方 Lv6 封顶'}
+                  </span>
+                </div>
+                <div class="ns-milestone-grid ns-num">
+                  {milestones.map((m) => (
+                    <div
+                      key={m.level}
+                      class={`ns-milestone-card${m.isCurrent ? ' is-current' : ''}${m.reached ? ' is-reached' : ''}${m.isExtended ? ' is-extended' : ''}`}
+                    >
+                      <div class="ns-milestone-top">
+                        <strong>Lv{m.level}</strong>
+                        {m.isExtended && <span class="ns-milestone-ext">超限</span>}
+                      </div>
+                      <div class="ns-milestone-coin">{m.requiredCoin.toLocaleString()}</div>
+                      <div class="ns-milestone-status">
+                        {m.isCurrent ? '当前' : m.reached ? '已达成' : `差 ${m.remaining.toLocaleString()}`}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -387,7 +477,12 @@ export function AssetsSheet({
                     {fansType === 'follow' ? '你还没有关注任何用户' : '暂时没有用户关注你'}
                   </div>
                 ) : (
-                  fans.map((f) => (
+                  fans.map((f) => {
+                    const fLv =
+                      f.coin !== undefined || f.rank !== undefined
+                        ? computeLevelInfo(f.coin, f.rank, extendedLevelEnabled)
+                        : null;
+                    return (
                     <div
                       key={f.member_id}
                       class="ns-post-row"
@@ -401,7 +496,14 @@ export function AssetsSheet({
                       <div class="ns-post-body">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontWeight: 600, fontSize: '14px' }}>{f.member_name}</span>
-                          {f.rank !== undefined && <span class="ns-micro-badge is-pin">Lv{f.rank}</span>}
+                          {fLv && (
+                            <span
+                              class={`ns-micro-badge ${fLv.isExtended ? 'is-amber' : 'is-pin'}`}
+                              title={formatLevelTooltip(fLv)}
+                            >
+                              Lv{fLv.displayLevel}
+                            </span>
+                          )}
                         </div>
                         <div class="ns-post-meta ns-num" style={{ marginTop: '2px' }}>
                           {f.nPost !== undefined && <span>主题 {f.nPost}</span>}
@@ -421,7 +523,8 @@ export function AssetsSheet({
                         <span>私信</span>
                       </button>
                     </div>
-                  ))
+                  );
+                  })
                 )}
               </div>
             </>

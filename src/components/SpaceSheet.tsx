@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { NsSpaceProfile, NsUser, SpaceTab } from '../types/nodeseek';
 import type { AssetTab } from './TopBar';
 import {
@@ -9,12 +9,14 @@ import {
   apiUserInfo,
   formatRelativeTime,
 } from '../services/nodeseek-api';
+import { computeLevelInfo, formatLevelTooltip, OFFICIAL_MAX_LEVEL } from '../utils/level';
 import { IconClose, IconExchange, IconExternal, IconMessage, IconSettings, IconSparkles } from './Icons';
 
 interface SpaceSheetProps {
   uid: number | null;
   initialTab?: SpaceTab;
   me: NsUser | null;
+  extendedLevelEnabled?: boolean;
   onClose: () => void;
   onOpenPost: (postId: number, title?: string, floor?: number) => void;
   onMessageUser: (uid: number) => void;
@@ -27,6 +29,7 @@ export function SpaceSheet({
   uid,
   initialTab = 'discussions',
   me,
+  extendedLevelEnabled = true,
   onClose,
   onOpenPost,
   onMessageUser,
@@ -143,6 +146,14 @@ export function SpaceSheet({
     ? Math.max(1, Math.ceil((Date.now() - Date.parse(activeProfile.created_at)) / 86_400_000))
     : null;
 
+  const profileLevel = useMemo(
+    () =>
+      activeProfile
+        ? computeLevelInfo(activeProfile.coin, activeProfile.rank, extendedLevelEnabled)
+        : null,
+    [activeProfile?.coin, activeProfile?.rank, extendedLevelEnabled]
+  );
+
   const isOpen = uid !== null;
 
   return (
@@ -202,11 +213,40 @@ export function SpaceSheet({
                 }}
                 class="ns-num"
               >
-                {activeProfile && <span>Lv {activeProfile.rank}</span>}
-                {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin}</span>}
+                {profileLevel && (
+                  <span
+                    class={profileLevel.isExtended ? 'ns-micro-badge is-amber' : undefined}
+                    title={formatLevelTooltip(profileLevel)}
+                  >
+                    Lv {profileLevel.displayLevel}
+                    {profileLevel.isExtended ? ` (官方Lv${OFFICIAL_MAX_LEVEL})` : ''}
+                  </span>
+                )}
+                {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin.toLocaleString()}</span>}
                 {activeProfile?.stardust !== undefined && <span>星辰 {activeProfile.stardust}</span>}
                 {joinDays && <span>加入 {joinDays} 天</span>}
               </div>
+              {profileLevel && profileLevel.hasExactCoin && (
+                <div
+                  class="ns-space-level-bar ns-num"
+                  title={formatLevelTooltip(profileLevel)}
+                >
+                  <div class="ns-progress-bar" style={{ marginBottom: '4px' }}>
+                    <div
+                      class={`ns-progress-fill${profileLevel.isExtended ? ' is-extended' : ''}`}
+                      style={{ width: `${profileLevel.barPct}%` }}
+                    />
+                  </div>
+                  <div class="ns-space-level-sub">
+                    <span>Lv{profileLevel.displayLevel} → Lv{profileLevel.nextLevel}</span>
+                    <span>
+                      {profileLevel.remainingToNext > 0
+                        ? `还差 ${profileLevel.remainingToNext.toLocaleString()} 鸡腿 (${profileLevel.progressPct.toFixed(0)}%)`
+                        : '已达成'}
+                    </span>
+                  </div>
+                </div>
+              )}
               {activeProfile?.bio && (
                 <p style={{ fontSize: '13px', color: 'var(--ns-text-secondary)', margin: '8px auto 0', maxWidth: '42ch' }}>
                   {activeProfile.bio}

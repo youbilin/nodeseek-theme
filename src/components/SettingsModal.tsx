@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AppleUiSettings, KeywordFilterRule, NsCategory, ThemeMode } from '../types/nodeseek';
+import type { AppleUiSettings, ExportMdMode, KeywordFilterRule, NsCategory, ThemeMode } from '../types/nodeseek';
 import { DEFAULT_PRIMARY_NAV_KEYS, DEFAULT_SETTINGS } from '../services/storage';
 import { fetchNodeImageApiKey } from '../services/nodeimage';
 import { getAllNavCategoryOptions } from './TopBar';
@@ -19,8 +19,10 @@ interface SettingsModalProps {
   isAdmin?: boolean;
   settings: AppleUiSettings;
   officialBlockedCount: number;
+  readingHistoryCount: number;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<AppleUiSettings>) => void;
+  onClearHistory: () => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
@@ -44,8 +46,10 @@ export function SettingsModal({
   isAdmin,
   settings,
   officialBlockedCount,
+  readingHistoryCount,
   onClose,
   onUpdateSettings,
+  onClearHistory,
   onToast,
 }: SettingsModalProps) {
   const [newPattern, setNewPattern] = useState('');
@@ -627,9 +631,9 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 5. 外观与阅读 */}
+          {/* 5. 外观、等级显示与导出增强 */}
           <section>
-            <h3 class="ns-settings-section-title">外观与阅读体验</h3>
+            <h3 class="ns-settings-section-title">外观、实时等级与导出体验</h3>
             <div class="ns-settings-group">
               <div class="ns-setting-row">
                 <div class="ns-setting-label">外观模式</div>
@@ -654,8 +658,65 @@ export function SettingsModal({
               </div>
               <div class="ns-setting-row">
                 <div>
+                  <div class="ns-setting-label">顶栏实时显示等级与鸡腿胶囊</div>
+                  <div class="ns-setting-desc">头像旁实时展示当前等级、鸡腿数与微进度条，签到或互动后立即更新</div>
+                </div>
+                <Switch
+                  on={settings.showTopBarLevel}
+                  label="顶栏显示实时等级胶囊"
+                  onToggle={() => onUpdateSettings({ showTopBarLevel: !settings.showTopBarLevel })}
+                />
+              </div>
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">鸡腿超过 Lv6 后继续续算等级（Lv7+）</div>
+                  <div class="ns-setting-desc">按 NodeSeek 官方公式 100 × Lv² 续算 Lv7 (4,900)、Lv8 (6,400)、Lv9 (8,100)…</div>
+                </div>
+                <Switch
+                  on={settings.extendedLevelEnabled}
+                  label="超限等级自动续算"
+                  onToggle={() => onUpdateSettings({ extendedLevelEnabled: !settings.extendedLevelEnabled })}
+                />
+              </div>
+              <div class="ns-setting-row" style={{ flexWrap: 'wrap' }}>
+                <div>
+                  <div class="ns-setting-label">一键保存 Markdown (.md) 默认范围</div>
+                  <div class="ns-setting-desc">点击帖子顶栏「MD」按钮或按 S 键立即下载，自动清理 ANSI 码与多标签</div>
+                </div>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'op', label: '仅主帖' },
+                      { id: 'op-replies', label: '主帖+楼主' },
+                      { id: 'all', label: '完整讨论' },
+                    ] as Array<{ id: ExportMdMode; label: string }>
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      class={`ns-chip-btn${settings.defaultMdExportMode === m.id ? ' is-active' : ''}`}
+                      onClick={() => onUpdateSettings({ defaultMdExportMode: m.id })}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">宽屏沉浸阅读抽屉（1280px）</div>
+                  <div class="ns-setting-desc">记住加宽状态，阅读测评报告与长代码块更舒展</div>
+                </div>
+                <Switch
+                  on={settings.postSheetExpanded}
+                  label="宽屏沉浸阅读"
+                  onToggle={() => onUpdateSettings({ postSheetExpanded: !settings.postSheetExpanded })}
+                />
+              </div>
+              <div class="ns-setting-row">
+                <div>
                   <div class="ns-setting-label">自动折叠超长代码块</div>
-                  <div class="ns-setting-desc">对超过 14 行的 YABS / 融合怪等测速报告默认折叠，点击展开</div>
+                  <div class="ns-setting-desc">对超过 18 行的 YABS / 融合怪等测速报告默认折叠，点击展开</div>
                 </div>
                 <Switch
                   on={settings.autoFoldLongCode}
@@ -677,13 +738,30 @@ export function SettingsModal({
               <div class="ns-setting-row">
                 <div>
                   <div class="ns-setting-label">隐藏已读帖子</div>
-                  <div class="ns-setting-desc">列表仅展示尚未阅读的讨论（置顶帖保留）</div>
+                  <div class="ns-setting-desc">列表仅展示尚未阅读的讨论（置顶帖与热榜保留）</div>
                 </div>
                 <Switch
                   on={settings.hideReadPosts}
                   label="隐藏已读帖子"
                   onToggle={() => onUpdateSettings({ hideReadPosts: !settings.hideReadPosts })}
                 />
+              </div>
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">最近阅读历史（已记录 {readingHistoryCount} 篇）</div>
+                  <div class="ns-setting-desc">可在 Spotlight (⌘K) 中快速回看或模糊搜索刚读过的帖子</div>
+                </div>
+                <button
+                  type="button"
+                  class="ns-btn ns-btn-secondary ns-btn-sm"
+                  disabled={readingHistoryCount === 0}
+                  onClick={() => {
+                    onClearHistory();
+                    onToast('已清空最近阅读历史', 'success');
+                  }}
+                >
+                  清空历史
+                </button>
               </div>
             </div>
           </section>
@@ -728,11 +806,17 @@ export function SettingsModal({
           <section>
             <h3 class="ns-settings-section-title">键盘快捷键</h3>
             <div class="ns-settings-group" style={{ padding: '10px 14px', fontSize: '12.5px', color: 'var(--ns-text-secondary)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <div><span class="ns-kbd">⌘K</span> / <span class="ns-kbd">/</span> 打开 Spotlight 搜索</div>
+              <div><span class="ns-kbd">⌘K</span> / <span class="ns-kbd">/</span> 打开 Spotlight 模糊搜索</div>
+              <div><span class="ns-kbd">F</span> 列表模糊筛选 / 帖内搜索</div>
+              <div><span class="ns-kbd">H</span> 一键进入热门榜单</div>
+              <div><span class="ns-kbd">R</span> 刷新当前列表 / 热榜</div>
               <div><span class="ns-kbd">J</span> / <span class="ns-kbd">K</span> 列表中上下移动</div>
+              <div><span class="ns-kbd">[</span> / <span class="ns-kbd">]</span> 抽屉内切换上 / 下一篇</div>
+              <div><span class="ns-kbd">S</span> 帖子内一键保存为 .md</div>
+              <div><span class="ns-kbd">W</span> 切换抽屉宽屏阅读模式</div>
               <div><span class="ns-kbd">Enter</span> 打开选中帖子抽屉</div>
-              <div><span class="ns-kbd">Esc</span> 关闭当前抽屉/浮窗</div>
-              <div><span class="ns-kbd">Alt+Shift+O</span> 一键切换原版/新版</div>
+              <div><span class="ns-kbd">Esc</span> 关闭当前抽屉 / 浮窗</div>
+              <div><span class="ns-kbd">Alt+Shift+O</span> 一键切换原版 / 新版</div>
               <div><span class="ns-kbd">⌘+Enter</span> 发送回复或发布新帖</div>
             </div>
           </section>

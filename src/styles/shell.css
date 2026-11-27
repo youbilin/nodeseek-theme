@@ -2689,7 +2689,533 @@
   opacity: 0.7;
 }
 
+/* ── v1.2.0 Humane Features: Live Level Pill, Hot List, Fuzzy Search, MD Export, Quick-Jump ── */
+
+/* TopBar Real-Time Level & Drumsticks Capsule */
+.ns-level-pill {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--ns-radius-pill);
+  background: var(--ns-bg-seg-track);
+  color: var(--ns-text-primary);
+  font-size: 12px;
+  transition: background var(--ns-dur-fast) ease, transform 100ms ease, box-shadow var(--ns-dur-fast) ease;
+  overflow: hidden;
+}
+
+.ns-level-pill:hover {
+  background: var(--ns-bg-active);
+}
+
+.ns-level-pill:active {
+  transform: scale(0.96);
+}
+
+.ns-level-pill.is-extended {
+  background: var(--ns-amber-soft);
+  color: var(--ns-amber);
+  box-shadow: 0 0 0 0.5px rgba(255, 159, 10, 0.34);
+}
+
+.ns-level-pill.is-extended:hover {
+  box-shadow: 0 0 0 1px rgba(255, 159, 10, 0.52);
+}
+
+.ns-level-pill-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.1;
+}
+
+.ns-level-pill-lv {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ns-level-pill-plus {
+  font-size: 10px;
+  font-weight: 800;
+  margin-left: -3px;
+}
+
+.ns-level-pill-coin {
+  font-size: 11px;
+  color: var(--ns-text-secondary);
+  font-weight: 500;
+}
+
+.ns-level-pill.is-extended .ns-level-pill-coin {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.ns-level-mini-track {
+  width: 100%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(128, 128, 136, 0.22);
+  overflow: hidden;
+}
+
+.ns-level-mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ns-accent);
+  transition: width 320ms var(--ns-ease-spring);
+}
+
+.ns-level-pill.is-extended .ns-level-mini-fill,
+.ns-progress-fill.is-extended {
+  background: linear-gradient(90deg, #ff9f0a 0%, #ffb340 100%);
+}
+
+.ns-level-badge.is-extended {
+  color: var(--ns-amber);
+  font-weight: 600;
+}
+
+/* AssetsSheet Hero Level & Milestones */
+.ns-level-hero {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--ns-accent);
+}
+
+.ns-level-hero.is-extended {
+  color: var(--ns-amber);
+}
+
+.ns-milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 8px;
+}
+
+.ns-milestone-card {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--ns-bg-elevated);
+  box-shadow: 0 0 0 0.5px var(--ns-border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ns-milestone-card.is-reached {
+  opacity: 0.78;
+}
+
+.ns-milestone-card.is-current {
+  opacity: 1;
+  background: var(--ns-accent-soft);
+  box-shadow: 0 0 0 1px var(--ns-accent);
+}
+
+.ns-milestone-card.is-current.is-extended {
+  background: var(--ns-amber-soft);
+  box-shadow: 0 0 0 1px var(--ns-amber);
+}
+
+.ns-milestone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.ns-milestone-ext {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ns-amber-soft);
+  color: var(--ns-amber);
+}
+
+.ns-milestone-coin {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ns-text-secondary);
+}
+
+.ns-milestone-status {
+  font-size: 11px;
+  color: var(--ns-text-tertiary);
+}
+
+.ns-milestone-card.is-current .ns-milestone-status {
+  color: var(--ns-accent);
+  font-weight: 600;
+}
+
+.ns-milestone-card.is-current.is-extended .ns-milestone-status {
+  color: var(--ns-amber);
+}
+
+/* SpaceSheet Mini Level Progress */
+.ns-space-level-bar {
+  max-width: 280px;
+  margin: 10px auto 0;
+}
+
+.ns-space-level-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ns-text-tertiary);
+}
+
+/* Inline Filter Pill (FeedView & CommunityView) */
+.ns-inline-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--ns-radius-pill);
+  background: var(--ns-bg-seg-track);
+  color: var(--ns-text-secondary);
+  transition: background var(--ns-dur-fast) ease, box-shadow var(--ns-dur-fast) ease, width 200ms var(--ns-ease-seg);
+}
+
+.ns-inline-filter:focus-within {
+  background: var(--ns-bg-surface);
+  box-shadow: 0 0 0 1.5px var(--ns-accent);
+  color: var(--ns-text-primary);
+}
+
+.ns-inline-filter input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--ns-text-primary);
+  min-width: 0;
+  flex: 1;
+}
+
+.ns-inline-filter input::placeholder {
+  color: var(--ns-text-tertiary);
+}
+
+.ns-feed-fuzzy {
+  width: 176px;
+}
+
+.ns-feed-fuzzy:focus-within,
+.ns-feed-fuzzy.has-value {
+  width: 224px;
+}
+
+.ns-filter-clear-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ns-bg-active);
+  color: var(--ns-text-secondary);
+  flex-shrink: 0;
+}
+
+.ns-filter-clear-btn:hover {
+  color: var(--ns-text-primary);
+}
+
+.ns-fuzzy-kbd {
+  font-size: 10px;
+  padding: 0 4px;
+}
+
+/* Fuzzy Match Highlighting */
+.ns-hl {
+  background: rgba(255, 196, 0, 0.34);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+#ns-apple-root[data-theme="dark"] .ns-hl {
+  background: rgba(255, 179, 64, 0.34);
+  color: #fff;
+}
+
+.ns-fuzzy-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 13px;
+  margin-bottom: 12px;
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-bg-surface);
+  box-shadow: var(--ns-shadow-card);
+}
+
+/* Hot / Trending List Controls & Rank Medallions */
+.ns-hot-heading-icon {
+  color: var(--ns-amber);
+}
+
+.ns-hot-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.ns-hot-cats {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ns-hot-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ns-hot-rank {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ns-text-tertiary);
+  background: var(--ns-bg-elevated);
+  flex-shrink: 0;
+}
+
+.ns-hot-rank.is-top1 {
+  background: linear-gradient(135deg, #ff9f0a 0%, #ff6b00 100%);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(255, 140, 0, 0.32);
+}
+
+.ns-hot-rank.is-top2 {
+  background: linear-gradient(135deg, #98a2b3 0%, #667085 100%);
+  color: #fff;
+}
+
+.ns-hot-rank.is-top3 {
+  background: linear-gradient(135deg, #d9824b 0%, #b55d2c 100%);
+  color: #fff;
+}
+
+.ns-post-row.is-hot-row + .ns-post-row.is-hot-row::before {
+  left: 102px;
+}
+
+.ns-heat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--ns-radius-pill);
+  background: var(--ns-amber-soft);
+  color: var(--ns-amber);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* PostSheet 2px Reading Progress Bar */
+.ns-read-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ns-read-progress-fill {
+  height: 100%;
+  background: var(--ns-accent);
+  transition: width 90ms linear;
+}
+
+/* PostSheet One-Click Markdown Export Split-Button */
+.ns-split-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: var(--ns-radius-pill);
+  background: var(--ns-bg-surface);
+  box-shadow: 0 0 0 0.5px var(--ns-border-subtle);
+  overflow: hidden;
+}
+
+.ns-split-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 8px 0 10px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ns-text-secondary);
+  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
+}
+
+.ns-split-main:hover:not(:disabled) {
+  background: var(--ns-accent-soft);
+  color: var(--ns-accent);
+}
+
+.ns-split-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 100%;
+  border-left: 0.5px solid var(--ns-border-hairline);
+  color: var(--ns-text-tertiary);
+  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
+}
+
+.ns-split-caret:hover:not(:disabled),
+.ns-split-caret.is-active {
+  background: var(--ns-bg-hover);
+  color: var(--ns-text-primary);
+}
+
+.ns-export-popover {
+  width: 248px;
+}
+
+.ns-icon-btn.is-active-soft {
+  background: var(--ns-accent-soft);
+  color: var(--ns-accent);
+}
+
+/* PostSheet In-Post Fuzzy Search Bar */
+.ns-post-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  background: var(--ns-bg-elevated);
+  border-bottom: 0.5px solid var(--ns-border-hairline);
+  color: var(--ns-text-secondary);
+  flex-shrink: 0;
+}
+
+.ns-post-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ns-text-primary);
+}
+
+/* PostSheet Floating Quick-Jump Capsule */
+.ns-sheet-quickjump {
+  position: absolute;
+  right: 18px;
+  bottom: 84px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ns-bg-glass-strong);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: var(--ns-shadow-popover), var(--ns-inner-highlight);
+  animation: nsFadeIn 160ms ease;
+}
+
+.ns-quickjump-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ns-text-secondary);
+  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
+}
+
+.ns-quickjump-btn:hover {
+  background: var(--ns-bg-active);
+  color: var(--ns-accent);
+}
+
+/* FeedView Floating Back-to-Top Glass Pill */
+.ns-fab-top {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 50;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ns-bg-glass-strong);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  color: var(--ns-text-primary);
+  box-shadow: var(--ns-shadow-popover), var(--ns-inner-highlight);
+  transition: transform 140ms ease, color var(--ns-dur-fast) ease;
+  animation: nsToastIn 180ms var(--ns-ease-spring);
+}
+
+.ns-fab-top:hover {
+  transform: translateY(-2px);
+  color: var(--ns-accent);
+}
+
+/* Spotlight Post & History Rows */
+.ns-spot-post-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ns-spot-post-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ns-text-tertiary);
+  flex-shrink: 0;
+}
+
 /* ── Responsive Adaptation (Tablet & Mobile) ──────────────────────────────── */
+@media (max-width: 1160px) {
+  .ns-level-pill-coin {
+    display: none;
+  }
+}
+
 @media (max-width: 1060px) {
   .ns-newpost-text,
   .ns-register-btn {
@@ -2700,6 +3226,13 @@
     height: 34px;
     padding: 0;
   }
+  .ns-feed-fuzzy {
+    width: 140px;
+  }
+  .ns-feed-fuzzy:focus-within,
+  .ns-feed-fuzzy.has-value {
+    width: 176px;
+  }
 }
 
 @media (max-width: 900px) {
@@ -2709,7 +3242,8 @@
   }
   .ns-brand-text,
   .ns-search-text,
-  .ns-kbd {
+  .ns-kbd,
+  .ns-fuzzy-kbd {
     display: none;
   }
   .ns-nav-center {
@@ -2740,8 +3274,28 @@
   .ns-seg-wrap,
   .ns-more-label-desktop,
   .ns-mega-customize-desktop,
-  .ns-topbar-gear-logged {
+  .ns-topbar-gear-logged,
+  .ns-md-btn-label {
     display: none;
+  }
+  .ns-feed-header {
+    flex-wrap: wrap;
+  }
+  .ns-feed-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .ns-feed-fuzzy,
+  .ns-feed-fuzzy:focus-within,
+  .ns-feed-fuzzy.has-value {
+    flex: 1;
+    width: auto;
+    min-width: 120px;
+  }
+  .ns-level-pill {
+    padding: 0 8px;
+    height: 28px;
   }
   .ns-more-label-mobile {
     display: inline;
@@ -2780,8 +3334,15 @@
   .ns-post-row + .ns-post-row::before {
     left: 56px;
   }
+  .ns-post-row.is-hot-row + .ns-post-row.is-hot-row::before {
+    left: 84px;
+  }
   .ns-comment-body {
     padding-left: 0;
     margin-top: 6px;
+  }
+  .ns-sheet-quickjump {
+    right: 10px;
+    bottom: 76px;
   }
 }

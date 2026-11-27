@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  HotSortMode,
   MainViewKind,
   NsCategory,
+  NsHotPostItem,
   NsPostListItem,
   NsRotateTopic,
   SortMode,
@@ -10,14 +12,23 @@ import type {
 import type { ReadRecord } from '../services/storage';
 import type { AssetTab } from './TopBar';
 import { filterFeedItems } from '../services/filters';
-import { formatRelativeTime } from '../services/nodeseek-api';
+import {
+  fetchMultiPagePool,
+  formatRelativeTime,
+  sortHotItems,
+} from '../services/nodeseek-api';
+import { HighlightText } from './HighlightText';
 import { SiteFooter } from './SiteFooter';
 import {
+  IconArrowUp,
   IconChevronLeft,
   IconChevronRight,
+  IconClose,
+  IconFlame,
   IconGlobe,
   IconRefresh,
   IconSearch,
+  IconTrending,
   IconUsers,
 } from './Icons';
 
@@ -26,6 +37,12 @@ interface FeedViewProps {
   categories: NsCategory[];
   searchQuery?: string;
   items: NsPostListItem[];
+  hotItems: NsHotPostItem[];
+  hotSort: HotSortMode;
+  hotCategoryFilter: string;
+  hotPages: number;
+  hotSampledCount: number;
+  hotFetchedAt: number | null;
   rotateTopics: NsRotateTopic[];
   loading: boolean;
   loadingMore: boolean;
@@ -37,7 +54,11 @@ interface FeedViewProps {
   readMap: Record<string, ReadRecord>;
   officialBlockedNames: Set<string>;
   settings: AppleUiSettings;
+  focusFilterTick: number;
   onChangeSort: (sort: SortMode) => void;
+  onChangeHotSort: (sort: HotSortMode) => void;
+  onChangeHotCategory: (cat: string) => void;
+  onChangeHotPages: (pages: number) => void;
   onRefresh: () => void;
   onLoadMore: () => void;
   onSearchPosts: (query: string) => void;
@@ -49,11 +70,29 @@ interface FeedViewProps {
   onOpenSettings: () => void;
 }
 
+const HOT_FILTER_CATS = [
+  { key: 'all', label: '全站' },
+  { key: 'daily', label: '日常' },
+  { key: 'tech', label: '技术' },
+  { key: 'info', label: '情报' },
+  { key: 'review', label: '测评' },
+  { key: 'trade', label: '交易' },
+  { key: 'carpool', label: '拼车' },
+  { key: 'dev', label: 'Dev' },
+  { key: 'life', label: '生活' },
+];
+
 export function FeedView({
   activeCategory,
   categories,
   searchQuery,
   items,
+  hotItems,
+  hotSort,
+  hotCategoryFilter,
+  hotPages,
+  hotSampledCount,
+  hotFetchedAt,
   rotateTopics,
   loading,
   loadingMore,
@@ -65,7 +104,11 @@ export function FeedView({
   readMap,
   officialBlockedNames,
   settings,
+  focusFilterTick,
   onChangeSort,
+  onChangeHotSort,
+  onChangeHotCategory,
+  onChangeHotPages,
   onRefresh,
   onLoadMore,
   onSearchPosts,
@@ -77,25 +120,53 @@ export function FeedView({
   onOpenSettings,
 }: FeedViewProps) {
   const [searchBox, setSearchBox] = useState(searchQuery || '');
+  const [localFuzzy, setLocalFuzzy] = useState('');
+  const [deepPool, setDeepPool] = useState<NsPostListItem[] | null>(null);
+  const [deepScanning, setDeepScanning] = useState(false);
   const [tempShowHidden, setTempShowHidden] = useState(false);
   const [announceIdx, setAnnounceIdx] = useState(0);
   const [announceExpanded, setAnnounceExpanded] = useState(false);
+  const [showBackTop, setShowBackTop] = useState(false);
+
   const mainScrollRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const fuzzyInputRef = useRef<HTMLInputElement>(null);
+  const deepAbortRef = useRef<AbortController | null>(null);
+
+  const isHotView = activeCategory === 'hot';
 
   useEffect(() => {
     setSearchBox(searchQuery || '');
   }, [searchQuery]);
+
+  // Focus fuzzy filter input when user triggers 'F' shortcut from App
+  useEffect(() => {
+    if (focusFilterTick > 0) {
+      fuzzyInputRef.current?.focus();
+      fuzzyInputRef.current?.select();
+    }
+  }, [focusFilterTick]);
 
   // Reset scroll position and local view state immediately whenever category, sort, or search changes
   useEffect(() => {
     setAnnounceIdx(0);
     setAnnounceExpanded(false);
     setTempShowHidden(false);
+    setLocalFuzzy('');
+    setDeepPool(null);
+    deepAbortRef.current?.abort();
+    setDeepScanning(false);
+    setShowBackTop(false);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
   }, [activeCategory, sort, searchQuery]);
+
+  useEffect(() => {
+    return () => {
+      deepAbortRef.current?.abort();
+    };
+  }, []);
 
   const readPostIds = useMemo(() => {
     const set = new Set<number>();
@@ -103,20 +174,59 @@ export function FeedView({
     return set;
   }, [readMap]);
 
+  // Source items for current view (Hot ranked list, deep multi-page fuzzy pool, or regular feed items)
+  const sourceItems = useMemo<NsPostListItem[]>(() => {
+    if (isHotView) {
+      return sortHotItems(hotItems, hotSort, hotCategoryFilter);
+    }
+    if (deepPool && localFuzzy.trim()) {
+      const byId = new Map<number, NsPostListItem>();
+      for (const it of items) byId.set(it.postId, it);
+      for (const it of deepPool) {
+        if (!byId.has(it.postId)) byId.set(it.postId, it);
+      }
+      return Array.from(byId.values());
+    }
+    return items;
+  }, [isHotView, hotItems, hotSort, hotCategoryFilter, deepPool, localFuzzy, items]);
+
   const filtered = useMemo(
     () =>
-      filterFeedItems(items, settings, {
+      filterFeedItems(sourceItems, settings, {
         activeCategory,
         officialBlockedNames,
         readPostIds,
         temporarilyShowHidden: tempShowHidden,
+        localSearch: localFuzzy,
+        sortByRelevance: Boolean(localFuzzy.trim()),
       }),
-    [items, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden]
+    [sourceItems, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden, localFuzzy]
   );
+
+  // Trigger multi-page deep fuzzy scan (4 pages)
+  const handleDeepFuzzyScan = async () => {
+    if (deepScanning) return;
+    deepAbortRef.current?.abort();
+    const controller = new AbortController();
+    deepAbortRef.current = controller;
+    setDeepScanning(true);
+    try {
+      const pool = await fetchMultiPagePool(activeCategory, sort, 4, controller.signal);
+      if (!controller.signal.aborted) {
+        setDeepPool(pool);
+      }
+    } catch {
+      // ignore aborted or failed scan
+    } finally {
+      if (!controller.signal.aborted) {
+        setDeepScanning(false);
+      }
+    }
+  };
 
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || loading || loadingMore) return;
+    if (!el || isHotView || !hasMore || loading || loadingMore || localFuzzy.trim()) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) onLoadMore();
@@ -125,18 +235,22 @@ export function FeedView({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, loading, loadingMore, onLoadMore]);
+  }, [isHotView, hasMore, loading, loadingMore, localFuzzy, onLoadMore]);
 
   const headingTitle =
     activeCategory === 'all'
       ? '全部讨论'
-      : activeCategory === 'award'
-        ? '精品推荐'
-        : activeCategory === 'search'
-          ? `搜索「${searchQuery || ''}」`
-          : categories.find((c) => c.key === activeCategory)?.cn_text || activeCategory;
+      : activeCategory === 'hot'
+        ? '热门榜单'
+        : activeCategory === 'award'
+          ? '精品推荐'
+          : activeCategory === 'search'
+            ? `搜索「${searchQuery || ''}」`
+            : categories.find((c) => c.key === activeCategory)?.cn_text || activeCategory;
 
-  const currentAnnouncement = rotateTopics[announceIdx % Math.max(1, rotateTopics.length)];
+  const currentAnnouncement = !isHotView
+    ? rotateTopics[announceIdx % Math.max(1, rotateTopics.length)]
+    : undefined;
 
   const hiddenParts: string[] = [];
   if (filtered.hiddenByReason.promo) hiddenParts.push(`推广 ${filtered.hiddenByReason.promo}`);
@@ -145,20 +259,109 @@ export function FeedView({
   if (filtered.hiddenByReason.user) hiddenParts.push(`屏蔽用户 ${filtered.hiddenByReason.user}`);
   if (filtered.hiddenByReason.read) hiddenParts.push(`已读 ${filtered.hiddenByReason.read}`);
 
+  const fuzzyTrimmed = localFuzzy.trim();
+
+  const availableHotCats = useMemo(() => {
+    if (categories.length === 0) return HOT_FILTER_CATS;
+    const catMap = new Map(categories.map((c) => [c.key, c.cn_text]));
+    return HOT_FILTER_CATS.map((c) => ({
+      key: c.key,
+      label: c.key === 'all' ? '全站' : catMap.get(c.key) || c.label,
+    }));
+  }, [categories]);
+
+  const hotUpdatedStr = hotFetchedAt
+    ? formatRelativeTime(new Date(hotFetchedAt).toISOString(), '刚刚')
+    : '';
+
   return (
-    <main ref={mainScrollRef} class="ns-main-scroll" aria-label="讨论列表">
+    <main
+      ref={mainScrollRef}
+      class="ns-main-scroll"
+      aria-label={isHotView ? '热门榜单' : '讨论列表'}
+      onScroll={() => {
+        const top = mainScrollRef.current?.scrollTop || 0;
+        setShowBackTop(top > 480);
+      }}
+    >
       <div class="ns-feed-container">
         {/* Feed Header & Controls (Minimalist Apple Rhythm) */}
         <div class="ns-feed-header">
           <div class="ns-feed-title-wrap">
-            <h1 class="ns-feed-title">{headingTitle}</h1>
+            <h1 class="ns-feed-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              {isHotView && <IconTrending size={20} class="ns-hot-heading-icon" />}
+              <span>{headingTitle}</span>
+            </h1>
             {!loading && filtered.visible.length > 0 && (
-              <span class="ns-feed-subtitle ns-num">{filtered.visible.length} 篇</span>
+              <span class="ns-feed-subtitle ns-num">
+                {fuzzyTrimmed
+                  ? `匹配 ${filtered.visible.length} 篇`
+                  : isHotView
+                    ? `Top ${filtered.visible.length}${hotSampledCount ? ` · 采样 ${hotSampledCount} 帖` : ''}`
+                    : `${filtered.visible.length} 篇`}
+              </span>
             )}
           </div>
 
           <div class="ns-feed-controls">
-            {activeCategory !== 'search' && (
+            {/* Instant Fuzzy Filter Input (supports Pinyin initials, multi-word, typo tolerance) */}
+            <div class={`ns-inline-filter ns-feed-fuzzy${fuzzyTrimmed ? ' has-value' : ''}`}>
+              <IconSearch size={13} />
+              <input
+                ref={fuzzyInputRef}
+                type="text"
+                value={localFuzzy}
+                placeholder="模糊筛选 (拼音/多词)…"
+                title="支持多关键词、中文拼音首字母（如 bwg、js）、子序列与拼写容错，快捷键 F"
+                onInput={(e) => setLocalFuzzy((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setLocalFuzzy('');
+                    (e.target as HTMLInputElement).blur();
+                  } else if (e.key === 'Enter' && fuzzyTrimmed && filtered.visible.length === 0) {
+                    onSearchPosts(fuzzyTrimmed);
+                  }
+                }}
+              />
+              {fuzzyTrimmed ? (
+                <button
+                  type="button"
+                  class="ns-filter-clear-btn"
+                  onClick={() => {
+                    setLocalFuzzy('');
+                    fuzzyInputRef.current?.focus();
+                  }}
+                  aria-label="清除筛选"
+                >
+                  <IconClose size={11} />
+                </button>
+              ) : (
+                <span class="ns-kbd ns-fuzzy-kbd">F</span>
+              )}
+            </div>
+
+            {isHotView ? (
+              <div class="ns-seg-inline" role="group" aria-label="热榜维度">
+                {(
+                  [
+                    { id: 'composite', label: '综合热度' },
+                    { id: 'comments', label: '热议' },
+                    { id: 'views', label: '浏览' },
+                    { id: 'award', label: '精华' },
+                  ] as Array<{ id: HotSortMode; label: string }>
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    class={`ns-seg-inline-btn${hotSort === s.id ? ' is-active' : ''}`}
+                    onClick={() => onChangeHotSort(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            ) : activeCategory !== 'search' ? (
               <div class="ns-seg-inline" role="group" aria-label="排序方式">
                 {(
                   [
@@ -176,20 +379,90 @@ export function FeedView({
                   </button>
                 ))}
               </div>
-            )}
+            ) : null}
 
             <button
               type="button"
               class={`ns-icon-btn ns-feed-refresh-btn${loading ? ' is-spinning' : ''}`}
               disabled={loading}
               onClick={onRefresh}
-              title="刷新当前列表"
+              title="刷新当前列表 (快捷键 R)"
               aria-label="刷新列表"
             >
               <IconRefresh size={15} />
             </button>
           </div>
         </div>
+
+        {/* Hot List Sub-toolbar: Category Filter Pills & Sampling Scope */}
+        {isHotView && (
+          <div class="ns-hot-subbar">
+            <div class="ns-hot-cats" role="group" aria-label="热榜版块筛选">
+              {availableHotCats.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  class={`ns-chip-btn${hotCategoryFilter === c.key ? ' is-active' : ''}`}
+                  style={{ height: '27px', fontSize: '12px', padding: '0 10px' }}
+                  onClick={() => onChangeHotCategory(c.key)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div class="ns-hot-meta-right ns-num">
+              {hotUpdatedStr && (
+                <span style={{ fontSize: '11.5px', color: 'var(--ns-text-tertiary)' }}>
+                  更新于 {hotUpdatedStr}
+                </span>
+              )}
+              <button
+                type="button"
+                class={`ns-chip-btn${hotPages >= 8 ? ' is-active' : ''}`}
+                style={{ height: '26px', fontSize: '11.5px', padding: '0 9px' }}
+                disabled={loading}
+                onClick={() => onChangeHotPages(hotPages >= 8 ? 4 : 8)}
+                title="切换热榜采样深度：默认 4 页快速聚合，8 页覆盖更长周期热帖"
+              >
+                {hotPages >= 8 ? '深度 8 页' : '扩展至 8 页'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Fuzzy Filter Context Banner (with One-Click Deep 4-Page Scan + Full-Site Search) */}
+        {fuzzyTrimmed && !loading && (
+          <div class="ns-fuzzy-banner">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span class="ns-announce-tag">模糊匹配</span>
+              <span style={{ fontSize: '12.5px', color: 'var(--ns-text-secondary)' }}>
+                「{fuzzyTrimmed}」命中 <strong class="ns-num">{filtered.visible.length}</strong> 条
+                {deepPool ? `（已扫描 ${sourceItems.length} 篇）` : `（当前已加载 ${sourceItems.length} 篇）`}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              {!isHotView && !deepPool && (
+                <button
+                  type="button"
+                  class="ns-btn ns-btn-secondary ns-btn-sm"
+                  style={{ height: '25px', fontSize: '11.5px' }}
+                  disabled={deepScanning}
+                  onClick={() => void handleDeepFuzzyScan()}
+                >
+                  {deepScanning ? '扫描中…' : '深度扫描 4 页'}
+                </button>
+              )}
+              <button
+                type="button"
+                class="ns-btn ns-btn-ghost ns-btn-sm"
+                style={{ height: '25px', fontSize: '11.5px' }}
+                onClick={() => onSearchPosts(fuzzyTrimmed)}
+              >
+                全站搜索
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dedicated Search Bar when in /search view */}
         {activeCategory === 'search' && (
@@ -231,7 +504,7 @@ export function FeedView({
         )}
 
         {/* Compact Collapsible Announcement Bar */}
-        {rotateTopics.length > 0 && currentAnnouncement && (
+        {!isHotView && rotateTopics.length > 0 && currentAnnouncement && (
           <div class="ns-announce-bar">
             <div class="ns-announce-main">
               <span class="ns-announce-tag">公告</span>
@@ -281,7 +554,7 @@ export function FeedView({
           </div>
         )}
 
-        {announceExpanded && rotateTopics.length > 1 && (
+        {!isHotView && announceExpanded && rotateTopics.length > 1 && (
           <div class="ns-grouped-list" style={{ marginBottom: '12px' }}>
             {rotateTopics.map((rt) => (
               <div
@@ -350,6 +623,8 @@ export function FeedView({
         {!loading && !error && filtered.visible.length > 0 && (
           <div class="ns-grouped-list" role="list">
             {filtered.visible.map((item, idx) => {
+              const hotItem = isHotView ? (item as NsHotPostItem) : null;
+              const rankNo = isHotView ? (hotItem?.rankNo ?? idx + 1) : 0;
               const readRec = readMap[String(item.postId)];
               const isRead = Boolean(readRec);
               const unreadDelta =
@@ -357,14 +632,31 @@ export function FeedView({
                   ? item.commentsCount - readRec.comments
                   : 0;
               const isSelected = idx === selectedIndex || item.postId === activePostId;
+              const ranges = filtered.matchRanges.get(item.postId);
 
               return (
                 <article
                   key={item.postId}
                   role="listitem"
-                  class={`ns-post-row${isRead && unreadDelta === 0 ? ' is-read' : ''}${isSelected ? ' is-selected' : ''}`}
+                  class={`ns-post-row${isRead && unreadDelta === 0 && !isHotView ? ' is-read' : ''}${isSelected ? ' is-selected' : ''}${isHotView ? ' is-hot-row' : ''}`}
                   onClick={() => onOpenPost(item.postId, item.title)}
                 >
+                  {isHotView && (
+                    <span
+                      class={`ns-hot-rank ns-num${
+                        rankNo === 1
+                          ? ' is-top1'
+                          : rankNo === 2
+                            ? ' is-top2'
+                            : rankNo === 3
+                              ? ' is-top3'
+                              : ''
+                      }`}
+                    >
+                      {rankNo}
+                    </span>
+                  )}
+
                   <img
                     class="ns-avatar"
                     src={item.authorAvatar || `/avatar/${item.authorUid}.png`}
@@ -387,7 +679,7 @@ export function FeedView({
                       {item.rankLimit ? (
                         <span class="ns-micro-badge is-lock">Lv{item.rankLimit}</span>
                       ) : null}
-                      <span>{item.title}</span>
+                      <HighlightText text={item.title} ranges={ranges} />
                     </h2>
 
                     <div class="ns-post-meta ns-num">
@@ -402,6 +694,7 @@ export function FeedView({
                       </span>
                       {item.categoryName &&
                         (activeCategory === 'all' ||
+                          activeCategory === 'hot' ||
                           activeCategory === 'award' ||
                           activeCategory === 'search') && (
                           <span
@@ -417,7 +710,7 @@ export function FeedView({
                       {item.views > 0 && (
                         <>
                           <span class="ns-meta-dot" aria-hidden="true">·</span>
-                          <span>{item.views} 浏览</span>
+                          <span>{item.views.toLocaleString()} 浏览</span>
                         </>
                       )}
                       {item.lastCommenterName && item.commentsCount > 0 && (
@@ -430,16 +723,27 @@ export function FeedView({
                   </div>
 
                   <div class="ns-post-right">
-                    <span
-                      class={`ns-reply-pill${unreadDelta > 0 ? ' has-unread' : ''}`}
-                      title={
-                        unreadDelta > 0
-                          ? `上次阅读后新增 ${unreadDelta} 条回复（共 ${item.commentsCount} 条）`
-                          : `${item.commentsCount} 条回复`
-                      }
-                    >
-                      {unreadDelta > 0 ? `+${unreadDelta}` : item.commentsCount}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      {isHotView && hotItem && hotItem.heatScore > 0 && (
+                        <span
+                          class="ns-heat-pill ns-num"
+                          title={`综合热度指数 ${hotItem.heatScore}（基于回复数、浏览量、时效与精华加权）`}
+                        >
+                          <IconFlame size={11} />
+                          <span>{hotItem.heatScore}</span>
+                        </span>
+                      )}
+                      <span
+                        class={`ns-reply-pill${unreadDelta > 0 ? ' has-unread' : ''}`}
+                        title={
+                          unreadDelta > 0
+                            ? `上次阅读后新增 ${unreadDelta} 条回复（共 ${item.commentsCount} 条）`
+                            : `${item.commentsCount} 条回复`
+                        }
+                      >
+                        {unreadDelta > 0 ? `+${unreadDelta}` : item.commentsCount}
+                      </span>
+                    </div>
                     <span class="ns-post-time">
                       {formatRelativeTime(item.lastActiveIso, item.lastActiveRel)}
                     </span>
@@ -454,21 +758,55 @@ export function FeedView({
         {!loading && !error && filtered.visible.length === 0 && (
           <div class="ns-grouped-list">
             <div class="ns-empty">
-              <div style={{ fontWeight: 600, color: 'var(--ns-text-primary)' }}>暂无匹配的讨论</div>
-              <div style={{ fontSize: '13px' }}>
-                {filtered.hiddenCount > 0
-                  ? `当前有 ${filtered.hiddenCount} 条内容被屏蔽或过滤规则隐藏。`
-                  : '尝试切换版块或刷新列表。'}
+              <div style={{ fontWeight: 600, color: 'var(--ns-text-primary)' }}>
+                {fuzzyTrimmed ? `未找到与「${fuzzyTrimmed}」模糊匹配的讨论` : '暂无匹配的讨论'}
               </div>
-              {filtered.hiddenCount > 0 && (
-                <button
-                  type="button"
-                  class="ns-btn ns-btn-secondary ns-btn-sm"
-                  onClick={() => setTempShowHidden(true)}
-                >
-                  临时显示全部内容
-                </button>
-              )}
+              <div style={{ fontSize: '13px' }}>
+                {fuzzyTrimmed
+                  ? '可尝试扫描更多分页，或直接使用站内搜索检索全部历史帖子。'
+                  : filtered.hiddenCount > 0
+                    ? `当前有 ${filtered.hiddenCount} 条内容被屏蔽或过滤规则隐藏。`
+                    : '尝试切换版块或刷新列表。'}
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {fuzzyTrimmed && !isHotView && !deepPool && (
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-primary ns-btn-sm"
+                    disabled={deepScanning}
+                    onClick={() => void handleDeepFuzzyScan()}
+                  >
+                    {deepScanning ? '正在扫描 4 页…' : '深度模糊扫描 4 页'}
+                  </button>
+                )}
+                {fuzzyTrimmed && (
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    onClick={() => onSearchPosts(fuzzyTrimmed)}
+                  >
+                    站内全量搜索「{fuzzyTrimmed}」
+                  </button>
+                )}
+                {fuzzyTrimmed && (
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-ghost ns-btn-sm"
+                    onClick={() => setLocalFuzzy('')}
+                  >
+                    清除筛选
+                  </button>
+                )}
+                {!fuzzyTrimmed && filtered.hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    onClick={() => setTempShowHidden(true)}
+                  >
+                    临时显示全部内容
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -498,7 +836,21 @@ export function FeedView({
 
         {/* Load More / Infinite Scroll Sentinel */}
         <div ref={sentinelRef} class="ns-load-more">
-          {loading ? null : loadingMore ? (
+          {loading || fuzzyTrimmed ? null : isHotView ? (
+            filtered.visible.length > 0 && hotPages < 8 ? (
+              <button
+                type="button"
+                class="ns-btn ns-btn-secondary ns-btn-sm"
+                onClick={() => onChangeHotPages(8)}
+              >
+                扩大采样至 8 页，发现更多热帖
+              </button>
+            ) : filtered.visible.length > 0 ? (
+              <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
+                已聚合最近 {hotPages} 页共 {hotSampledCount} 篇讨论的热度排行
+              </span>
+            ) : null
+          ) : loadingMore ? (
             <span style={{ fontSize: '13px', color: 'var(--ns-text-tertiary)' }}>正在加载更多讨论...</span>
           ) : hasMore && items.length > 0 ? (
             <button type="button" class="ns-btn ns-btn-secondary ns-btn-sm" onClick={onLoadMore}>
@@ -515,6 +867,19 @@ export function FeedView({
           onOpenAssets={onOpenAssets}
         />
       </div>
+
+      {/* Floating Back-to-Top Glass Pill */}
+      {showBackTop && (
+        <button
+          type="button"
+          class="ns-fab-top"
+          onClick={() => mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          title="回到顶部"
+          aria-label="回到顶部"
+        >
+          <IconArrowUp size={16} />
+        </button>
+      )}
     </main>
   );
 }

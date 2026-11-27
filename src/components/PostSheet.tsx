@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  ExportMdMode,
   MainViewKind,
   NsCommentItem,
   NsPostDetail,
   NsUser,
+  ReadingHistoryItem,
   SpaceTab,
 } from '../types/nodeseek';
 import type { AssetTab } from './TopBar';
@@ -16,6 +18,7 @@ import {
   apiTodayProgress,
   apiToggleCollection,
   apiUpvote,
+  fetchAllPostComments,
   fetchPostPage,
   formatExactTime,
   formatRelativeTime,
@@ -30,19 +33,33 @@ import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
 import { VoteCard } from './VoteCard';
 import { enhanceRichProse } from '../utils/rich-render';
 import {
+  buildPostMarkdown,
+  buildSafeMdFilename,
+  downloadMarkdownFile,
+} from '../utils/export-md';
+import { fuzzyMatchMultiField } from '../utils/fuzzy';
+import {
+  IconArrowDown,
+  IconArrowUp,
   IconBookmark,
+  IconCheck,
   IconChevronDown,
   IconChevronUp,
   IconClose,
+  IconCopy,
+  IconDownload,
   IconEdit,
   IconExchange,
   IconExpand,
   IconExternal,
+  IconFileText,
   IconFlame,
+  IconLink,
   IconPin,
   IconQuote,
   IconRefresh,
   IconReply,
+  IconSearch,
   IconThumbDown,
   IconThumbUp,
 } from './Icons';
@@ -68,6 +85,8 @@ interface PostSheetProps {
   onEditDiscussion: (post: NsPostDetail, opComment: NsCommentItem) => void;
   onOpenLightbox: (images: string[], index: number) => void;
   onMarkRead: (postId: number, commentsCount: number) => void;
+  onRecordHistory: (item: Omit<ReadingHistoryItem, 'visitedAt'>) => void;
+  onToggleExpanded: (expanded: boolean) => void;
   onSaveNodeImageKey: (key: string) => void;
   onUpdateUser: (patch: Partial<NsUser>) => void;
   onBlockUser: (username: string) => void;
@@ -95,6 +114,8 @@ export function PostSheet({
   onEditDiscussion,
   onOpenLightbox,
   onMarkRead,
+  onRecordHistory,
+  onToggleExpanded,
   onSaveNodeImageKey,
   onUpdateUser,
   onBlockUser,
@@ -106,19 +127,37 @@ export function PostSheet({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
   const [onlyOp, setOnlyOp] = useState(false);
   const [showHeaderTitle, setShowHeaderTitle] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+  const [showQuickJump, setShowQuickJump] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+
+  // One-click Markdown export menu & status
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingMd, setExportingMd] = useState(false);
+  const [exportPos, setExportPos] = useState<{ top: number; right: number }>({ top: 64, right: 24 });
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
+
+  // In-post fuzzy search & quick floor jump
+  const [postSearchOpen, setPostSearchOpen] = useState(false);
+  const [postSearchQuery, setPostSearchQuery] = useState('');
+  const [postSearchMatchIdx, setPostSearchMatchIdx] = useState(0);
+  const postSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const expanded = Boolean(settings.postSheetExpanded);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const moreSentinelRef = useRef<HTMLDivElement>(null);
   const opTitleRef = useRef<HTMLHeadingElement>(null);
+  const commentsHeadRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const onMarkReadRef = useRef(onMarkRead);
   onMarkReadRef.current = onMarkRead;
+  const onRecordHistoryRef = useRef(onRecordHistory);
+  onRecordHistoryRef.current = onRecordHistory;
 
   const tryHydrateSync = (pid: number, page: number): NsPostDetail | null => {
     if (page === 1) {
@@ -142,6 +181,11 @@ export function PostSheet({
     setReplyTarget(null);
     setOnlyOp(false);
     setShowHeaderTitle(false);
+    setReadProgress(0);
+    setShowQuickJump(false);
+    setExportMenuOpen(false);
+    setPostSearchOpen(false);
+    setPostSearchQuery('');
     setLoadingMore(false);
 
     // 0ms synchronous cache / SSR hydration path
@@ -171,6 +215,14 @@ export function PostSheet({
           (syncP1.postPageCount - 1) * 10
         );
         onMarkReadRef.current(pid, maxFloor);
+        onRecordHistoryRef.current({
+          postId: syncP1.postId,
+          title: syncP1.title,
+          authorName: syncP1.op.name,
+          authorUid: syncP1.op.uid,
+          categoryKey: syncP1.category,
+          categoryName: syncP1.categoryWord || syncP1.category,
+        });
         return;
       }
     }
@@ -217,6 +269,14 @@ export function PostSheet({
         (p1.postPageCount - 1) * 10
       );
       onMarkReadRef.current(pid, maxFloor);
+      onRecordHistoryRef.current({
+        postId: p1.postId,
+        title: p1.title,
+        authorName: p1.op.name,
+        authorUid: p1.op.uid,
+        categoryKey: p1.category,
+        categoryName: p1.categoryWord || p1.category,
+      });
     } catch (e) {
       if (reqId !== reqIdRef.current || isAbortError(e)) return;
       setError(e instanceof Error ? e.message : '加载帖子失败');
@@ -695,8 +755,157 @@ export function PostSheet({
     return onlyOp && activePost ? list.filter((c) => c.poster.uid === activePost.op.uid) : list;
   }, [activeComments, onlyOp, activePost]);
 
+  // In-post fuzzy search across OP & all loaded floors
+  const postSearchMatches = useMemo(() => {
+    const q = postSearchQuery.trim();
+    if (!q || !activePost) return [] as Array<{ floorIndex: number; author: string; snippet: string; score: number }>;
+    if (/^#\d+$/.test(q)) return [];
+    const out: Array<{ floorIndex: number; author: string; snippet: string; score: number }> = [];
+    for (const c of activeComments) {
+      const plain = (c.markdown || '').replace(/\s+/g, ' ').trim();
+      const hit = fuzzyMatchMultiField(
+        [
+          { text: plain, weight: 1.0 },
+          { text: c.poster.name, weight: 0.9 },
+          { text: `#${c.floorIndex}`, weight: 0.6 },
+        ],
+        q
+      );
+      if (hit) {
+        out.push({
+          floorIndex: c.floorIndex,
+          author: c.poster.name,
+          snippet: plain.slice(0, 72) || '(内容为空)',
+          score: hit.score,
+        });
+      }
+    }
+    return out;
+  }, [postSearchQuery, activePost, activeComments]);
+
+  useEffect(() => {
+    setPostSearchMatchIdx(0);
+  }, [postSearchQuery, activePost?.postId]);
+
+  // One-click Save / Copy Markdown handler
+  const handleExportMarkdown = useCallback(
+    async (mode: ExportMdMode, options?: { fetchAllPages?: boolean; copyOnly?: boolean }) => {
+      if (!activePost || exportingMd) return;
+      setExportMenuOpen(false);
+      setExportingMd(true);
+      try {
+        let exportComments = activeComments;
+        const needMorePages =
+          options?.fetchAllPages &&
+          activePost.postPageCount > loadedPages.length &&
+          mode !== 'op';
+        if (needMorePages) {
+          onToast(`正在采集全部分页（共 ${activePost.postPageCount} 页）…`, 'default');
+          exportComments = await fetchAllPostComments(activePost, activeComments, loadedPages, {
+            maxPages: 25,
+          });
+        }
+        const md = buildPostMarkdown(activePost, exportComments, {
+          mode,
+          cleanRich: true,
+          includeFrontmatter: !options?.copyOnly,
+        });
+        if (options?.copyOnly) {
+          await navigator.clipboard.writeText(md);
+          onToast('已复制整洁 Markdown 到剪贴板', 'success');
+        } else {
+          const filename = buildSafeMdFilename(activePost, mode);
+          downloadMarkdownFile(filename, md);
+          onToast(`已保存为 ${filename}`, 'success');
+        }
+      } catch (e) {
+        onToast(e instanceof Error ? e.message : '导出 Markdown 失败', 'error');
+      } finally {
+        setExportingMd(false);
+      }
+    },
+    [activePost, activeComments, loadedPages, exportingMd, onToast]
+  );
+
+  const handleCopyMarkdownLink = useCallback(async () => {
+    if (!activePost) return;
+    setExportMenuOpen(false);
+    try {
+      const mdLink = `[${activePost.title}](https://www.nodeseek.com/post-${activePost.postId}-1)`;
+      await navigator.clipboard.writeText(mdLink);
+      onToast('已复制 Markdown 链接', 'success');
+    } catch {
+      onToast('复制失败', 'error');
+    }
+  }, [activePost, onToast]);
+
+  const openExportMenu = () => {
+    const rect = exportBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      setExportPos({
+        top: rect.bottom + 8,
+        right: Math.max(12, window.innerWidth - rect.right),
+      });
+    }
+    setExportMenuOpen((v) => !v);
+  };
+
+  // PostSheet-specific non-typing shortcuts: [ / ] prev/next post, W wide mode, S save MD, F in-post search
+  useEffect(() => {
+    if (postId === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName || '';
+      const isTyping =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean((e.target as HTMLElement | null)?.isContentEditable);
+      if (isTyping) return;
+
+      if (e.key === '[' && canPrev) {
+        e.preventDefault();
+        onPrevPost();
+      } else if (e.key === ']' && canNext) {
+        e.preventDefault();
+        onNextPost();
+      } else if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        onToggleExpanded(!expanded);
+      } else if ((e.key === 's' || e.key === 'S') && activePost) {
+        e.preventDefault();
+        void handleExportMarkdown(settings.defaultMdExportMode, {
+          fetchAllPages: settings.defaultMdExportMode === 'all',
+        });
+      } else if ((e.key === 'f' || e.key === 'F') && activePost) {
+        e.preventDefault();
+        setPostSearchOpen(true);
+        setTimeout(() => postSearchInputRef.current?.focus(), 20);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    postId,
+    canPrev,
+    canNext,
+    onPrevPost,
+    onNextPost,
+    expanded,
+    onToggleExpanded,
+    activePost,
+    settings.defaultMdExportMode,
+    handleExportMarkdown,
+  ]);
+
   const isOpen = postId !== null;
   const isPostOwner = Boolean(user && activePost && user.member_id === activePost.op.uid);
+  const defaultMdLabel =
+    settings.defaultMdExportMode === 'op'
+      ? '仅主帖'
+      : settings.defaultMdExportMode === 'all'
+        ? '完整讨论'
+        : '主帖+楼主';
 
   return (
     <div class={`ns-sheet-layer${isOpen ? ' is-open' : ''}`} aria-hidden={!isOpen}>
@@ -751,6 +960,52 @@ export function PostSheet({
                 >
                   只看楼主
                 </button>
+
+                {/* One-Click Save to Markdown Split-Button */}
+                <div class="ns-split-btn" role="group" aria-label="保存为 Markdown 文档">
+                  <button
+                    type="button"
+                    class="ns-split-main"
+                    disabled={exportingMd}
+                    onClick={() =>
+                      void handleExportMarkdown(settings.defaultMdExportMode, {
+                        fetchAllPages: settings.defaultMdExportMode === 'all',
+                      })
+                    }
+                    title={`一键保存为 .md 文档（默认：${defaultMdLabel}，快捷键 S）`}
+                  >
+                    <IconDownload size={13} />
+                    <span class="ns-md-btn-label">{exportingMd ? '导出中…' : 'MD'}</span>
+                  </button>
+                  <button
+                    ref={exportBtnRef}
+                    type="button"
+                    class={`ns-split-caret${exportMenuOpen ? ' is-active' : ''}`}
+                    disabled={exportingMd}
+                    onClick={openExportMenu}
+                    title="更多 Markdown 导出与复制选项"
+                    aria-label="展开 Markdown 导出选项"
+                    aria-expanded={exportMenuOpen}
+                  >
+                    <IconChevronDown size={12} />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  class={`ns-icon-btn${postSearchOpen ? ' is-active-soft' : ''}`}
+                  onClick={() => {
+                    setPostSearchOpen((v) => {
+                      const next = !v;
+                      if (next) setTimeout(() => postSearchInputRef.current?.focus(), 20);
+                      return next;
+                    });
+                  }}
+                  title="帖内模糊搜索 / #楼层直达 (快捷键 F)"
+                  aria-label="帖内搜索"
+                >
+                  <IconSearch size={15} />
+                </button>
                 <button
                   type="button"
                   class="ns-icon-btn"
@@ -772,9 +1027,9 @@ export function PostSheet({
                 </button>
                 <button
                   type="button"
-                  class="ns-icon-btn"
-                  onClick={() => setExpanded((v) => !v)}
-                  title={expanded ? '恢复侧滑宽度' : '沉浸加宽阅读'}
+                  class={`ns-icon-btn${expanded ? ' is-active-soft' : ''}`}
+                  onClick={() => onToggleExpanded(!expanded)}
+                  title={expanded ? '恢复侧滑宽度 (快捷键 W)' : '沉浸加宽阅读 (快捷键 W)'}
                   aria-label="切换加宽模式"
                 >
                   <IconExpand size={15} />
@@ -792,15 +1047,190 @@ export function PostSheet({
               </>
             )}
           </div>
+
+          {/* 2px Reading Progress Bar */}
+          {activePost && (
+            <div class="ns-read-progress-track" aria-hidden="true">
+              <div class="ns-read-progress-fill" style={{ width: `${readProgress}%` }} />
+            </div>
+          )}
         </div>
+
+        {/* Collapsible In-Post Fuzzy Search & Quick Floor Jump Strip */}
+        {postSearchOpen && activePost && (
+          <div class="ns-post-search-bar">
+            <IconSearch size={14} />
+            <input
+              ref={postSearchInputRef}
+              type="text"
+              class="ns-post-search-input"
+              value={postSearchQuery}
+              placeholder="帖内模糊搜索内容/作者（支持拼音），或输入 #楼层 回车直达…"
+              onInput={(e) => setPostSearchQuery((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setPostSearchOpen(false);
+                  setPostSearchQuery('');
+                  return;
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const q = postSearchQuery.trim();
+                  const floorHit = /^#?(\d+)$/.exec(q);
+                  if (floorHit && q.startsWith('#')) {
+                    void jumpToFloor(parseInt(floorHit[1], 10));
+                    return;
+                  }
+                  if (postSearchMatches.length > 0) {
+                    const idx = e.shiftKey
+                      ? (postSearchMatchIdx - 1 + postSearchMatches.length) % postSearchMatches.length
+                      : postSearchMatchIdx % postSearchMatches.length;
+                    const target = postSearchMatches[idx];
+                    if (target) void jumpToFloor(target.floorIndex);
+                    setPostSearchMatchIdx((idx + 1) % postSearchMatches.length);
+                  }
+                }
+              }}
+            />
+            {postSearchQuery.trim() && (
+              <span class="ns-num" style={{ fontSize: '12px', color: 'var(--ns-text-tertiary)', whiteSpace: 'nowrap' }}>
+                {/^#\d+$/.test(postSearchQuery.trim())
+                  ? '回车跳楼'
+                  : postSearchMatches.length > 0
+                    ? `${Math.min(postSearchMatchIdx + 1, postSearchMatches.length)}/${postSearchMatches.length} 处`
+                    : '0 匹配'}
+              </span>
+            )}
+            {postSearchMatches.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                <button
+                  type="button"
+                  class="ns-icon-btn"
+                  style={{ width: '26px', height: '26px' }}
+                  title="上一处匹配"
+                  onClick={() => {
+                    const prev = (postSearchMatchIdx - 1 + postSearchMatches.length) % postSearchMatches.length;
+                    setPostSearchMatchIdx(prev);
+                    void jumpToFloor(postSearchMatches[prev].floorIndex);
+                  }}
+                >
+                  <IconChevronUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  class="ns-icon-btn"
+                  style={{ width: '26px', height: '26px' }}
+                  title="下一处匹配"
+                  onClick={() => {
+                    const next = (postSearchMatchIdx + 1) % postSearchMatches.length;
+                    setPostSearchMatchIdx(next);
+                    void jumpToFloor(postSearchMatches[next].floorIndex);
+                  }}
+                >
+                  <IconChevronDown size={14} />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              class="ns-icon-btn"
+              style={{ width: '26px', height: '26px' }}
+              onClick={() => {
+                setPostSearchOpen(false);
+                setPostSearchQuery('');
+              }}
+              aria-label="关闭帖内搜索"
+            >
+              <IconClose size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Export Markdown Dropdown Popover */}
+        {exportMenuOpen && activePost && (
+          <>
+            <div class="ns-popover-backdrop" style={{ zIndex: 90 }} onClick={() => setExportMenuOpen(false)} />
+            <div
+              class="ns-popover ns-export-popover"
+              style={{ top: `${exportPos.top}px`, right: `${exportPos.right}px`, zIndex: 95 }}
+              role="menu"
+            >
+              <div class="ns-spotlight-group-label">保存到本地 Markdown (.md)</div>
+              <button
+                type="button"
+                class={`ns-menu-item${settings.defaultMdExportMode === 'op' ? ' is-active' : ''}`}
+                onClick={() => void handleExportMarkdown('op')}
+              >
+                <span class="ns-menu-item-left">
+                  <IconFileText size={14} />
+                  <span>仅保存主帖内容</span>
+                </span>
+                {settings.defaultMdExportMode === 'op' && <IconCheck size={13} />}
+              </button>
+              <button
+                type="button"
+                class={`ns-menu-item${settings.defaultMdExportMode === 'op-replies' ? ' is-active' : ''}`}
+                onClick={() => void handleExportMarkdown('op-replies')}
+              >
+                <span class="ns-menu-item-left">
+                  <IconFileText size={14} />
+                  <span>保存主帖 + 楼主回复</span>
+                </span>
+                {settings.defaultMdExportMode === 'op-replies' && <IconCheck size={13} />}
+              </button>
+              <button
+                type="button"
+                class={`ns-menu-item${settings.defaultMdExportMode === 'all' ? ' is-active' : ''}`}
+                onClick={() => void handleExportMarkdown('all', { fetchAllPages: true })}
+              >
+                <span class="ns-menu-item-left">
+                  <IconDownload size={14} />
+                  <span>
+                    保存完整帖含全部评论
+                    {activePost.postPageCount > loadedPages.length ? ` (${activePost.postPageCount}页)` : ''}
+                  </span>
+                </span>
+                {settings.defaultMdExportMode === 'all' && <IconCheck size={13} />}
+              </button>
+              <div class="ns-menu-divider" />
+              <div class="ns-spotlight-group-label">快捷复制</div>
+              <button
+                type="button"
+                class="ns-menu-item"
+                onClick={() => void handleExportMarkdown('op', { copyOnly: true })}
+              >
+                <span class="ns-menu-item-left">
+                  <IconCopy size={14} />
+                  <span>复制主帖 Markdown</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="ns-menu-item"
+                onClick={() => void handleCopyMarkdownLink()}
+              >
+                <span class="ns-menu-item-left">
+                  <IconLink size={14} />
+                  <span>复制 [标题](链接)</span>
+                </span>
+              </button>
+            </div>
+          </>
+        )}
 
         {/* Scrollable Content */}
         <div
           class="ns-sheet-scroll"
           ref={scrollRef}
           onScroll={() => {
-            const top = scrollRef.current?.scrollTop || 0;
+            const el = scrollRef.current;
+            if (!el) return;
+            const top = el.scrollTop;
             setShowHeaderTitle(top > 72);
+            setShowQuickJump(top > 260);
+            const maxScroll = el.scrollHeight - el.clientHeight;
+            setReadProgress(maxScroll > 16 ? Math.min(100, Math.max(0, (top / maxScroll) * 100)) : 100);
           }}
         >
           {isPostLoading && (
@@ -1055,7 +1485,7 @@ export function PostSheet({
               )}
 
               {/* Comments Timeline */}
-              <div class="ns-comments-head">
+              <div class="ns-comments-head" ref={commentsHeadRef}>
                 <span class="ns-comments-title ns-num">
                   讨论楼层（已加载 {replyComments.length} 条 · 共 {activePost.postPageCount} 页）
                 </span>
@@ -1245,6 +1675,41 @@ export function PostSheet({
             </div>
           )}
         </div>
+
+        {/* Floating Quick-Jump Capsule (Top / Comments / Bottom) */}
+        {activePost && showQuickJump && (
+          <div class="ns-sheet-quickjump" role="group" aria-label="快捷定位">
+            <button
+              type="button"
+              class="ns-quickjump-btn"
+              onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+              title="回到主帖顶部"
+              aria-label="回到顶部"
+            >
+              <IconArrowUp size={14} />
+            </button>
+            <button
+              type="button"
+              class="ns-quickjump-btn"
+              onClick={() => commentsHeadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              title="跳至评论区"
+              aria-label="跳至评论区"
+            >
+              <span style={{ fontSize: '11px', fontWeight: 600 }}>评</span>
+            </button>
+            <button
+              type="button"
+              class="ns-quickjump-btn"
+              onClick={() =>
+                scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+              }
+              title="直达最新楼层"
+              aria-label="直达底部"
+            >
+              <IconArrowDown size={14} />
+            </button>
+          </div>
+        )}
 
         {/* Docked Elastic Bottom Composer */}
         {postId && (

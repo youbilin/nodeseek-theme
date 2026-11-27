@@ -1,4 +1,5 @@
 import type { AppleUiSettings, KeywordFilterRule, NsPostListItem } from '../types/nodeseek';
+import { fuzzyMatchMultiField, type HighlightRange } from '../utils/fuzzy';
 
 const SOLD_PATTERN = /(?:^|[\s[【(（])(?:已出|已售|已收|已满|满了|已结|结束|已交易|出完了?|收到了?|出掉)(?:[\s\]】)）]|$)/i;
 
@@ -36,9 +37,10 @@ export function matchKeywordRule(item: NsPostListItem, rule: KeywordFilterRule):
   return haystack.toLowerCase().includes(rule.pattern.trim().toLowerCase());
 }
 
-export interface FilterResult {
-  visible: NsPostListItem[];
+export interface FilterResult<T extends NsPostListItem = NsPostListItem> {
+  visible: T[];
   hiddenCount: number;
+  matchRanges: Map<number, HighlightRange[]>;
   hiddenByReason: {
     promo: number;
     sold: number;
@@ -48,8 +50,8 @@ export interface FilterResult {
   };
 }
 
-export function filterFeedItems(
-  items: NsPostListItem[],
+export function filterFeedItems<T extends NsPostListItem>(
+  items: T[],
   settings: AppleUiSettings,
   options: {
     activeCategory: string;
@@ -57,25 +59,42 @@ export function filterFeedItems(
     readPostIds: Set<number>;
     temporarilyShowHidden: boolean;
     localSearch?: string;
+    sortByRelevance?: boolean;
   }
-): FilterResult {
+): FilterResult<T> {
   const hiddenByReason = { promo: 0, sold: 0, keyword: 0, user: 0, read: 0 };
   const localBlockedSet = new Set(
     settings.blockedUsersLocal.map((u) => u.trim().toLowerCase()).filter(Boolean)
   );
-  const query = (options.localSearch || '').trim().toLowerCase();
-
-  const visible: NsPostListItem[] = [];
+  const query = (options.localSearch || '').trim();
+  const matchRanges = new Map<number, HighlightRange[]>();
+  const scored: Array<{ item: T; score: number; index: number }> = [];
   let hiddenCount = 0;
 
-  for (const item of items) {
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
+
+    // Fuzzy search matching across title, author, category, and postId
+    let fuzzyScore = 0;
     if (query) {
-      const hay = `${item.title} ${item.authorName} ${item.categoryName}`.toLowerCase();
-      if (!hay.includes(query)) continue;
+      const hit = fuzzyMatchMultiField(
+        [
+          { text: item.title, weight: 1.0 },
+          { text: item.authorName, weight: 0.72 },
+          { text: item.categoryName || item.categoryKey, weight: 0.55 },
+          { text: String(item.postId), weight: 0.5 },
+        ],
+        query
+      );
+      if (!hit) continue;
+      fuzzyScore = hit.score;
+      if (hit.primaryRanges.length > 0) {
+        matchRanges.set(item.postId, hit.primaryRanges);
+      }
     }
 
     if (options.temporarilyShowHidden) {
-      visible.push(item);
+      scored.push({ item, score: fuzzyScore, index: idx });
       continue;
     }
 
@@ -91,11 +110,11 @@ export function filterFeedItems(
       continue;
     }
 
-    // 2. Ad-block: optionally hide 推广 category posts inside "全部" feed
+    // 2. Ad-block: optionally hide 推广 category posts inside "全部" / "热榜" feed
     if (
       settings.adBlockEnabled &&
       settings.hidePromotionInAll &&
-      options.activeCategory === 'all' &&
+      (options.activeCategory === 'all' || options.activeCategory === 'hot') &&
       item.categoryKey === 'promotion'
     ) {
       hiddenByReason.promo++;
@@ -124,17 +143,32 @@ export function filterFeedItems(
       continue;
     }
 
-    // 5. Hide already-read posts toggle
-    if (settings.hideReadPosts && options.readPostIds.has(item.postId) && !item.isPinned) {
+    // 5. Hide already-read posts toggle (never hide inside hot list or explicit local search)
+    if (
+      settings.hideReadPosts &&
+      !query &&
+      options.activeCategory !== 'hot' &&
+      options.readPostIds.has(item.postId) &&
+      !item.isPinned
+    ) {
       hiddenByReason.read++;
       hiddenCount++;
       continue;
     }
 
-    visible.push(item);
+    scored.push({ item, score: fuzzyScore, index: idx });
   }
 
-  return { visible, hiddenCount, hiddenByReason };
+  if (query && options.sortByRelevance !== false) {
+    scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  }
+
+  return {
+    visible: scored.map((s) => s.item),
+    hiddenCount,
+    matchRanges,
+    hiddenByReason,
+  };
 }
 
 /**

@@ -21,6 +21,8 @@ import {
   parseProvidersFromDoc,
 } from '../services/nodeseek-api';
 import { SiteFooter } from './SiteFooter';
+import { fuzzyMatch } from '../utils/fuzzy';
+import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import {
   IconChevronLeft,
   IconExchange,
@@ -36,6 +38,7 @@ interface CommunityViewProps {
   initialRulingId?: number | null;
   categories: NsCategory[];
   user: NsUser | null;
+  extendedLevelEnabled?: boolean;
   onChangeView: (view: Exclude<MainViewKind, 'feed'>, query?: string) => void;
   onBackToFeed: () => void;
   onOpenPost: (postId: number, title?: string, floor?: number) => void;
@@ -52,6 +55,7 @@ export function CommunityView({
   initialRulingId = null,
   categories,
   user,
+  extendedLevelEnabled = true,
   onChangeView,
   onBackToFeed,
   onOpenPost,
@@ -221,15 +225,29 @@ export function CommunityView({
   const viewLoading = Boolean((loading || (needsAsyncLoad && loadedKey !== currentKey)) && !error);
 
   const filteredProviders = useMemo(() => {
-    const q = providerFilter.trim().toLowerCase();
+    const q = providerFilter.trim();
     if (!q) return providers;
-    return providers.filter((p) => p.name.toLowerCase().includes(q) || String(p.uid).includes(q));
+    return providers
+      .map((p) => {
+        const hit = fuzzyMatch(`${p.name} ${p.uid}`, q);
+        return hit ? { item: p, score: hit.score } : null;
+      })
+      .filter((x): x is { item: NsProviderItem; score: number } => Boolean(x))
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.item);
   }, [providers, providerFilter]);
 
   const filteredFriends = useMemo(() => {
-    const q = friendFilter.trim().toLowerCase();
+    const q = friendFilter.trim();
     if (!q) return friends;
-    return friends.filter((f) => f.name.toLowerCase().includes(q) || f.href.toLowerCase().includes(q));
+    return friends
+      .map((f) => {
+        const hit = fuzzyMatch(`${f.name} ${f.href}`, q);
+        return hit ? { item: f, score: hit.score } : null;
+      })
+      .filter((x): x is { item: NsFriendItem; score: number } => Boolean(x))
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.item);
   }, [friends, friendFilter]);
 
   const titles: Record<Exclude<MainViewKind, 'feed'>, { title: string; subtitle: string }> = {
@@ -656,7 +674,12 @@ export function CommunityView({
             </div>
           ) : (
             <div class="ns-member-grid">
-              {members.map((m) => (
+              {members.map((m) => {
+                const mLv =
+                  m.coin !== undefined || m.rank !== undefined
+                    ? computeLevelInfo(m.coin, m.rank, extendedLevelEnabled)
+                    : null;
+                return (
                 <div key={m.uid} class="ns-member-card">
                   <div
                     class="ns-member-card-head"
@@ -668,7 +691,14 @@ export function CommunityView({
                         <strong style={{ fontSize: '15px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {m.name}
                         </strong>
-                        {m.rank !== undefined && <span class="ns-micro-badge is-pin">Lv{m.rank}</span>}
+                        {mLv && (
+                          <span
+                            class={`ns-micro-badge ${mLv.isExtended ? 'is-amber' : 'is-pin'}`}
+                            title={formatLevelTooltip(mLv)}
+                          >
+                            Lv{mLv.displayLevel}
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: '12px', color: 'var(--ns-text-tertiary)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {m.bio || `UID ${m.uid}`}
@@ -748,7 +778,8 @@ export function CommunityView({
                     )}
                   </div>
                 </div>
-              ))}
+              );
+              })}
             </div>
           )
         )}

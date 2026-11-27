@@ -10,9 +10,9 @@ export default defineConfig({
       userscript: {
         name: 'NodeSeek Apple UI — 极简丝滑重构',
         namespace: 'https://github.com/youbilin/nodeseek-apple-ui',
-        version: '1.1.3',
+        version: '1.2.0',
         description:
-          '将 NodeSeek 全站重构为极简 Apple 风格：document-start 零原版闪现、自定义顶部大类导航、单栏分组清单、宽幅 iPadOS 悬浮阅读抽屉、NodeQuality 多标签与 ANSI 彩色终端渲染、iMessage 私信与收件箱、Spotlight 全局搜索、星辰转账、管理记录/合作商家/友站/用户查找，以及设置/邀请/幸运抽奖全站统一深浅视觉。',
+          '将 NodeSeek 全站重构为极简 Apple 风格：document-start 零原版闪现、多维度热门榜单、全站中文拼音/多词模糊搜索与高亮、一键保存帖子为精美 Markdown 文档、顶栏实时等级胶囊与鸡腿超 Lv6 续算（Lv7+）、自定义顶部大类导航、宽幅 iPadOS 悬浮阅读抽屉（阅读进度条/帖内搜/快捷跳楼）、NodeQuality 多标签与 ANSI 彩色终端渲染、iMessage 私信与 Spotlight 全局命令。',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/nodeseek-apple-ui',

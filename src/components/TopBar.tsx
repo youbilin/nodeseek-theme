@@ -8,8 +8,13 @@ import type {
   SpaceTab,
   ThemeMode,
 } from '../types/nodeseek';
-import { DEFAULT_PRIMARY_NAV_KEYS } from '../services/storage';
+import {
+  DEFAULT_PRIMARY_NAV_KEYS,
+  hasCheckedInToday,
+  markCheckedInToday,
+} from '../services/storage';
 import { apiAttendance, apiTodayProgress } from '../services/nodeseek-api';
+import { computeLevelInfo, formatLevelTooltip, OFFICIAL_MAX_LEVEL } from '../utils/level';
 import {
   IconBell,
   IconCheck,
@@ -31,6 +36,7 @@ import {
   IconSparkles,
   IconStore,
   IconSun,
+  IconTrending,
   IconTrophy,
   IconUser,
   IconUsers,
@@ -69,9 +75,10 @@ export function getAllNavCategoryOptions(
   const visible = baseCats.filter((c) => !c.adminOnly || isAdmin);
   const out: NavCategoryOption[] = [
     { key: 'all', label: '全部', fullLabel: '全部讨论' },
+    { key: 'hot', label: '热榜', fullLabel: '热门榜单' },
     { key: 'award', label: '精品', fullLabel: '精品推荐' },
   ];
-  const seen = new Set<string>(['all', 'award']);
+  const seen = new Set<string>(['all', 'hot', 'award']);
   for (const c of visible) {
     if (!c.key || seen.has(c.key)) continue;
     seen.add(c.key);
@@ -82,6 +89,7 @@ export function getAllNavCategoryOptions(
 
 export function getCategoryHref(key: string): string {
   if (key === 'all') return '/';
+  if (key === 'hot') return '/#hot';
   if (key === 'award') return '/award';
   return `/categories/${key}`;
 }
@@ -150,6 +158,11 @@ export function TopBar({
   const [accountPos, setAccountPos] = useState<{ top: number; right: number }>({ top: 56, right: 16 });
   const [progress, setProgress] = useState<NsTodayProgress | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [checkedInToday, setCheckedInToday] = useState<boolean>(() => hasCheckedInToday(user?.member_id));
+
+  useEffect(() => {
+    setCheckedInToday(hasCheckedInToday(user?.member_id));
+  }, [user?.member_id]);
 
   const segRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -199,8 +212,9 @@ export function TopBar({
     () => allNavOptions.filter((c) => !primaryKeySet.has(c.key)),
     [allNavOptions, primaryKeySet]
   );
+  const secondaryHot = secondaryCats.find((c) => c.key === 'hot');
   const secondaryAward = secondaryCats.find((c) => c.key === 'award');
-  const secondaryGridCats = secondaryCats.filter((c) => c.key !== 'award');
+  const secondaryGridCats = secondaryCats.filter((c) => c.key !== 'award' && c.key !== 'hot');
 
   const isFeedView = !isTier3 && activeView === 'feed';
   const isSecondaryCatActive =
@@ -308,6 +322,8 @@ export function TopBar({
     try {
       const res = await apiAttendance(random);
       if (res.success) {
+        if (user) markCheckedInToday(user.member_id);
+        setCheckedInToday(true);
         onToast(res.message || `签到成功${res.gain ? `，获得 ${res.gain} 鸡腿` : ''}`, 'success');
         if (typeof res.current === 'number') {
           onUpdateUser({ coin: res.current });
@@ -315,6 +331,10 @@ export function TopBar({
           onUpdateUser({ coin: user.coin + res.gain });
         }
       } else {
+        if (user && res.message && /已.*签|重复|completed|already/i.test(res.message)) {
+          markCheckedInToday(user.member_id);
+          setCheckedInToday(true);
+        }
         onToast(res.message || '今天已经签到过了', 'default');
       }
     } catch (e) {
@@ -324,9 +344,14 @@ export function TopBar({
     }
   };
 
-  const lvMin = user ? user.rank * user.rank * 100 : 0;
-  const lvMax = user ? (user.rank + 1) * (user.rank + 1) * 100 : 100;
-  const lvPct = user ? Math.max(4, Math.min(100, ((user.coin - lvMin) / Math.max(1, lvMax - lvMin)) * 100)) : 0;
+  const levelInfo = useMemo(
+    () =>
+      user
+        ? computeLevelInfo(user.coin, user.rank, settings.extendedLevelEnabled)
+        : null,
+    [user?.coin, user?.rank, settings.extendedLevelEnabled]
+  );
+  const levelTooltip = levelInfo ? formatLevelTooltip(levelInfo) : '';
 
   return (
     <>
@@ -461,23 +486,47 @@ export function TopBar({
           </button>
 
           {user ? (
-            <button
-              ref={avatarBtnRef}
-              type="button"
-              class="ns-avatar-btn"
-              onClick={openAccountMenu}
-              title={`${user.member_name} · 个人中心、签到与转账`}
-              aria-label="账户菜单"
-              aria-expanded={accountOpen}
-            >
-              <img
-                class="ns-avatar"
-                src={`/avatar/${user.member_id}.png`}
-                alt={user.member_name}
-                width={32}
-                height={32}
-              />
-            </button>
+            <>
+              {settings.showTopBarLevel && levelInfo && (
+                <button
+                  type="button"
+                  class={`ns-level-pill ns-num${levelInfo.isExtended ? ' is-extended' : ''}`}
+                  onClick={() => onOpenAssets('progress')}
+                  title={levelTooltip}
+                  aria-label={`当前等级 Lv${levelInfo.displayLevel}，点击查看成长进度`}
+                >
+                  <span class="ns-level-pill-row">
+                    <span class="ns-level-pill-lv">Lv{levelInfo.displayLevel}</span>
+                    {levelInfo.isExtended && <span class="ns-level-pill-plus">+</span>}
+                    <span class="ns-level-pill-coin">{levelInfo.coin.toLocaleString()}</span>
+                  </span>
+                  <span class="ns-level-mini-track" aria-hidden="true">
+                    <span
+                      class="ns-level-mini-fill"
+                      style={{ width: `${levelInfo.barPct}%` }}
+                    />
+                  </span>
+                </button>
+              )}
+
+              <button
+                ref={avatarBtnRef}
+                type="button"
+                class="ns-avatar-btn"
+                onClick={openAccountMenu}
+                title={`${user.member_name} · ${levelTooltip || '个人中心、签到与转账'}`}
+                aria-label="账户菜单"
+                aria-expanded={accountOpen}
+              >
+                <img
+                  class="ns-avatar"
+                  src={`/avatar/${user.member_id}.png`}
+                  alt={user.member_name}
+                  width={32}
+                  height={32}
+                />
+              </button>
+            </>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <a href="/signIn.html" class="ns-btn ns-btn-primary ns-btn-sm">
@@ -554,6 +603,24 @@ export function TopBar({
                   </button>
                 </div>
 
+                {secondaryHot && (
+                  <button
+                    type="button"
+                    class={`ns-menu-item${isFeedView && activeCategory === 'hot' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      if (isTier3) location.href = '/#hot';
+                      else onSelectCategory('hot');
+                    }}
+                  >
+                    <span class="ns-menu-item-left">
+                      <IconTrending size={15} />
+                      <span>热门榜单</span>
+                    </span>
+                    {isFeedView && activeCategory === 'hot' && <IconCheck size={14} />}
+                  </button>
+                )}
+
                 {secondaryAward && (
                   <button
                     type="button"
@@ -590,7 +657,7 @@ export function TopBar({
                       </button>
                     ))}
                   </div>
-                ) : !secondaryAward ? (
+                ) : !secondaryAward && !secondaryHot ? (
                   <div class="ns-mega-all-pinned">全部版块均已固定到顶部导航栏</div>
                 ) : null}
 
@@ -787,8 +854,14 @@ export function TopBar({
                   {user.member_name}
                 </div>
                 <div class="ns-account-sub ns-num">
-                  <span>Lv {user.rank}</span>
-                  <span>鸡腿 {user.coin}</span>
+                  <span
+                    class={levelInfo?.isExtended ? 'ns-level-badge is-extended' : undefined}
+                    title={levelTooltip}
+                  >
+                    Lv {levelInfo?.displayLevel ?? user.rank}
+                    {levelInfo?.isExtended ? ` (官方Lv${OFFICIAL_MAX_LEVEL})` : ''}
+                  </span>
+                  <span>鸡腿 {user.coin.toLocaleString()}</span>
                   <span>星辰 {user.stardust}</span>
                 </div>
               </div>
@@ -812,15 +885,32 @@ export function TopBar({
                   setAccountOpen(false);
                   onOpenAssets('progress');
                 }}
-                title="查看每日进度明细"
+                title="查看每日进度与等级里程碑"
               >
                 <div class="ns-progress-row ns-num">
-                  <span>升级进度 Lv{user.rank} → Lv{user.rank + 1}</span>
-                  <span>{user.coin} / {lvMax}</span>
+                  <span>
+                    {levelInfo?.isExtended ? '超限续算' : '升级进度'} Lv{levelInfo?.displayLevel ?? user.rank} → Lv{levelInfo?.nextLevel ?? user.rank + 1}
+                  </span>
+                  <span>
+                    {(levelInfo?.coin ?? user.coin).toLocaleString()} / {(levelInfo?.nextLevelCoin ?? (user.rank + 1) ** 2 * 100).toLocaleString()}
+                  </span>
                 </div>
                 <div class="ns-progress-bar">
-                  <div class="ns-progress-fill" style={{ width: `${lvPct}%` }} />
+                  <div
+                    class={`ns-progress-fill${levelInfo?.isExtended ? ' is-extended' : ''}`}
+                    style={{ width: `${levelInfo?.barPct ?? 4}%` }}
+                  />
                 </div>
+                {levelInfo && (
+                  <div class="ns-progress-row ns-num" style={{ marginBottom: '6px', fontSize: '11.5px' }}>
+                    <span>
+                      {levelInfo.remainingToNext > 0
+                        ? `还差 ${levelInfo.remainingToNext.toLocaleString()} 鸡腿`
+                        : '已达当前目标'}
+                    </span>
+                    <span>{levelInfo.progressPct.toFixed(1)}%</span>
+                  </div>
+                )}
                 {progress && (
                   <div class="ns-progress-row ns-num" style={{ marginBottom: '6px', fontSize: '11.5px' }}>
                     <span>发帖 {progress.postBonusCount}/{progress.maxPostBonusCount}</span>
@@ -906,8 +996,8 @@ export function TopBar({
                     onOpenAssets('progress');
                   }}
                 >
-                  <strong>Lv{user.rank}</strong>
-                  <span>进度</span>
+                  <strong>Lv{levelInfo?.displayLevel ?? user.rank}</strong>
+                  <span>{levelInfo?.isExtended ? '超限等级' : '进度'}</span>
                 </button>
                 <button
                   type="button"
@@ -927,12 +1017,13 @@ export function TopBar({
             <div class="ns-checkin-row-3">
               <button
                 type="button"
-                class="ns-btn ns-btn-primary ns-btn-sm"
+                class={`ns-btn ${checkedInToday ? 'ns-btn-secondary' : 'ns-btn-primary'} ns-btn-sm`}
                 disabled={checkingIn}
                 onClick={() => handleCheckIn(true)}
+                title={checkedInToday ? '今日已签到，点击可再次确认' : '随机领取今日鸡腿'}
               >
-                <IconFlame size={13} />
-                <span>{checkingIn ? '签到中' : '随机签到'}</span>
+                {checkedInToday ? <IconCheck size={13} /> : <IconFlame size={13} />}
+                <span>{checkingIn ? '签到中' : checkedInToday ? '今日已签' : '随机签到'}</span>
               </button>
               <button
                 type="button"

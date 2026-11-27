@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  HotSortMode,
   MainViewKind,
   NsCategory,
   NsCommentItem,
+  NsHotPostItem,
   NsPostDetail,
   NsPostListItem,
   NsRotateTopic,
   NsUnreadCounts,
   NsUser,
+  ReadingHistoryItem,
   SortMode,
   SpaceTab,
   ThemeMode,
@@ -19,23 +22,30 @@ import {
   apiUnreadCount,
   buildFeedUrl,
   fetchFeedPage,
+  fetchHotList,
   fetchRuntimePageConfigFallback,
   getRuntimePageConfig,
   invalidateCache,
   isAbortError,
   parsePostListFromDoc,
   peekCachedFeedPage,
+  peekCachedHotList,
   seedFeedCache,
+  sortHotItems,
   subscribeFreshConfig,
 } from './services/nodeseek-api';
 import { applyNativeAdBlock } from './services/filters';
 import {
+  clearReadingHistory,
   loadReadMap,
+  loadReadingHistory,
   loadSettings,
   markPostRead,
+  recordReadingHistory,
   saveSettings,
   type ReadRecord,
 } from './services/storage';
+import { computeLevelInfo, OFFICIAL_MAX_LEVEL } from './utils/level';
 import { TopBar, type AssetTab } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { CommunityView } from './components/CommunityView';
@@ -200,6 +210,10 @@ function parseCurrentRoute(checkPageType = false): InitialRoute {
   }
   if (path === '/board') return { ...base, assetTab: 'board' };
 
+  if (path === '/' && hash === '#hot') {
+    return { ...base, category: 'hot' };
+  }
+
   if (path === '/' || /^\/page-\d+/.test(path)) {
     return base;
   }
@@ -242,7 +256,12 @@ export function App() {
     all: cfg.user?.unViewedCount?.all || 0,
   }));
   const [readMap, setReadMap] = useState<Record<string, ReadRecord>>(() => loadReadMap());
+  const [readingHistory, setReadingHistory] = useState<ReadingHistoryItem[]>(() => loadReadingHistory());
   const [officialBlockedNames, setOfficialBlockedNames] = useState<Set<string>>(() => new Set());
+  const [focusFilterTick, setFocusFilterTick] = useState(0);
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   // Main Canvas View (feed | ruling | providers | friends | members)
   const [activeView, setActiveView] = useState<MainViewKind>(initial.mainView);
@@ -254,6 +273,7 @@ export function App() {
     if (
       !initial.tier3 &&
       initial.mainView === 'feed' &&
+      initial.category !== 'hot' &&
       !initial.postId &&
       !initial.spaceUid &&
       !initial.inboxOpen &&
@@ -300,6 +320,19 @@ export function App() {
   const feedAbortRef = useRef<AbortController | null>(null);
   const feedReqIdRef = useRef(0);
   const loadMoreReqIdRef = useRef(0);
+
+  // Hot / Trending list state
+  const [hotItems, setHotItems] = useState<NsHotPostItem[]>([]);
+  const [hotSort, setHotSort] = useState<HotSortMode>('composite');
+  const [hotCategoryFilter, setHotCategoryFilter] = useState<string>('all');
+  const [hotPages, setHotPages] = useState<number>(4);
+  const [hotSampledCount, setHotSampledCount] = useState<number>(0);
+  const [hotFetchedAt, setHotFetchedAt] = useState<number | null>(null);
+  const [hotLoading, setHotLoading] = useState<boolean>(false);
+  const [hotError, setHotError] = useState<string | null>(null);
+  const [loadedHotKey, setLoadedHotKey] = useState<string>('');
+  const hotAbortRef = useRef<AbortController | null>(null);
+  const hotReqIdRef = useRef(0);
 
   // Overlays & Sheets
   const [activePost, setActivePost] = useState<{ postId: number; title?: string; floor?: number } | null>(
@@ -362,8 +395,36 @@ export function App() {
     });
   }, []);
 
-  const updateUser = useCallback((patch: Partial<NsUser>) => {
-    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  const updateUser = useCallback(
+    (patch: Partial<NsUser>) => {
+      setUser((prev) => {
+        if (!prev) return prev;
+        const ext = settingsRef.current.extendedLevelEnabled;
+        const nextCoin = typeof patch.coin === 'number' ? patch.coin : prev.coin;
+        const prevLv = computeLevelInfo(prev.coin, prev.rank, ext).displayLevel;
+        const nextInfo = computeLevelInfo(nextCoin, patch.rank ?? prev.rank, ext);
+        if (typeof patch.coin === 'number' && nextInfo.displayLevel > prevLv) {
+          pushToast(
+            `恭喜升级至 Lv${nextInfo.displayLevel}${nextInfo.isExtended ? `（超越官方 Lv${OFFICIAL_MAX_LEVEL} 上限）` : ''}！`,
+            'success'
+          );
+        }
+        return {
+          ...prev,
+          ...patch,
+          rank: typeof patch.coin === 'number' ? nextInfo.officialLevel : (patch.rank ?? prev.rank),
+        };
+      });
+    },
+    [pushToast]
+  );
+
+  const handleRecordHistory = useCallback((item: Omit<ReadingHistoryItem, 'visitedAt'>) => {
+    setReadingHistory(recordReadingHistory(item));
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    setReadingHistory(clearReadingHistory());
   }, []);
 
   // Sync HTML classes (active / tier3 / page-specific tier3 class / ad-block)
@@ -554,13 +615,84 @@ export function App() {
     [searchQuery, initial.tier3]
   );
 
-  // If landed directly on /post-*, /space/*, /notification, /credit, etc. (where mainView === 'feed'), load background home feed once
+  // Hot List loader — 0ms cache hit, multi-page native aggregation with clean skeleton on miss
+  const loadHot = useCallback(
+    async (
+      cat: string,
+      pages: number,
+      mode: HotSortMode,
+      options?: { force?: boolean; pushUrl?: boolean }
+    ) => {
+      hotAbortRef.current?.abort();
+      const reqId = ++hotReqIdRef.current;
+      const effectiveMode: HotSortMode = mode === 'award' ? 'award' : 'composite';
+      const hotKey = `${effectiveMode === 'award' ? 'award' : cat}|${pages}`;
+      lastCanvasUrlRef.current = '/#hot';
+      if (options?.pushUrl && !initial.tier3) {
+        history.pushState({ nsApple: true, type: 'feed', cat: 'hot' }, '', '/#hot');
+      }
+      setHotError(null);
+      setSelectedIndex(-1);
+
+      if (!options?.force) {
+        const cached = peekCachedHotList(cat, pages, effectiveMode);
+        if (cached) {
+          setHotItems(cached.items);
+          setHotSampledCount(cached.sampledCount);
+          setHotFetchedAt(cached.fetchedAt);
+          if (cached.categories && cached.categories.length > 0) setCategories(cached.categories);
+          setLoadedHotKey(hotKey);
+          setHotLoading(false);
+          return;
+        }
+      }
+
+      setHotItems([]);
+      setHotSampledCount(0);
+      setLoadedHotKey('');
+      setHotLoading(true);
+
+      const controller = new AbortController();
+      hotAbortRef.current = controller;
+
+      try {
+        const res = await fetchHotList({
+          category: cat,
+          pages,
+          mode: effectiveMode,
+          force: options?.force,
+          signal: controller.signal,
+        });
+        if (reqId !== hotReqIdRef.current) return;
+        setHotItems(res.items);
+        setHotSampledCount(res.sampledCount);
+        setHotFetchedAt(res.fetchedAt);
+        if (res.categories && res.categories.length > 0) setCategories(res.categories);
+        setLoadedHotKey(hotKey);
+      } catch (e) {
+        if (reqId !== hotReqIdRef.current || isAbortError(e)) return;
+        setHotError(e instanceof Error ? e.message : '加载热榜失败');
+      } finally {
+        if (reqId === hotReqIdRef.current) {
+          setHotLoading(false);
+        }
+      }
+    },
+    [initial.tier3]
+  );
+
+  // If landed directly on /post-*, /space/*, /notification, /credit, /#hot, etc. (where mainView === 'feed'), load initial feed/hot once
   useEffect(() => {
     if (!initial.tier3 && initial.mainView === 'feed' && !initialListParsed && settings.enabled) {
-      void loadFeed(initial.category, initial.sort, { query: initial.searchQuery });
+      if (initial.category === 'hot') {
+        void loadHot('all', 4, 'composite');
+      } else {
+        void loadFeed(initial.category, initial.sort, { query: initial.searchQuery });
+      }
     }
     return () => {
       feedAbortRef.current?.abort();
+      hotAbortRef.current?.abort();
     };
   }, []);
 
@@ -597,7 +729,7 @@ export function App() {
   const handleSelectCategory = useCallback(
     (cat: string) => {
       if (initial.tier3) {
-        location.href = cat === 'all' ? '/' : cat === 'award' ? '/award' : `/categories/${cat}`;
+        location.href = cat === 'all' ? '/' : cat === 'hot' ? '/#hot' : cat === 'award' ? '/award' : `/categories/${cat}`;
         return;
       }
       setActiveView('feed');
@@ -606,9 +738,43 @@ export function App() {
       setInboxState((s) => ({ ...s, open: false }));
       setSpaceState((s) => ({ ...s, uid: null }));
       setAssetTab(null);
-      void loadFeed(cat, sort, { pushUrl: true });
+      if (cat === 'hot') {
+        void loadHot(hotCategoryFilter, hotPages, hotSort, { pushUrl: true });
+      } else {
+        void loadFeed(cat, sort, { pushUrl: true });
+      }
     },
-    [initial.tier3, sort, loadFeed]
+    [initial.tier3, sort, loadFeed, loadHot, hotCategoryFilter, hotPages, hotSort]
+  );
+
+  const handleChangeHotSort = useCallback(
+    (nextMode: HotSortMode) => {
+      const prevWasAward = hotSort === 'award';
+      const nextIsAward = nextMode === 'award';
+      setHotSort(nextMode);
+      if (prevWasAward !== nextIsAward) {
+        void loadHot(hotCategoryFilter, hotPages, nextMode);
+      }
+    },
+    [hotSort, hotCategoryFilter, hotPages, loadHot]
+  );
+
+  const handleChangeHotCategory = useCallback(
+    (nextCat: string) => {
+      setHotCategoryFilter(nextCat);
+      if (hotSort !== 'award') {
+        void loadHot(nextCat, hotPages, hotSort);
+      }
+    },
+    [hotSort, hotPages, loadHot]
+  );
+
+  const handleChangeHotPages = useCallback(
+    (nextPages: number) => {
+      setHotPages(nextPages);
+      void loadHot(hotCategoryFilter, nextPages, hotSort);
+    },
+    [hotCategoryFilter, hotSort, loadHot]
   );
 
   const handleOpenCommunity = useCallback(
@@ -822,19 +988,31 @@ export function App() {
         if (r.category !== activeCategory || (r.searchQuery || '') !== searchQuery) {
           setActiveCategory(r.category);
           setSearchQuery(r.searchQuery || '');
-          void loadFeed(r.category, r.sort, { query: r.searchQuery });
+          if (r.category === 'hot') {
+            void loadHot(hotCategoryFilter, hotPages, hotSort);
+          } else {
+            void loadFeed(r.category, r.sort, { query: r.searchQuery });
+          }
         }
       }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [activeCategory, searchQuery, loadFeed]);
+  }, [activeCategory, searchQuery, loadFeed, loadHot, hotCategoryFilter, hotPages, hotSort]);
+
+  // Active ordered list for PostSheet prev/next navigation and J/K/Enter selection
+  const navFeedList = useMemo<NsPostListItem[]>(() => {
+    if (activeCategory === 'hot') {
+      return sortHotItems(hotItems, hotSort, hotCategoryFilter);
+    }
+    return feedItems;
+  }, [activeCategory, hotItems, hotSort, hotCategoryFilter, feedItems]);
 
   // Global keyboard shortcuts
   const activePostIndex = useMemo(() => {
     if (!activePost) return -1;
-    return feedItems.findIndex((it) => it.postId === activePost.postId);
-  }, [activePost, feedItems]);
+    return navFeedList.findIndex((it) => it.postId === activePost.postId);
+  }, [activePost, navFeedList]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -908,14 +1086,29 @@ export function App() {
 
       if (e.key === 'j' || e.key === 'J') {
         e.preventDefault();
-        setSelectedIndex((i) => Math.min(feedItems.length - 1, i + 1));
+        setSelectedIndex((i) => Math.min(navFeedList.length - 1, i + 1));
       } else if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         setSelectedIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === 'Enter' && selectedIndex >= 0 && feedItems[selectedIndex]) {
+      } else if (e.key === 'Enter' && selectedIndex >= 0 && navFeedList[selectedIndex]) {
         e.preventDefault();
-        const item = feedItems[selectedIndex];
+        const item = navFeedList[selectedIndex];
         handleOpenPost(item.postId, item.title);
+      } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setFocusFilterTick((t) => t + 1);
+      } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        handleSelectCategory('hot');
+      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        if (activeCategory === 'hot') {
+          invalidateCache('hot:');
+          void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+        } else {
+          invalidateCache('feed:');
+          void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -923,6 +1116,12 @@ export function App() {
   }, [
     settings.enabled,
     activeView,
+    activeCategory,
+    sort,
+    searchQuery,
+    hotCategoryFilter,
+    hotPages,
+    hotSort,
     lightbox,
     transferState.open,
     spotlightOpen,
@@ -932,7 +1131,7 @@ export function App() {
     inboxState.open,
     assetTab,
     activePost,
-    feedItems,
+    navFeedList,
     selectedIndex,
     updateSettings,
     pushToast,
@@ -942,6 +1141,9 @@ export function App() {
     handleCloseAssets,
     restoreCanvasUrlIfNeeded,
     handleOpenPost,
+    handleSelectCategory,
+    loadFeed,
+    loadHot,
   ]);
 
   // Keep identity stable via feedItemsRef so loadMoreFeed never causes PostSheet to re-fetch!
@@ -995,7 +1197,11 @@ export function App() {
   }
 
   const currentFeedKey = makeFeedKey(activeCategory, sort, searchQuery);
-  const feedIsStale = feedLoading || (loadedFeedKey !== currentFeedKey && !feedError);
+  const currentHotKey = `${hotSort === 'award' ? 'award' : hotCategoryFilter}|${hotPages}`;
+  const isHotCategory = activeCategory === 'hot';
+  const feedIsStale = isHotCategory
+    ? hotLoading || (loadedHotKey !== currentHotKey && !hotError)
+    : feedLoading || (loadedFeedKey !== currentFeedKey && !feedError);
   const tier3Label =
     initial.tier3Kind === 'setting'
       ? '账号设置'
@@ -1047,21 +1253,36 @@ export function App() {
             categories={categories}
             searchQuery={searchQuery}
             items={feedItems}
+            hotItems={hotItems}
+            hotSort={hotSort}
+            hotCategoryFilter={hotCategoryFilter}
+            hotPages={hotPages}
+            hotSampledCount={hotSampledCount}
+            hotFetchedAt={hotFetchedAt}
             rotateTopics={rotateTopics}
-            loading={feedLoading || feedIsStale}
+            loading={isHotCategory ? hotLoading || feedIsStale : feedLoading || feedIsStale}
             loadingMore={feedLoadingMore}
-            hasMore={feedPage < feedMaxPage}
-            error={feedError}
+            hasMore={!isHotCategory && feedPage < feedMaxPage}
+            error={isHotCategory ? hotError : feedError}
             sort={sort}
             selectedIndex={selectedIndex}
             activePostId={activePost?.postId ?? null}
             readMap={readMap}
             officialBlockedNames={officialBlockedNames}
             settings={settings}
+            focusFilterTick={focusFilterTick}
             onChangeSort={handleChangeSort}
+            onChangeHotSort={handleChangeHotSort}
+            onChangeHotCategory={handleChangeHotCategory}
+            onChangeHotPages={handleChangeHotPages}
             onRefresh={() => {
-              invalidateCache('feed:');
-              void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
+              if (isHotCategory) {
+                invalidateCache('hot:');
+                void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+              } else {
+                invalidateCache('feed:');
+                void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
+              }
             }}
             onLoadMore={() => void loadMoreFeed()}
             onSearchPosts={handleSearchPosts}
@@ -1081,6 +1302,7 @@ export function App() {
             initialRulingId={rulingId}
             categories={categories}
             user={user}
+            extendedLevelEnabled={settings.extendedLevelEnabled}
             onChangeView={handleOpenCommunity}
             onBackToFeed={handleBackToFeed}
             onOpenPost={handleOpenPost}
@@ -1101,16 +1323,16 @@ export function App() {
         user={user}
         settings={settings}
         canPrev={activeView === 'feed' && activePostIndex > 0}
-        canNext={activeView === 'feed' && activePostIndex >= 0 && activePostIndex < feedItems.length - 1}
+        canNext={activeView === 'feed' && activePostIndex >= 0 && activePostIndex < navFeedList.length - 1}
         onPrevPost={() => {
           if (activePostIndex > 0) {
-            const p = feedItems[activePostIndex - 1];
+            const p = navFeedList[activePostIndex - 1];
             handleOpenPost(p.postId, p.title);
           }
         }}
         onNextPost={() => {
-          if (activePostIndex >= 0 && activePostIndex < feedItems.length - 1) {
-            const p = feedItems[activePostIndex + 1];
+          if (activePostIndex >= 0 && activePostIndex < navFeedList.length - 1) {
+            const p = navFeedList[activePostIndex + 1];
             handleOpenPost(p.postId, p.title);
           }
         }}
@@ -1140,6 +1362,8 @@ export function App() {
         }}
         onOpenLightbox={(images, index) => setLightbox({ images, index })}
         onMarkRead={handleMarkRead}
+        onRecordHistory={handleRecordHistory}
+        onToggleExpanded={(nextExpanded) => updateSettings({ postSheetExpanded: nextExpanded })}
         onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
         onUpdateUser={updateUser}
         onBlockUser={handleBlockUserLocal}
@@ -1168,6 +1392,7 @@ export function App() {
         uid={spaceState.uid}
         initialTab={spaceState.tab}
         me={user}
+        extendedLevelEnabled={settings.extendedLevelEnabled}
         onClose={handleCloseSpace}
         onOpenPost={handleOpenPost}
         onMessageUser={(uid) => {
@@ -1187,6 +1412,7 @@ export function App() {
         tab={assetTab}
         initialFansType={fansSubTab}
         user={user}
+        extendedLevelEnabled={settings.extendedLevelEnabled}
         onChangeTab={(tab) => handleOpenAssets(tab)}
         onClose={handleCloseAssets}
         onOpenSpace={(uid) => handleOpenSpace(uid)}
@@ -1216,22 +1442,27 @@ export function App() {
           if (pid) {
             handleOpenPost(pid);
           } else if (!initial.tier3 && activeView === 'feed') {
-            void loadFeed(activeCategory, sort, { force: true });
+            if (isHotCategory) void loadHot(hotCategoryFilter, hotPages, hotSort, { force: true });
+            else void loadFeed(activeCategory, sort, { force: true });
           }
         }}
         onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
         onToast={pushToast}
       />
 
-      {/* macOS Spotlight Search & Command Modal */}
+      {/* macOS Spotlight Fuzzy Search & Command Modal */}
       <Spotlight
         open={spotlightOpen}
         categories={categories}
+        feedItems={feedItems}
+        hotItems={hotItems}
+        readingHistory={readingHistory}
         user={user}
         settings={settings}
         isTier3={initial.tier3}
         onClose={() => setSpotlightOpen(false)}
         onSearchPosts={handleSearchPosts}
+        onOpenPost={handleOpenPost}
         onSelectCategory={handleSelectCategory}
         onOpenCommunity={handleOpenCommunity}
         onOpenSpace={handleOpenSpace}
@@ -1246,6 +1477,8 @@ export function App() {
         onChangeTheme={(theme) => updateSettings({ theme })}
         onToggleSetting={updateSettings}
         onToggleOriginal={() => updateSettings({ enabled: false })}
+        onUpdateUser={updateUser}
+        onClearHistory={handleClearHistory}
         onToast={pushToast}
       />
 
@@ -1257,8 +1490,10 @@ export function App() {
         isAdmin={user?.isAdmin}
         settings={settings}
         officialBlockedCount={officialBlockedNames.size}
+        readingHistoryCount={readingHistory.length}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
+        onClearHistory={handleClearHistory}
         onToast={pushToast}
       />
 

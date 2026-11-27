@@ -314,8 +314,25 @@ export interface NsPageConfig {
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type SortMode = 'replyTime' | 'postTime';
+export type HotSortMode = 'composite' | 'comments' | 'views' | 'award';
+export type ExportMdMode = 'op' | 'op-replies' | 'all';
 export type MainViewKind = 'feed' | 'ruling' | 'providers' | 'friends' | 'members';
 export type SpaceTab = 'discussions' | 'comments' | 'collections';
+
+export interface NsHotPostItem extends NsPostListItem {
+  heatScore: number;
+  rankNo?: number;
+}
+
+export interface ReadingHistoryItem {
+  postId: number;
+  title: string;
+  authorName: string;
+  authorUid: number;
+  categoryKey: string;
+  categoryName: string;
+  visitedAt: number;
+}
 
 export interface KeywordFilterRule {
   id: string;
@@ -335,6 +352,10 @@ export interface AppleUiSettings {
   hideReadPosts: boolean;
   showSignatures: boolean;
   autoFoldLongCode: boolean;
+  showTopBarLevel: boolean;
+  extendedLevelEnabled: boolean;
+  defaultMdExportMode: ExportMdMode;
+  postSheetExpanded: boolean;
   keywordFilters: KeywordFilterRule[];
   blockedUsersLocal: string[];
   nodeImageApiKey: string;

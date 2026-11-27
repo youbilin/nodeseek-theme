@@ -354,3 +354,56 @@ export const IconCode = ({ size = 15, class: cls }: IconProps) =>
       <polyline points="8 6 2 12 8 18" />
     </>
   ), cls);
+
+export const IconDownload = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </>
+  ), cls);
+
+export const IconFileText = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
+      <line x1="10" y1="9" x2="8" y2="9" />
+    </>
+  ), cls);
+
+export const IconTrending = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+      <polyline points="16 7 22 7 22 13" />
+    </>
+  ), cls);
+
+export const IconHistory = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </>
+  ), cls);
+
+export const IconArrowUp = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M12 19V5" />
+      <path d="m5 12 7-7 7 7" />
+    </>
+  ), cls);
+
+export const IconArrowDown = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M12 5v14" />
+      <path d="m19 12-7 7-7-7" />
+    </>
+  ), cls);

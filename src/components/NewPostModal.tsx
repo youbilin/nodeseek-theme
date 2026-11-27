@@ -86,6 +86,7 @@ export function NewPostModal({
       const validDefault =
         defaultCategory &&
         defaultCategory !== 'all' &&
+        defaultCategory !== 'hot' &&
         defaultCategory !== 'award' &&
         defaultCategory !== 'search'
           ? defaultCategory

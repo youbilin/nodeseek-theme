@@ -1,4 +1,9 @@
-import type { AppleUiSettings, KeywordFilterRule } from '../types/nodeseek';
+import type {
+  AppleUiSettings,
+  ExportMdMode,
+  KeywordFilterRule,
+  ReadingHistoryItem,
+} from '../types/nodeseek';
 
 declare function GM_getValue<T>(key: string, defaultValue: T): T;
 declare function GM_setValue<T>(key: string, value: T): void;
@@ -7,9 +12,14 @@ declare function GM_deleteValue(key: string): void;
 const SETTINGS_KEY = 'ns_apple_settings_v1';
 const READ_MAP_KEY = 'ns_apple_read_map_v1';
 const DRAFTS_KEY = 'ns_apple_drafts_v1';
+const HISTORY_KEY = 'ns_apple_history_v1';
+const CHECKIN_DATE_KEY = 'ns_apple_checkin_date_v1';
+
+const LEGACY_V113_NAV_KEYS = ['all', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
 
 export const DEFAULT_PRIMARY_NAV_KEYS = [
   'all',
+  'hot',
   'daily',
   'tech',
   'info',
@@ -28,6 +38,10 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   hideReadPosts: false,
   showSignatures: false,
   autoFoldLongCode: true,
+  showTopBarLevel: true,
+  extendedLevelEnabled: true,
+  defaultMdExportMode: 'op-replies',
+  postSheetExpanded: false,
   keywordFilters: [],
   blockedUsersLocal: [],
   nodeImageApiKey: '',
@@ -70,6 +84,16 @@ function gmSet<T>(key: string, value: T): void {
   }
 }
 
+function isExactLegacyDefaultNav(keys: string[]): boolean {
+  if (keys.length !== LEGACY_V113_NAV_KEYS.length) return false;
+  return keys.every((k, i) => k === LEGACY_V113_NAV_KEYS[i]);
+}
+
+function normalizeMdMode(v: unknown): ExportMdMode {
+  if (v === 'op' || v === 'op-replies' || v === 'all') return v;
+  return DEFAULT_SETTINGS.defaultMdExportMode;
+}
+
 export function loadSettings(): AppleUiSettings {
   const saved = gmGet<Partial<AppleUiSettings>>(SETTINGS_KEY, {});
   const cleanedNavKeys = Array.isArray(saved.primaryNavKeys)
@@ -82,10 +106,17 @@ export function loadSettings(): AppleUiSettings {
         )
       )
     : [];
+
+  const resolvedNavKeys =
+    cleanedNavKeys.length === 0 || isExactLegacyDefaultNav(cleanedNavKeys)
+      ? [...DEFAULT_PRIMARY_NAV_KEYS]
+      : cleanedNavKeys;
+
   return {
     ...DEFAULT_SETTINGS,
     ...saved,
-    primaryNavKeys: cleanedNavKeys.length > 0 ? cleanedNavKeys : [...DEFAULT_PRIMARY_NAV_KEYS],
+    primaryNavKeys: resolvedNavKeys,
+    defaultMdExportMode: normalizeMdMode(saved.defaultMdExportMode),
     keywordFilters: Array.isArray(saved.keywordFilters)
       ? saved.keywordFilters.filter((r): r is KeywordFilterRule => Boolean(r && r.pattern))
       : [],
@@ -122,6 +153,57 @@ export function markPostRead(postId: number, commentsCount: number): Record<stri
   return map;
 }
 
+/* ── Reading History (Latest 80 Visited Posts) ────────────────────────────── */
+const MAX_HISTORY_ITEMS = 80;
+
+export function loadReadingHistory(): ReadingHistoryItem[] {
+  const raw = gmGet<unknown>(HISTORY_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (it): it is ReadingHistoryItem =>
+      Boolean(it && typeof it === 'object' && typeof (it as ReadingHistoryItem).postId === 'number' && (it as ReadingHistoryItem).title)
+  );
+}
+
+export function recordReadingHistory(item: Omit<ReadingHistoryItem, 'visitedAt'>): ReadingHistoryItem[] {
+  if (!item.postId || !item.title.trim()) return loadReadingHistory();
+  const prev = loadReadingHistory().filter((x) => x.postId !== item.postId);
+  const next: ReadingHistoryItem[] = [
+    { ...item, visitedAt: Date.now() },
+    ...prev,
+  ].slice(0, MAX_HISTORY_ITEMS);
+  gmSet(HISTORY_KEY, next);
+  return next;
+}
+
+export function clearReadingHistory(): ReadingHistoryItem[] {
+  gmSet(HISTORY_KEY, []);
+  return [];
+}
+
+/* ── Daily Check-in Indicator (Beijing Time UTC+8) ────────────────────────── */
+export function getBeijingDateKey(now = Date.now()): string {
+  const bj = new Date(now + 8 * 3600_000);
+  const y = bj.getUTCFullYear();
+  const m = String(bj.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(bj.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function hasCheckedInToday(uid?: number): boolean {
+  if (!uid) return false;
+  const map = gmGet<Record<string, string>>(CHECKIN_DATE_KEY, {});
+  return map[String(uid)] === getBeijingDateKey();
+}
+
+export function markCheckedInToday(uid?: number): void {
+  if (!uid) return;
+  const map = gmGet<Record<string, string>>(CHECKIN_DATE_KEY, {});
+  map[String(uid)] = getBeijingDateKey();
+  gmSet(CHECKIN_DATE_KEY, map);
+}
+
+/* ── Composer Drafts ──────────────────────────────────────────────────────── */
 export function loadDraft(key: string): string {
   const all = gmGet<Record<string, { text: string; ts: number }>>(DRAFTS_KEY, {});
   return all[key]?.text || '';
