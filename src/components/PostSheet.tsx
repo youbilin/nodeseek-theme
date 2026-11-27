@@ -57,6 +57,7 @@ import {
   IconFileText,
   IconFlame,
   IconLink,
+  IconLock,
   IconPin,
   IconQuote,
   IconRefresh,
@@ -1351,8 +1352,23 @@ export function PostSheet({
 
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                       {activePost.award > 0 && <span class="ns-micro-badge is-award">精华</span>}
-                      {activePost.rank > 0 && <span class="ns-micro-badge is-lock">Lv{activePost.rank} 可见</span>}
-                      {activePost.locked > 0 && <span class="ns-micro-badge is-lock">已锁定</span>}
+                      {activePost.rank >= 255 ? (
+                        <span class="ns-micro-badge is-private" title="私有帖子（仅作者与管理员可见）">
+                          <IconLock size={10} />
+                          <span>私有</span>
+                        </span>
+                      ) : activePost.rank > 0 ? (
+                        <span class="ns-micro-badge is-rank-limit" title={`阅读权限限制：Lv${activePost.rank} 及以上可见`}>
+                          <IconLock size={10} />
+                          <span>Lv{activePost.rank} 可见</span>
+                        </span>
+                      ) : null}
+                      {activePost.locked > 0 && (
+                        <span class="ns-micro-badge is-lock">
+                          <IconLock size={10} />
+                          <span>已锁定</span>
+                        </span>
+                      )}
                     </div>
                   </div>
 

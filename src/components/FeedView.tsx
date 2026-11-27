@@ -32,6 +32,7 @@ import {
   IconFlame,
   IconGift,
   IconGlobe,
+  IconLock,
   IconRefresh,
   IconSearch,
   IconTrending,
@@ -763,9 +764,22 @@ export function FeedView({
                         </span>
                       )}
                       {item.isAward && <span class="ns-micro-badge is-award">精华</span>}
-                      {item.isLocked && <span class="ns-micro-badge is-lock">锁定</span>}
-                      {item.rankLimit ? (
-                        <span class="ns-micro-badge is-lock">Lv{item.rankLimit}</span>
+                      {item.isLocked && (
+                        <span class="ns-micro-badge is-lock" title="该帖子已锁定，暂不支持回复">
+                          <IconLock size={10} />
+                          <span>锁定</span>
+                        </span>
+                      )}
+                      {item.rankLimit && item.rankLimit >= 255 ? (
+                        <span class="ns-micro-badge is-private" title="该帖子已被作者设为私有">
+                          <IconLock size={10} />
+                          <span>私有</span>
+                        </span>
+                      ) : item.rankLimit ? (
+                        <span class="ns-micro-badge is-rank-limit" title={`需要 Lv${item.rankLimit} 及以上权限阅读`}>
+                          <IconLock size={10} />
+                          <span>Lv{item.rankLimit}</span>
+                        </span>
                       ) : null}
                       <span>{item.title}</span>
                     </h2>

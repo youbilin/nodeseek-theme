@@ -280,6 +280,36 @@ export interface NsMemberCardItem {
   followed?: boolean;
 }
 
+export interface NsSpaceDiscussionItem {
+  post_id: number;
+  title: string;
+  rank?: number;
+  category?: string;
+  created_at?: string;
+  views?: number;
+  comments?: number;
+}
+
+export interface NsSpaceCommentItem {
+  comment_id?: number;
+  post_id: number;
+  floor_id: number;
+  title: string;
+  text: string;
+  rank?: number;
+  created_at?: string;
+}
+
+export interface NsSpaceCollectionItem {
+  post_id: number;
+  title: string;
+  rank?: number;
+  category?: string;
+  created_at?: string;
+  author?: string;
+  author_id?: number;
+}
+
 export interface NsSpaceProfile {
   member_id: number;
   member_name: string;

@@ -996,6 +996,7 @@
 .ns-micro-badge {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   padding: 1px 6px;
   border-radius: 5px;
   font-size: 11px;
@@ -1018,6 +1019,47 @@
 .ns-micro-badge.is-lock {
   background: var(--ns-bg-seg-track);
   color: var(--ns-text-tertiary);
+}
+
+.ns-micro-badge.is-rank-limit {
+  background: rgba(217, 72, 15, 0.09);
+  color: #c2410c;
+}
+
+#ns-apple-root[data-theme="dark"] .ns-micro-badge.is-rank-limit {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fb923c;
+}
+
+.ns-micro-badge.is-private {
+  background: var(--ns-danger-soft);
+  color: var(--ns-danger);
+}
+
+/* SpaceSheet list rows: clean flush dividers + locked private styling */
+.ns-space-row {
+  padding: 11px 14px;
+  gap: 10px;
+}
+
+.ns-space-row + .ns-space-row::before {
+  left: 14px;
+  right: 14px;
+}
+
+.ns-space-row.is-private-locked {
+  opacity: 0.72;
+}
+
+.ns-space-row.is-private-locked .ns-post-title {
+  color: var(--ns-text-secondary);
+}
+
+.ns-space-post-id {
+  font-size: 11px;
+  color: var(--ns-text-tertiary);
+  opacity: 0.75;
+  flex-shrink: 0;
 }
 
 .ns-micro-badge.is-lottery {
@@ -1236,6 +1278,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  contain: layout style;
   opacity: 0;
   /* Translate by full viewport width so even centered/expanded sheets slide 100% offscreen on 1080p/2K/4K */
   transform: translate3d(calc(100vw + 48px), 0, 0);
@@ -1243,7 +1286,7 @@
     opacity var(--ns-dur-sheet-out) ease,
     width var(--ns-dur-sheet-in) var(--ns-ease-spring),
     right var(--ns-dur-sheet-in) var(--ns-ease-spring);
-  will-change: transform;
+  will-change: transform, opacity;
 }
 
 .ns-sheet-layer.is-open .ns-sheet-panel {

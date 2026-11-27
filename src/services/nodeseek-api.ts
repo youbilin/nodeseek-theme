@@ -19,6 +19,9 @@ import type {
   NsProviderItem,
   NsRotateTopic,
   NsRulingItem,
+  NsSpaceCollectionItem,
+  NsSpaceCommentItem,
+  NsSpaceDiscussionItem,
   NsSpaceProfile,
   NsStardustRow,
   NsTodayProgress,
@@ -312,6 +315,15 @@ async function fetchDoc(
       throw new Error('CF_CHALLENGE');
     }
     if (!res.ok) {
+      if (res.status === 404) {
+        const errHtml = await res.text().catch(() => '');
+        if (errHtml.includes('设为私有') || errHtml.includes('没有阅读权限')) {
+          throw new Error('本帖已被作者设为私有，您没有阅读权限');
+        }
+        if (errHtml.includes('等级') || errHtml.includes('权限')) {
+          throw new Error('阅读权限不足，需要更高等级才能查看');
+        }
+      }
       throw new Error(`HTTP ${res.status}`);
     }
     const html = await res.text();
@@ -1421,45 +1433,93 @@ export async function apiSendMessage(
 }
 
 /* ── User Space, Follow, Progress, Attendance, Credit, Stardust, Blocklist ── */
-export async function apiUserInfo(uid: number): Promise<NsSpaceProfile | null> {
+export function peekCachedUserInfo(uid: number): NsSpaceProfile | null {
+  return cacheGet<NsSpaceProfile>(`space:profile:${uid}`);
+}
+
+export async function apiUserInfo(uid: number, force = false): Promise<NsSpaceProfile | null> {
+  const key = `space:profile:${uid}`;
+  if (!force) {
+    const cached = cacheGet<NsSpaceProfile>(key);
+    if (cached) return cached;
+  }
   const res = await fetchJson<{ success?: boolean; detail?: NsSpaceProfile; data?: NsSpaceProfile } & Partial<NsSpaceProfile>>(
     `/api/account/getInfo/${uid}`
   );
   const p = res.detail || res.data || (res.member_id ? (res as NsSpaceProfile) : null);
-  if (p) seedFromSpaceProfile(p);
+  if (p) {
+    cacheSet(key, p, 90_000);
+    seedFromSpaceProfile(p);
+  }
   return p || null;
+}
+
+export function peekCachedUserDiscussions(uid: number, page = 1): NsSpaceDiscussionItem[] | null {
+  return cacheGet<NsSpaceDiscussionItem[]>(`space:disc:${uid}:${page}`);
 }
 
 export async function apiUserDiscussions(
   uid: number,
-  page = 1
-): Promise<Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>> {
+  page = 1,
+  force = false
+): Promise<NsSpaceDiscussionItem[]> {
+  const key = `space:disc:${uid}:${page}`;
+  if (!force) {
+    const cached = cacheGet<NsSpaceDiscussionItem[]>(key);
+    if (cached) return cached;
+  }
   const res = await fetchJson<{
     success: boolean;
-    discussions?: Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>;
+    discussions?: NsSpaceDiscussionItem[];
   }>(`/api/content/list-discussions?uid=${uid}&page=${page}`);
-  return res.discussions || [];
+  const list = res.discussions || [];
+  cacheSet(key, list, 60_000);
+  return list;
+}
+
+export function peekCachedUserComments(uid: number, page = 1): NsSpaceCommentItem[] | null {
+  return cacheGet<NsSpaceCommentItem[]>(`space:comm:${uid}:${page}`);
 }
 
 export async function apiUserComments(
   uid: number,
-  page = 1
-): Promise<Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>> {
+  page = 1,
+  force = false
+): Promise<NsSpaceCommentItem[]> {
+  const key = `space:comm:${uid}:${page}`;
+  if (!force) {
+    const cached = cacheGet<NsSpaceCommentItem[]>(key);
+    if (cached) return cached;
+  }
   const res = await fetchJson<{
     success: boolean;
-    comments?: Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>;
+    comments?: NsSpaceCommentItem[];
   }>(`/api/content/list-comments?uid=${uid}&page=${page}`);
-  return res.comments || [];
+  const list = res.comments || [];
+  cacheSet(key, list, 60_000);
+  return list;
+}
+
+export function peekCachedUserCollections(page = 1): NsSpaceCollectionItem[] | null {
+  return cacheGet<NsSpaceCollectionItem[]>(`space:col:${page}`);
 }
 
 export async function apiUserCollections(
-  page = 1
-): Promise<Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string; author_id?: number }>> {
+  page = 1,
+  force = false
+): Promise<NsSpaceCollectionItem[]> {
+  const key = `space:col:${page}`;
+  if (!force) {
+    const cached = cacheGet<NsSpaceCollectionItem[]>(key);
+    if (cached) return cached;
+  }
   const res = await fetchJson<{
     success: boolean;
-    collections?: Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string; author_id?: number }>;
+    collections?: NsSpaceCollectionItem[];
   }>(`/api/statistics/list-collection?page=${page}`);
-  return res.collections || [];
+  const list = res.collections || [];
+  cacheSet(key, list, 60_000);
+  return list;
 }
 
 export async function apiToggleFollow(

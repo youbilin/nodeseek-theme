@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { NsSpaceProfile, NsUser, SpaceTab } from '../types/nodeseek';
+import type {
+  NsSpaceCollectionItem,
+  NsSpaceCommentItem,
+  NsSpaceDiscussionItem,
+  NsSpaceProfile,
+  NsUser,
+  SpaceTab,
+} from '../types/nodeseek';
 import type { AssetTab } from './TopBar';
 import {
   apiToggleFollow,
@@ -8,10 +15,23 @@ import {
   apiUserDiscussions,
   apiUserInfo,
   formatRelativeTime,
+  peekCachedUserCollections,
+  peekCachedUserComments,
+  peekCachedUserDiscussions,
+  peekCachedUserInfo,
+  prefetchPostPage,
 } from '../services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import { getRoleTagClass } from '../services/user-badges';
-import { IconClose, IconExchange, IconExternal, IconMessage, IconSettings, IconSparkles } from './Icons';
+import {
+  IconClose,
+  IconExchange,
+  IconExternal,
+  IconLock,
+  IconMessage,
+  IconSettings,
+  IconSparkles,
+} from './Icons';
 
 interface SpaceSheetProps {
   uid: number | null;
@@ -24,6 +44,38 @@ interface SpaceSheetProps {
   onTransferUser: (uid: number, name?: string) => void;
   onOpenAssets: (tab: AssetTab) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+function renderRankPermissionBadge(
+  rank: number | undefined,
+  options: { isOwner: boolean; myOfficialRank: number }
+) {
+  if (!rank || rank <= 0) return null;
+  if (rank >= 255) {
+    return (
+      <span
+        class="ns-micro-badge is-private"
+        title={options.isOwner ? '私有帖子（仅自己与管理员可见）' : '该帖已被作者设为私有，仅作者可见'}
+      >
+        <IconLock size={10} />
+        <span>私有</span>
+      </span>
+    );
+  }
+  const lockedForMe = !options.isOwner && options.myOfficialRank < rank;
+  return (
+    <span
+      class={`ns-micro-badge ${lockedForMe ? 'is-private' : 'is-rank-limit'}`}
+      title={
+        lockedForMe
+          ? `需要 Lv${rank} 及以上权限阅读（当前 Lv${options.myOfficialRank}）`
+          : `阅读权限限制：Lv${rank} 及以上可见`
+      }
+    >
+      <IconLock size={10} />
+      <span>Lv{rank}</span>
+    </span>
+  );
 }
 
 export function SpaceSheet({
@@ -40,18 +92,27 @@ export function SpaceSheet({
 }: SpaceSheetProps) {
   const [profile, setProfile] = useState<NsSpaceProfile | null>(null);
   const [tab, setTab] = useState<SpaceTab>(initialTab);
-  const [discussions, setDiscussions] = useState<Array<{ post_id: number; title: string; category: string; created_at: string; views?: number; comments?: number }>>([]);
-  const [comments, setComments] = useState<Array<{ comment_id: number; post_id: number; floor_id: number; title: string; text: string; created_at: string }>>([]);
-  const [collections, setCollections] = useState<Array<{ post_id: number; title: string; category?: string; created_at?: string; author?: string }>>([]);
+  const [discussions, setDiscussions] = useState<NsSpaceDiscussionItem[]>([]);
+  const [comments, setComments] = useState<NsSpaceCommentItem[]>([]);
+  const [collections, setCollections] = useState<NsSpaceCollectionItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadedListKey, setLoadedListKey] = useState('');
   const [page, setPage] = useState(1);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const hoverTimerRef = useRef<number | null>(null);
   const profileReqIdRef = useRef(0);
   const listReqIdRef = useRef(0);
 
   const isMe = Boolean(me && uid === me.member_id);
+  const myOfficialRank = me?.rank ?? 0;
+  const isMeAdmin = Boolean(me?.isAdmin);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid) {
@@ -69,13 +130,16 @@ export function SpaceSheet({
     const nextTab = initialTab === 'collections' && !isMe ? 'discussions' : initialTab;
     setTab(nextTab);
     setPage(1);
-    setProfile(null);
-    setDiscussions([]);
-    setComments([]);
-    setCollections([]);
-    setLoadedListKey('');
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
+    // 0ms synchronous cache hit when reopening a recently visited user profile
+    const cachedProfile = peekCachedUserInfo(uid);
+    if (cachedProfile) {
+      setProfile(cachedProfile);
+      return;
+    }
+
+    setProfile(null);
     const reqId = ++profileReqIdRef.current;
     apiUserInfo(uid)
       .then((p) => {
@@ -90,9 +154,36 @@ export function SpaceSheet({
     if (!uid) return;
     const key = `${uid}:${tab}:${page}`;
     const reqId = ++listReqIdRef.current;
-    setLoading(true);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
+    // 0ms synchronous cache hit for tab/page switches
+    if (tab === 'discussions') {
+      const cached = peekCachedUserDiscussions(uid, page);
+      if (cached) {
+        setDiscussions(cached);
+        setLoadedListKey(key);
+        setLoading(false);
+        return;
+      }
+    } else if (tab === 'comments') {
+      const cached = peekCachedUserComments(uid, page);
+      if (cached) {
+        setComments(cached);
+        setLoadedListKey(key);
+        setLoading(false);
+        return;
+      }
+    } else if (tab === 'collections' && isMe) {
+      const cached = peekCachedUserCollections(page);
+      if (cached) {
+        setCollections(cached);
+        setLoadedListKey(key);
+        setLoading(false);
+        return;
+      }
+    }
+
+    setLoading(true);
     const load = async () => {
       try {
         if (tab === 'discussions') {
@@ -143,6 +234,36 @@ export function SpaceSheet({
     }
   };
 
+  const handleOpenItem = (postId: number, title: string, rank?: number, floor?: number) => {
+    const isPrivateBlocked = Boolean(rank && rank >= 255 && !isMe && !isMeAdmin);
+    if (isPrivateBlocked) {
+      onToast('该帖子已被作者设为私有，仅作者本人可见', 'warning');
+      return;
+    }
+    if (rank && rank > 0 && rank < 255 && !isMe && !isMeAdmin && myOfficialRank < rank) {
+      onToast(`该帖子需要 Lv${rank} 及以上权限阅读`, 'warning');
+      return;
+    }
+    onClose();
+    onOpenPost(postId, title, floor);
+  };
+
+  const scheduleSpacePrefetch = (postId: number, rank?: number) => {
+    if (rank && rank >= 255 && !isMe && !isMeAdmin) return;
+    if (rank && rank > 0 && rank < 255 && !isMe && !isMeAdmin && myOfficialRank < rank) return;
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      prefetchPostPage(postId);
+    }, 100);
+  };
+
+  const cancelSpacePrefetch = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
   const joinDays = activeProfile?.created_at
     ? Math.max(1, Math.ceil((Date.now() - Date.parse(activeProfile.created_at)) / 86_400_000))
     : null;
@@ -154,6 +275,14 @@ export function SpaceSheet({
         : null,
     [activeProfile?.coin, activeProfile?.rank, extendedLevelEnabled]
   );
+
+  const currentItemsCount =
+    tab === 'discussions'
+      ? discussions.length
+      : tab === 'comments'
+        ? comments.length
+        : collections.length;
+  const hasNextPage = currentItemsCount >= 15;
 
   const isOpen = uid !== null;
 
@@ -376,25 +505,34 @@ export function SpaceSheet({
               <div class="ns-empty">暂无主题帖</div>
             ) : (
               <div class="ns-grouped-list">
-                {discussions.map((d) => (
-                  <div
-                    key={d.post_id}
-                    class="ns-post-row"
-                    style={{ padding: '11px 14px' }}
-                    onClick={() => {
-                      onClose();
-                      onOpenPost(d.post_id, d.title);
-                    }}
-                  >
-                    <div class="ns-post-body">
-                      <div class="ns-post-title" style={{ fontSize: '14px' }}>{d.title}</div>
-                      <div class="ns-post-meta ns-num" style={{ marginTop: '3px' }}>
-                        <span>{formatRelativeTime(d.created_at)}</span>
-                        {d.comments !== undefined && <span>{d.comments} 回复</span>}
+                {discussions.map((d) => {
+                  const isPrivate = Boolean(d.rank && d.rank >= 255);
+                  const isRestricted = Boolean(isPrivate && !isMe && !isMeAdmin);
+                  const hasMeta = Boolean(d.created_at || d.comments !== undefined || d.category);
+                  return (
+                    <div
+                      key={d.post_id}
+                      class={`ns-post-row ns-space-row${isRestricted ? ' is-private-locked' : ''}`}
+                      onMouseEnter={() => scheduleSpacePrefetch(d.post_id, d.rank)}
+                      onMouseLeave={cancelSpacePrefetch}
+                      onClick={() => handleOpenItem(d.post_id, d.title, d.rank)}
+                    >
+                      <div class="ns-post-body">
+                        <div class="ns-post-title" style={{ fontSize: '14px', marginBottom: hasMeta ? '3px' : 0 }}>
+                          {renderRankPermissionBadge(d.rank, { isOwner: isMe, myOfficialRank })}
+                          <span>{d.title}</span>
+                        </div>
+                        {hasMeta && (
+                          <div class="ns-post-meta ns-num">
+                            {d.created_at && <span>{formatRelativeTime(d.created_at)}</span>}
+                            {d.comments !== undefined && <span>{d.comments} 回复</span>}
+                          </div>
+                        )}
                       </div>
+                      <span class="ns-space-post-id ns-num">#{d.post_id}</span>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           ) : tab === 'comments' ? (
@@ -402,53 +540,65 @@ export function SpaceSheet({
               <div class="ns-empty">暂无评论</div>
             ) : (
               <div class="ns-grouped-list">
-                {comments.map((c) => (
-                  <div
-                    key={c.comment_id}
-                    class="ns-post-row"
-                    style={{ padding: '11px 14px', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
-                    onClick={() => {
-                      onClose();
-                      onOpenPost(c.post_id, c.title, c.floor_id);
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--ns-text-tertiary)' }}>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '75%' }}>
-                        {c.title}
-                      </span>
-                      <span class="ns-num">#{c.floor_id} · {formatRelativeTime(c.created_at)}</span>
+                {comments.map((c, idx) => {
+                  const isPrivate = Boolean(c.rank && c.rank >= 255);
+                  const isRestricted = Boolean(isPrivate && !isMe && !isMeAdmin);
+                  return (
+                    <div
+                      key={c.comment_id ?? `${c.post_id}-${c.floor_id}-${idx}`}
+                      class={`ns-post-row ns-space-row${isRestricted ? ' is-private-locked' : ''}`}
+                      style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
+                      onClick={() => handleOpenItem(c.post_id, c.title, c.rank, c.floor_id)}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '12px', color: 'var(--ns-text-tertiary)' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, flex: 1 }}>
+                          {renderRankPermissionBadge(c.rank, { isOwner: isMe, myOfficialRank })}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {c.title}
+                          </span>
+                        </span>
+                        <span class="ns-num" style={{ flexShrink: 0 }}>
+                          #{c.floor_id}
+                          {c.created_at ? ` · ${formatRelativeTime(c.created_at)}` : ''}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '13.5px', color: 'var(--ns-text-primary)', lineHeight: 1.5 }}>
+                        {(c.text || '').slice(0, 140)}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '13.5px', color: 'var(--ns-text-primary)', lineHeight: 1.5 }}>
-                      {(c.text || '').slice(0, 140)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           ) : collections.length === 0 ? (
             <div class="ns-empty">暂无收藏</div>
           ) : (
             <div class="ns-grouped-list">
-              {collections.map((c) => (
-                <div
-                  key={c.post_id}
-                  class="ns-post-row"
-                  style={{ padding: '11px 14px' }}
-                  onClick={() => {
-                    onClose();
-                    onOpenPost(c.post_id, c.title);
-                  }}
-                >
-                  <div class="ns-post-body">
-                    <div class="ns-post-title" style={{ fontSize: '14px' }}>{c.title}</div>
-                    {c.author && (
-                      <div class="ns-post-meta" style={{ marginTop: '3px' }}>
-                        <span>{c.author}</span>
+              {collections.map((c) => {
+                const isPrivate = Boolean(c.rank && c.rank >= 255);
+                return (
+                  <div
+                    key={c.post_id}
+                    class={`ns-post-row ns-space-row${isPrivate ? ' is-private-locked' : ''}`}
+                    onMouseEnter={() => scheduleSpacePrefetch(c.post_id, c.rank)}
+                    onMouseLeave={cancelSpacePrefetch}
+                    onClick={() => handleOpenItem(c.post_id, c.title, c.rank)}
+                  >
+                    <div class="ns-post-body">
+                      <div class="ns-post-title" style={{ fontSize: '14px', marginBottom: c.author ? '3px' : 0 }}>
+                        {renderRankPermissionBadge(c.rank, { isOwner: false, myOfficialRank })}
+                        <span>{c.title}</span>
                       </div>
-                    )}
+                      {c.author && (
+                        <div class="ns-post-meta">
+                          <span>{c.author}</span>
+                        </div>
+                      )}
+                    </div>
+                    <span class="ns-space-post-id ns-num">#{c.post_id}</span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -468,7 +618,7 @@ export function SpaceSheet({
             <button
               type="button"
               class="ns-btn ns-btn-secondary ns-btn-sm"
-              disabled={loading}
+              disabled={loading || !hasNextPage}
               onClick={() => setPage((p) => p + 1)}
             >
               下一页
