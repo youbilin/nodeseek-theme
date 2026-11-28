@@ -33,7 +33,11 @@ Zero-FOUC first paint · SPA-grade client shell · Unified Light/Dark craft · S
 
 ## Preview
 
-Live screenshots of the flagship theme **[`nodeseek-apple-ui`](themes/apple-ui/)** running on NodeSeek:
+Click any theme below to expand or collapse live NodeSeek screenshots:
+
+<details>
+<summary><strong>nodeseek-apple-ui</strong> (v1.5.6 · Minimalist Apple Aesthetic / Ceramic Light & Obsidian Dark / Floating Sheet) — Click to expand</summary>
+<br />
 
 <p align="center">
   <img src="themes/apple-ui/assets/screenshots/feed-light.png" alt="nodeseek-apple-ui Light Feed" width="49%" />
@@ -46,12 +50,28 @@ Live screenshots of the flagship theme **[`nodeseek-apple-ui`](themes/apple-ui/)
 
 > For full theme documentation, additional views (Hot Trends, Spotlight Search, NQ/TQ Split-Workbench, Unified Inbox, Dark Sheet), shortcuts, and FAQ, see **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**.
 
-Live screenshots of the second official theme **[`nodeseek-modern-board`](themes/modern-board/)** (v2.0.0 Edge-to-Edge Split-Pane Workbench with inline right-pane thread reading & Today Cockpit):
+</details>
+
+<details>
+<summary><strong>nodeseek-modern-board</strong> (v2.0.3 · Linear-style Edge-to-Edge Split-Pane Workbench / Inline Reader & Today Cockpit) — Click to expand</summary>
+<br />
 
 <p align="center">
   <img src="themes/modern-board/assets/screenshots/workbench-split-light.png" alt="nodeseek-modern-board Light Split Workbench" width="49%" />
   <img src="themes/modern-board/assets/screenshots/workbench-split-dark.png" alt="nodeseek-modern-board Dark Split Workbench" width="49%" />
 </p>
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-cockpit-light.png" alt="Today Community Cockpit Light" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-cockpit-dark.png" alt="Today Community Cockpit Dark" width="49%" />
+</p>
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-hot-light.png" alt="Hot Trends Full Category View" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-focus-light.png" alt="Zen Focus Reading Mode" width="49%" />
+</p>
+
+> For full documentation and keyboard shortcuts, see **[`themes/modern-board/README.md`](themes/modern-board/README.md)**.
+
+</details>
 
 ---
 

@@ -33,7 +33,11 @@
 
 ## 效果预览
 
-以下为默认旗舰主题 **[`nodeseek-apple-ui`](themes/apple-ui/)** 在 NodeSeek 真实站点的运行效果（支持浅色陶瓷白 / 深色深曜石双主题与宽幅悬浮阅读抽屉）：
+点击下方各主题标题可自由展开或收起 NodeSeek 真实站点实机截图：
+
+<details>
+<summary><strong>nodeseek-apple-ui</strong>（v1.5.6 · 极简 Apple 质感 / 陶瓷白 & 深曜石 / 宽幅悬浮抽屉）— 点击展开截图</summary>
+<br />
 
 <p align="center">
   <img src="themes/apple-ui/assets/screenshots/feed-light.png" alt="nodeseek-apple-ui 浅色信息流" width="49%" />
@@ -46,7 +50,11 @@
 
 > 更多视图截图（热门榜单、Spotlight 搜索、NQ/TQ 左侧分屏工作台、聚合收件箱、深色阅读抽屉等）与完整功能说明，请参阅 **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**。
 
-以下为第二套官方主题 **[`nodeseek-modern-board`](themes/modern-board/)**（v2.0.0 全屏左右分屏工作台，点击左列帖子右侧直接内嵌阅读，无弹窗遮罩）：
+</details>
+
+<details>
+<summary><strong>nodeseek-modern-board</strong>（v2.0.3 · Linear 风格全屏左右分屏工作台 / 左列右读 / 社区驾驶舱）— 点击展开截图</summary>
+<br />
 
 <p align="center">
   <img src="themes/modern-board/assets/screenshots/workbench-split-light.png" alt="nodeseek-modern-board 浅色分屏直读" width="49%" />
@@ -56,6 +64,14 @@
   <img src="themes/modern-board/assets/screenshots/workbench-cockpit-light.png" alt="社区驾驶舱浅色" width="49%" />
   <img src="themes/modern-board/assets/screenshots/workbench-cockpit-dark.png" alt="社区驾驶舱深色" width="49%" />
 </p>
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-hot-light.png" alt="热门榜单全分类视图" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-focus-light.png" alt="全屏专注阅读模式" width="49%" />
+</p>
+
+> 完整主题特性与快捷键说明，请参阅 **[`themes/modern-board/README.md`](themes/modern-board/README.md)**。
+
+</details>
 
 ---
 

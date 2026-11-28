@@ -25,7 +25,7 @@
   <img src="assets/screenshots/workbench-split-dark.png" alt="左右分屏直读深色" width="49%" />
 </p>
 
-### 社区驾驶舱（默认主页态）与全局命令面板（`⌘K`）
+### 社区驾驶舱（默认主页态）、热门榜单与全屏专注阅读
 未选中帖子时，右侧工作区展示「今日社区驾驶舱」：一键签到、Lv7+ 等级进度、鸡腿/星辰/今日奖励配额、实时热议 Top 10 与最近浏览时间线。
 
 <p align="center">
@@ -33,7 +33,12 @@
   <img src="assets/screenshots/workbench-cockpit-dark.png" alt="社区驾驶舱深色" width="49%" />
 </p>
 <p align="center">
-  <img src="assets/screenshots/workbench-spotlight-dark.png" alt="命令面板与全局模糊搜索" width="76%" />
+  <img src="assets/screenshots/workbench-hot-light.png" alt="热门榜单全分类折行视图" width="49%" />
+  <img src="assets/screenshots/workbench-focus-light.png" alt="全屏专注阅读模式" width="49%" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/workbench-spotlight-light.png" alt="浅色命令面板与模糊搜索" width="49%" />
+  <img src="assets/screenshots/workbench-spotlight-dark.png" alt="深色命令面板与模糊搜索" width="49%" />
 </p>
 
 ---
