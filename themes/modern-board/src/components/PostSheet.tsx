@@ -72,6 +72,9 @@ import {
 
 interface PostSheetProps {
   postId: number | null;
+  inline?: boolean;
+  focusMode?: boolean;
+  onToggleFocus?: () => void;
   initialTitle?: string;
   targetFloor?: number;
   targetCommentId?: number;
@@ -143,6 +146,9 @@ function getNextUnloadedPage(loadedPages: number[], totalPages: number): number 
 
 export function PostSheet({
   postId,
+  inline = false,
+  focusMode = false,
+  onToggleFocus,
   initialTitle,
   targetFloor,
   targetCommentId,
@@ -1217,7 +1223,8 @@ export function PostSheet({
         onNextPost();
       } else if (e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        onToggleExpanded(!expanded);
+        if (inline && onToggleFocus) onToggleFocus();
+        else onToggleExpanded(!expanded);
       } else if ((e.key === 's' || e.key === 'S') && activePost) {
         e.preventDefault();
         void handleExportMarkdown(settings.defaultMdExportMode, {
@@ -1258,10 +1265,10 @@ export function PostSheet({
 
   return (
     <div
-      class={`ns-sheet-layer${isOpen ? ' is-open' : ''}${splitWorkbenchActive ? ' has-report-dock' : ''}`}
+      class={`ns-sheet-layer${inline ? ' is-inline' : ''}${isOpen ? ' is-open' : ''}${splitWorkbenchActive ? ' has-report-dock' : ''}`}
       aria-hidden={!isOpen}
     >
-      <div class="ns-sheet-scrim" onClick={onClose} />
+      {!inline && <div class="ns-sheet-scrim" onClick={onClose} />}
 
       {/* Left Expand Panel for :::: tabs / NodeQuality / ANSI reports */}
       <ReportDock
@@ -1280,9 +1287,9 @@ export function PostSheet({
       />
 
       <section
-        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ` is-docked-right is-dock-width-${settings.reportDockWidth}` : ''}`}
-        role="dialog"
-        aria-modal="true"
+        class={`ns-sheet-panel${inline ? ' is-inline-panel' : ''}${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ` is-docked-right is-dock-width-${settings.reportDockWidth}` : ''}`}
+        role={inline ? 'region' : 'dialog'}
+        aria-modal={inline ? undefined : 'true'}
         aria-label={activePost?.title || initialTitle || '帖子详情'}
       >
         {/* Sticky Glass Sheet Header */}
@@ -1402,10 +1409,18 @@ export function PostSheet({
                 </button>
                 <button
                   type="button"
-                  class={`ns-icon-btn${expanded ? ' is-active-soft' : ''}`}
-                  onClick={() => onToggleExpanded(!expanded)}
-                  title={expanded ? '恢复侧滑宽度 (快捷键 W)' : '沉浸加宽阅读 (快捷键 W)'}
-                  aria-label="切换加宽模式"
+                  class={`ns-icon-btn${(inline ? focusMode : expanded) ? ' is-active-soft' : ''}`}
+                  onClick={() => (inline && onToggleFocus ? onToggleFocus() : onToggleExpanded(!expanded))}
+                  title={
+                    inline
+                      ? focusMode
+                        ? '退出全屏聚焦，恢复分屏列表 (快捷键 W)'
+                        : '隐藏左列进入全屏专注阅读 (快捷键 W)'
+                      : expanded
+                        ? '恢复侧滑宽度 (快捷键 W)'
+                        : '沉浸加宽阅读 (快捷键 W)'
+                  }
+                  aria-label="切换专注全屏阅读"
                 >
                   <IconExpand size={15} />
                 </button>

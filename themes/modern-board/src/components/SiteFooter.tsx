@@ -25,7 +25,7 @@ export function SiteFooter({ onOpenCommunity, onOpenPost, onOpenAssets }: SiteFo
         <a href="https://t.me/nodeseekc" target="_blank" rel="noopener noreferrer">电报频道</a>
         <a href="https://t.me/nodeseekg" target="_blank" rel="noopener noreferrer">电报群组</a>
       </div>
-      <div class="ns-footer-copy">NodeSeek · Modern Board Three-Column Edition</div>
+      <div class="ns-footer-copy">NodeSeek Studio · Split-Pane Workbench</div>
     </div>
   );
 }

@@ -7,9 +7,9 @@
 ## [1.5.6] - 2026-11-28
 
 ### Added
-- **全新第二套官方主题 `nodeseek-modern-board`（v1.0.0）与共享内核 `shared/`**：
+- **全新第二套官方主题 `nodeseek-modern-board`（v2.0.0 · Split Workbench）与共享内核 `shared/`**：
   - 将全站 API 客户端、并发治理与字节预算 LRU 缓存、路由解析、`@run-at document-start` 零 FOUC 预渲染护盾、命名空间隔离存储、等级续算与富文本/测评标签解析抽离至 Monorepo 共享层 `shared/`（`@ns-shared/*`），供多主题零冗余复用。
-  - 发布三栏现代社区架构主题 **`nodeseek-modern-board`**（`themes/modern-board/dist/nodeseek-modern-board.user.js`）：采用石板浅灰（Slate Light）与午夜石板（Midnight Slate）双色系统搭配海松青强调色，提供左侧全量彩色版块导航树（含移动端侧滑抽屉）、中间快捷过滤讨论流、右侧常驻个人仪表盘（Lv7+ 等级进度、今日配额、一键随机/固定签到、实时热议榜、最近浏览与快捷入口），并完整复用宽幅悬浮阅读抽屉、NQ/TQ 分屏工作台、Spotlight 全局搜索与聚合收件箱。
+  - 发布完全独立布局与视觉语言的 **Linear / Studio 风格全屏左右分屏工作台主题 `nodeseek-modern-board`**（`themes/modern-board/dist/nodeseek-modern-board.user.js`）：采用 Studio Paper 浅色 / Linear Obsidian Graphite 深石墨双模式与电光钴蓝强调色，彻底取消顶栏堆叠与悬浮弹窗，改用「左侧可折叠工作区导轨 + 中间可拖拽调宽讨论流 + 右侧常驻内嵌读帖区 / 社区驾驶舱」，支持键盘 `J/K` 直接秒切右栏看帖、`W` 一键全屏专注阅读、贴边全高 Inspector 抽屉与 NQ/TQ 内嵌分屏对照。
   - `package.json` 新增 `build:all`、`typecheck:all`、`dev:modern-board`、`build:modern-board` 与 `typecheck:modern-board` 脚本。
 
 ### Fixed

@@ -52,10 +52,9 @@ import { getCategoryHref } from '@ns-shared/utils/categories';
 import { computeLevelInfo } from '@ns-shared/utils/level';
 import { makeFeedKey, parseCurrentRoute, resolveTheme } from '@ns-shared/router/routes';
 import { useUnreadCounts } from '@ns-shared/hooks/useUnreadCounts';
-import { BoardHeader } from './components/BoardHeader';
-import { LeftNavRail } from './components/LeftNavRail';
-import { BoardFeedView } from './components/BoardFeedView';
-import { RightWidgetRail } from './components/RightWidgetRail';
+import { AppRail, Tier3WorkbenchBar } from './components/AppRail';
+import { StreamPane } from './components/StreamPane';
+import { WorkbenchCockpit } from './components/WorkbenchCockpit';
 import { CommunityView } from './components/CommunityView';
 import { PostSheet } from './components/PostSheet';
 import { NewPostModal, type EditDiscussionPayload } from './components/NewPostModal';
@@ -68,6 +67,27 @@ import { StardustTransferModal } from './components/StardustTransferModal';
 import { Lightbox } from './components/Lightbox';
 import { ToastStack } from './components/Toast';
 import { IconSparkles } from './components/Icons';
+
+const RAIL_COLLAPSED_KEY = 'ns_board_rail_collapsed_v2';
+const STREAM_WIDTH_KEY = 'ns_board_stream_w_v2';
+
+function loadRailCollapsed(): boolean {
+  try {
+    return localStorage.getItem(RAIL_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function loadStreamWidth(): number {
+  try {
+    const n = Number(localStorage.getItem(STREAM_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= 320 && n <= 560) return Math.round(n);
+  } catch {
+    // ignore
+  }
+  return 404;
+}
 
 export function App() {
   const initial = useMemo(() => parseCurrentRoute(true), []);
@@ -92,17 +112,22 @@ export function App() {
   const [readMap, setReadMap] = useState<Record<string, ReadRecord>>(() => loadReadMap());
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryItem[]>(() => loadReadingHistory());
   const [officialBlockedNames, setOfficialBlockedNames] = useState<Set<string>>(() => new Set());
+
+  // Workbench shell layout preferences
+  const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadRailCollapsed());
+  const [streamWidth, setStreamWidth] = useState<number>(() => loadStreamWidth());
+  const [resizing, setResizing] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // Main Canvas View (feed | ruling | providers | friends | members)
   const [activeView, setActiveView] = useState<MainViewKind>(initial.mainView);
   const [memberQuery, setMemberQuery] = useState<string>(initial.memberQuery || '');
   const [rulingId, setRulingId] = useState<number | null>(initial.rulingId ?? null);
 
-  // Feed state
+  // Initial SSR feed hydration
   const initialListParsed = useMemo(() => {
     if (
       !initial.tier3 &&
@@ -160,7 +185,7 @@ export function App() {
   const loadMoreReqIdRef = useRef(0);
   const visibleFeedListRef = useRef<NsPostListItem[]>([]);
 
-  // Hot / Trending list state
+  // Hot Trends
   const [hotItems, setHotItems] = useState<NsHotPostItem[]>([]);
   const [hotSort, setHotSort] = useState<HotSortMode>('composite');
   const [hotTimeRange, setHotTimeRange] = useState<HotTimeRange>('24h');
@@ -173,7 +198,7 @@ export function App() {
   const hotAbortRef = useRef<AbortController | null>(null);
   const hotReqIdRef = useRef(0);
 
-  // Overlays & Sheets
+  // Active inline thread + inspector sheets
   const [activePost, setActivePost] = useState<{
     postId: number;
     title?: string;
@@ -241,6 +266,53 @@ export function App() {
     []
   );
 
+  const toggleRailCollapsed = useCallback(() => {
+    setRailCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(RAIL_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  // Drag-resize handler between StreamPane and StagePane
+  const handleStartResize = useCallback((e: MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = streamWidth;
+    setResizing(true);
+
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.min(560, Math.max(320, Math.round(startW + (ev.clientX - startX))));
+      setStreamWidth(next);
+    };
+    const onUp = (ev: MouseEvent) => {
+      setResizing(false);
+      const finalW = Math.min(560, Math.max(320, Math.round(startW + (ev.clientX - startX))));
+      try {
+        localStorage.setItem(STREAM_WIDTH_KEY, String(finalW));
+      } catch {
+        // ignore
+      }
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, [streamWidth]);
+
+  const handleResetStreamWidth = useCallback(() => {
+    setStreamWidth(404);
+    try {
+      localStorage.setItem(STREAM_WIDTH_KEY, '404');
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<AppleUiSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -280,7 +352,7 @@ export function App() {
     setReadingHistory(clearReadingHistory());
   }, []);
 
-  // Sync HTML classes (ns-board-active / ns-board-tier3 / ad-block)
+  // Sync HTML classes
   useEffect(() => {
     const html = document.documentElement;
     html.classList.remove(
@@ -297,9 +369,7 @@ export function App() {
     if (initial.tier3) {
       html.classList.remove('ns-board-active');
       html.classList.add('ns-board-tier3');
-      if (initial.tier3Kind) {
-        html.classList.add(`ns-board-tier3-${initial.tier3Kind}`);
-      }
+      if (initial.tier3Kind) html.classList.add(`ns-board-tier3-${initial.tier3Kind}`);
     } else {
       html.classList.remove('ns-board-tier3');
       html.classList.add('ns-board-active');
@@ -307,12 +377,10 @@ export function App() {
     applyNativeAdBlock(settings.adBlockEnabled);
   }, [settings.enabled, settings.adBlockEnabled, initial.tier3, initial.tier3Kind]);
 
-  // Sync low-memory / performance mode to cache limits
   useEffect(() => {
     configureCacheMode(Boolean(settings.lowMemoryMode));
   }, [settings.lowMemoryMode]);
 
-  // Listen to system dark mode + sync dark-layout on Tier 3 pages
   useEffect(() => {
     const apply = () => {
       const r = resolveTheme(settings.theme);
@@ -330,18 +398,13 @@ export function App() {
     return () => mq.removeEventListener('change', apply);
   }, [settings.theme, settings.enabled, initial.tier3]);
 
-  // Continuously sync user / categories / rotateTopics from fetched docs & fallback if needed
   useEffect(() => {
     const applyConfig = (fresh: typeof cfg) => {
       if (fresh.user) {
         setUser((prev) => (prev ? { ...prev, ...fresh.user } : fresh.user || null));
-        if (fresh.user.unViewedCount) {
-          syncUnreadFromConfig(fresh.user.unViewedCount);
-        }
+        if (fresh.user.unViewedCount) syncUnreadFromConfig(fresh.user.unViewedCount);
       }
-      if (fresh.allCategory && fresh.allCategory.length > 0) {
-        setCategories(fresh.allCategory);
-      }
+      if (fresh.allCategory && fresh.allCategory.length > 0) setCategories(fresh.allCategory);
       if (fresh.rotateTopics && fresh.rotateTopics.length > 0) {
         setRotateTopics((prev) => (prev.length > 0 ? prev : fresh.rotateTopics || []));
       }
@@ -364,12 +427,10 @@ export function App() {
     return unsub;
   }, [cfg, syncUnreadFromConfig]);
 
-  // Seed current logged-in user into badge cache immediately
   useEffect(() => {
     if (user) seedFromCurrentUser(user);
   }, [user]);
 
-  // Load official block-list once when logged in
   useEffect(() => {
     if (!user) {
       setOfficialBlockedNames(new Set());
@@ -392,7 +453,7 @@ export function App() {
     };
   }, [user?.member_id]);
 
-  // Feed loader — synchronous 0ms cache hit, abort + skeleton on miss
+  // Feed loader
   const loadFeed = useCallback(
     async (
       cat: string,
@@ -424,9 +485,7 @@ export function App() {
             : peekCachedFeedPage(cat, 1, sortMode, q, sCat);
         if (cached) {
           setFeedItems(cached.items);
-          if (cached.rotateTopics && cached.rotateTopics.length > 0) {
-            setRotateTopics(cached.rotateTopics);
-          }
+          if (cached.rotateTopics && cached.rotateTopics.length > 0) setRotateTopics(cached.rotateTopics);
           setFeedPage(cached.currentPage);
           setFeedMaxPage(cached.maxPage);
           if (cached.categories && cached.categories.length > 0) setCategories(cached.categories);
@@ -448,10 +507,7 @@ export function App() {
       try {
         const res =
           cat === 'lottery'
-            ? await fetchLotteryFeedPage(1, sortMode, {
-                force: options?.force,
-                signal: controller.signal,
-              })
+            ? await fetchLotteryFeedPage(1, sortMode, { force: options?.force, signal: controller.signal })
             : await fetchFeedPage(cat, 1, sortMode, {
                 searchQuery: q,
                 searchCategory: sCat,
@@ -460,9 +516,7 @@ export function App() {
               });
         if (reqId !== feedReqIdRef.current) return;
         setFeedItems(res.items);
-        if (res.rotateTopics && res.rotateTopics.length > 0) {
-          setRotateTopics(res.rotateTopics);
-        }
+        if (res.rotateTopics && res.rotateTopics.length > 0) setRotateTopics(res.rotateTopics);
         setFeedPage(res.currentPage);
         setFeedMaxPage(res.maxPage);
         if (res.categories && res.categories.length > 0) setCategories(res.categories);
@@ -471,15 +525,13 @@ export function App() {
         if (reqId !== feedReqIdRef.current || isAbortError(e)) return;
         setFeedError(e instanceof Error ? e.message : '加载失败');
       } finally {
-        if (reqId === feedReqIdRef.current) {
-          setFeedLoading(false);
-        }
+        if (reqId === feedReqIdRef.current) setFeedLoading(false);
       }
     },
     [searchQuery, searchCategory, initial.tier3]
   );
 
-  // Hot List loader
+  // Hot loader
   const loadHot = useCallback(
     async (
       cat: string,
@@ -537,15 +589,13 @@ export function App() {
         if (reqId !== hotReqIdRef.current || isAbortError(e)) return;
         setHotError(e instanceof Error ? e.message : '加载热榜失败');
       } finally {
-        if (reqId === hotReqIdRef.current) {
-          setHotLoading(false);
-        }
+        if (reqId === hotReqIdRef.current) setHotLoading(false);
       }
     },
     [initial.tier3]
   );
 
-  // Initial load for direct non-home routes or hot/lottery landing
+  // Initial feed load if landed on non-list route
   useEffect(() => {
     if (!initial.tier3 && initial.mainView === 'feed' && !initialListParsed && settings.enabled) {
       if (initial.category === 'hot') {
@@ -564,7 +614,7 @@ export function App() {
     };
   }, []);
 
-  // Quietly warm up right-rail live hot trends if neither hotItems nor rotateTopics are populated yet
+  // Warm up cockpit hot list quietly when empty
   useEffect(() => {
     if (initial.tier3 || !settings.enabled) return;
     if (hotItems.length > 0 || rotateTopics.length > 0 || activeCategory === 'hot') return;
@@ -585,10 +635,8 @@ export function App() {
           setHotSampledCount((prev) => (prev > 0 ? prev : res.sampledCount));
           setHotFetchedAt((prev) => prev ?? res.fetchedAt);
         })
-        .catch(() => {
-          // non-blocking right rail fallback
-        });
-    }, 650);
+        .catch(() => {});
+    }, 600);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -628,9 +676,7 @@ export function App() {
       if (moreId !== loadMoreReqIdRef.current || isAbortError(e)) return;
       pushToast(e instanceof Error ? e.message : '加载下一页失败', 'error');
     } finally {
-      if (moreId === loadMoreReqIdRef.current) {
-        setFeedLoadingMore(false);
-      }
+      if (moreId === loadMoreReqIdRef.current) setFeedLoadingMore(false);
     }
   }, [feedLoading, feedLoadingMore, feedPage, feedMaxPage, activeCategory, sort, searchQuery, searchCategory, pushToast]);
 
@@ -642,9 +688,9 @@ export function App() {
         return;
       }
       setMobileMenuOpen(false);
+      setFocusMode(false);
       setActiveView('feed');
       setActiveCategory(cat);
-      setActivePost(null);
       setInboxState((s) => ({ ...s, open: false }));
       setSpaceState((s) => ({ ...s, uid: null }));
       setAssetTab(null);
@@ -658,13 +704,13 @@ export function App() {
     [initial.tier3, sort, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]
   );
 
-  // Clicking brand returns to home ('all'), clears cache, force-refreshes, scrolls to top
   const handleBrandRefresh = useCallback(() => {
     if (initial.tier3) {
       location.href = '/';
       return;
     }
     setMobileMenuOpen(false);
+    setFocusMode(false);
     setActiveView('feed');
     setActiveCategory('all');
     setActivePost(null);
@@ -686,9 +732,7 @@ export function App() {
       const prevWasAward = hotSort === 'award';
       const nextIsAward = nextMode === 'award';
       setHotSort(nextMode);
-      if (prevWasAward !== nextIsAward) {
-        void loadHot(hotCategoryFilter, hotTimeRange, nextMode);
-      }
+      if (prevWasAward !== nextIsAward) void loadHot(hotCategoryFilter, hotTimeRange, nextMode);
     },
     [hotSort, hotCategoryFilter, hotTimeRange, loadHot]
   );
@@ -704,9 +748,7 @@ export function App() {
   const handleChangeHotCategory = useCallback(
     (nextCat: string) => {
       setHotCategoryFilter(nextCat);
-      if (hotSort !== 'award') {
-        void loadHot(nextCat, hotTimeRange, hotSort);
-      }
+      if (hotSort !== 'award') void loadHot(nextCat, hotTimeRange, hotSort);
     },
     [hotSort, hotTimeRange, loadHot]
   );
@@ -724,17 +766,14 @@ export function App() {
         return;
       }
       setMobileMenuOpen(false);
+      setFocusMode(false);
       setActiveView(view);
       setActivePost(null);
       setInboxState((s) => ({ ...s, open: false }));
       setSpaceState((s) => ({ ...s, uid: null }));
       setAssetTab(null);
-      if (view === 'members' && query !== undefined) {
-        setMemberQuery(query);
-      }
-      if (view === 'ruling') {
-        setRulingId(null);
-      }
+      if (view === 'members' && query !== undefined) setMemberQuery(query);
+      if (view === 'ruling') setRulingId(null);
       const url =
         view === 'members'
           ? query
@@ -743,8 +782,6 @@ export function App() {
           : `/${view}`;
       lastCanvasUrlRef.current = url;
       history.pushState({ nsBoard: true, type: 'community', view, query }, '', url);
-      const scroller = document.querySelector<HTMLElement>('.nsb-shell-scroll');
-      scroller?.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [initial.tier3]
   );
@@ -753,13 +790,9 @@ export function App() {
     setActiveView('feed');
     const url = buildFeedUrl(activeCategory, 1, sort, searchQuery, searchCategory);
     lastCanvasUrlRef.current = url;
-    if (!initial.tier3) {
-      history.pushState({ nsBoard: true, type: 'feed' }, '', url);
-    }
+    if (!initial.tier3) history.pushState({ nsBoard: true, type: 'feed' }, '', url);
     if (activeCategory === 'hot') {
-      if (hotItems.length === 0) {
-        void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
-      }
+      if (hotItems.length === 0) void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
     } else if (feedItems.length === 0) {
       void loadFeed(activeCategory, sort, { query: searchQuery, searchCategory });
     }
@@ -781,11 +814,7 @@ export function App() {
   const handleChangeSort = useCallback(
     (nextSort: SortMode) => {
       setSort(nextSort);
-      void loadFeed(activeCategory, nextSort, {
-        query: searchQuery,
-        searchCategory,
-        pushUrl: true,
-      });
+      void loadFeed(activeCategory, nextSort, { query: searchQuery, searchCategory, pushUrl: true });
     },
     [activeCategory, searchQuery, searchCategory, loadFeed]
   );
@@ -800,19 +829,15 @@ export function App() {
         return;
       }
       setMobileMenuOpen(false);
+      setFocusMode(false);
       setActiveView('feed');
       setSearchQuery(q);
       setSearchCategory(targetCat);
       setActiveCategory('search');
-      setActivePost(null);
       setInboxState((s) => ({ ...s, open: false }));
       setSpaceState((s) => ({ ...s, uid: null }));
       setAssetTab(null);
-      void loadFeed('search', sort, {
-        query: q,
-        searchCategory: targetCat,
-        pushUrl: true,
-      });
+      void loadFeed('search', sort, { query: q, searchCategory: targetCat, pushUrl: true });
     },
     [initial.tier3, sort, loadFeed]
   );
@@ -822,11 +847,7 @@ export function App() {
       const targetCat = nextCat || 'all';
       setSearchCategory(targetCat);
       if (!searchQuery.trim()) return;
-      void loadFeed('search', sort, {
-        query: searchQuery,
-        searchCategory: targetCat,
-        pushUrl: true,
-      });
+      void loadFeed('search', sort, { query: searchQuery, searchCategory: targetCat, pushUrl: true });
     },
     [searchQuery, sort, loadFeed]
   );
@@ -852,7 +873,11 @@ export function App() {
   const postOpenSeqRef = useRef(1);
   const handleOpenPost = useCallback(
     (postId: number, title?: string, floor?: number, commentId?: number) => {
+      setActiveView('feed');
       setActivePost({ postId, title, floor, commentId, openSeq: ++postOpenSeqRef.current });
+      const list = visibleFeedListRef.current;
+      const idx = list.findIndex((it) => it.postId === postId);
+      if (idx >= 0) setSelectedIndex(idx);
       if (!initial.tier3) {
         const page = floor && floor > 0 ? Math.floor((floor - 1) / 10) + 1 : 1;
         const hash = floor !== undefined ? `#${floor}` : '';
@@ -864,6 +889,7 @@ export function App() {
 
   const handleClosePost = useCallback(() => {
     setActivePost(null);
+    setFocusMode(false);
     restoreCanvasUrlIfNeeded();
   }, [restoreCanvasUrlIfNeeded]);
 
@@ -947,9 +973,7 @@ export function App() {
   useEffect(() => {
     const onPop = () => {
       if (initial.tier3) {
-        if (location.pathname !== initialPathnameRef.current) {
-          location.reload();
-        }
+        if (location.pathname !== initialPathnameRef.current) location.reload();
         return;
       }
       const r = parseCurrentRoute(false);
@@ -980,11 +1004,8 @@ export function App() {
           setSort(r.sort);
           setSearchQuery(r.searchQuery || '');
           setSearchCategory(nextSCat);
-          if (r.category === 'hot') {
-            void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
-          } else {
-            void loadFeed(r.category, r.sort, { query: r.searchQuery, searchCategory: nextSCat });
-          }
+          if (r.category === 'hot') void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
+          else void loadFeed(r.category, r.sort, { query: r.searchQuery, searchCategory: nextSCat });
         }
       }
     };
@@ -1010,13 +1031,13 @@ export function App() {
     return list.findIndex((it) => it.postId === activePost.postId);
   }, [activePost, navFeedList]);
 
-  // Global keyboard shortcuts
+  // Split-Pane Keyboard Shortcuts (J/K works seamlessly in split view!)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
     if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       updateSettings({ enabled: !settings.enabled });
-      pushToast(settings.enabled ? '已切换回原版 NodeSeek' : '已开启 Modern Board 界面');
+      pushToast(settings.enabled ? '已切换回原版 NodeSeek' : '已开启 NodeSeek Studio 工作台');
       return;
     }
 
@@ -1060,10 +1081,12 @@ export function App() {
         handleCloseInbox();
       } else if (assetTab !== null) {
         handleCloseAssets();
-      } else if (activePost) {
-        handleClosePost();
       } else if (mobileMenuOpen) {
         setMobileMenuOpen(false);
+      } else if (focusMode) {
+        setFocusMode(false);
+      } else if (activePost) {
+        handleClosePost();
       }
       return;
     }
@@ -1075,7 +1098,6 @@ export function App() {
       settingsOpen ||
       transferState.open ||
       newPostOpen ||
-      activePost ||
       inboxState.open ||
       spaceState.uid !== null ||
       assetTab !== null ||
@@ -1089,25 +1111,35 @@ export function App() {
     if (e.key === 'j' || e.key === 'J') {
       e.preventDefault();
       if (activeList.length > 0) {
-        setSelectedIndex((i) => Math.min(activeList.length - 1, i + 1));
+        const nextIdx = Math.min(activeList.length - 1, selectedIndex + 1);
+        setSelectedIndex(nextIdx);
+        if (activePost && activeList[nextIdx]) {
+          handleOpenPost(activeList[nextIdx].postId, activeList[nextIdx].title);
+        }
       }
     } else if (e.key === 'k' || e.key === 'K') {
       e.preventDefault();
-      setSelectedIndex((i) => Math.max(0, i - 1));
-    } else if (e.key === 'Enter' && selectedIndex >= 0 && activeList[selectedIndex]) {
+      if (activeList.length > 0) {
+        const nextIdx = Math.max(0, selectedIndex <= 0 ? 0 : selectedIndex - 1);
+        setSelectedIndex(nextIdx);
+        if (activePost && activeList[nextIdx]) {
+          handleOpenPost(activeList[nextIdx].postId, activeList[nextIdx].title);
+        }
+      }
+    } else if (!activePost && e.key === 'Enter' && selectedIndex >= 0 && activeList[selectedIndex]) {
       e.preventDefault();
       const item = activeList[selectedIndex];
       handleOpenPost(item.postId, item.title);
-    } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (!activePost && (e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       setSpotlightOpen(true);
-    } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (!activePost && (e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       handleSelectCategory('hot');
-    } else if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (!activePost && (e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       handleSelectCategory('lottery');
-    } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (!activePost && (e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       if (activeCategory === 'hot') {
         invalidateCache('hot:');
@@ -1140,7 +1172,7 @@ export function App() {
     [settings.blockedUsersLocal, updateSettings, pushToast]
   );
 
-  // Disabled (Original NodeSeek mode): render only floating restore button
+  // Original NodeSeek restore pill when disabled
   if (!settings.enabled) {
     return (
       <div
@@ -1158,16 +1190,16 @@ export function App() {
       >
         <button
           type="button"
-          class="ns-btn ns-btn-primary"
-          style={{ boxShadow: '0 8px 24px rgba(13, 122, 111, 0.34)' }}
+          class="wb-btn is-primary"
+          style={{ height: '36px', padding: '0 14px', boxShadow: '0 8px 24px rgba(47, 91, 234, 0.34)' }}
           onClick={() => {
             updateSettings({ enabled: true });
-            pushToast('已切回 Modern Board 界面', 'success');
+            pushToast('已切回 NodeSeek Studio 工作台', 'success');
           }}
           title="快捷键 Alt+Shift+O"
         >
-          <IconSparkles size={15} />
-          <span>切回 Modern Board</span>
+          <IconSparkles size={14} />
+          <span>切回 Studio 工作台</span>
         </button>
         <ToastStack toasts={toasts} />
       </div>
@@ -1189,6 +1221,9 @@ export function App() {
           ? '幸运抽奖'
           : undefined;
 
+  const hideStream = focusMode || activeView !== 'feed';
+  const postNavList = visibleFeedListRef.current.length > 0 ? visibleFeedListRef.current : navFeedList;
+
   return (
     <div
       id="ns-board-root"
@@ -1196,137 +1231,208 @@ export function App() {
       class={[
         initial.tier3 ? 'is-tier3-bar' : '',
         settings.lowMemoryMode ? 'is-low-memory' : '',
+        resizing ? 'is-resizing' : '',
+        activePost ? 'has-active-post' : '',
+        activeView !== 'feed' ? 'has-community-view' : '',
       ]
         .filter(Boolean)
         .join(' ') || undefined}
     >
-      <div class="ns-canvas-stage">
-        <BoardHeader
-          user={user}
-          unreadTotal={unreadCounts.all}
-          settings={settings}
-          isTier3={initial.tier3}
+      {initial.tier3 ? (
+        <Tier3WorkbenchBar
           tier3Label={tier3Label}
-          mobileMenuOpen={mobileMenuOpen}
-          onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
-          onClickBrand={handleBrandRefresh}
+          user={user}
+          settings={settings}
           onOpenSpotlight={() => setSpotlightOpen(true)}
-          onOpenInbox={() => {
-            const smartTab: 'reply' | 'atMe' | 'message' =
-              unreadCounts.reply > 0
-                ? 'reply'
-                : unreadCounts.atMe > 0
-                  ? 'atMe'
-                  : unreadCounts.message > 0
-                    ? 'message'
-                    : 'reply';
-            handleOpenInbox(smartTab, null);
-          }}
-          onOpenNewPost={() => {
-            setEditDiscussionData(null);
-            setNewPostOpen(true);
-          }}
-          onOpenSpace={handleOpenSpace}
-          onOpenAssets={handleOpenAssets}
-          onOpenTransfer={() => handleOpenTransfer(null)}
           onOpenSettings={openSettings}
           onChangeTheme={(theme) => updateSettings({ theme })}
           onToggleOriginal={() => updateSettings({ enabled: false })}
-          onUpdateUser={updateUser}
-          onToast={pushToast}
         />
+      ) : (
+        <div class="wb-app-shell">
+          {/* 1. Left Edge-to-Edge Vertical Workspace Rail */}
+          <AppRail
+            activeView={activeView}
+            activeCategory={activeCategory}
+            categories={categories}
+            user={user}
+            unreadTotal={unreadCounts.all}
+            settings={settings}
+            collapsed={railCollapsed}
+            mobileOpen={mobileMenuOpen}
+            onToggleCollapse={toggleRailCollapsed}
+            onCloseMobile={() => setMobileMenuOpen(false)}
+            onClickBrand={handleBrandRefresh}
+            onSelectCategory={handleSelectCategory}
+            onOpenCommunity={handleOpenCommunity}
+            onOpenSpotlight={() => setSpotlightOpen(true)}
+            onOpenInbox={() => {
+              const smartTab: 'reply' | 'atMe' | 'message' =
+                unreadCounts.reply > 0
+                  ? 'reply'
+                  : unreadCounts.atMe > 0
+                    ? 'atMe'
+                    : unreadCounts.message > 0
+                      ? 'message'
+                      : 'reply';
+              handleOpenInbox(smartTab, null);
+            }}
+            onOpenNewPost={() => {
+              setEditDiscussionData(null);
+              setNewPostOpen(true);
+            }}
+            onOpenSpace={handleOpenSpace}
+            onOpenAssets={handleOpenAssets}
+            onOpenTransfer={() => handleOpenTransfer(null)}
+            onOpenSettings={openSettings}
+            onChangeTheme={(theme) => updateSettings({ theme })}
+            onToggleOriginal={() => updateSettings({ enabled: false })}
+            onUpdateUser={updateUser}
+            onToast={pushToast}
+          />
 
-        {!initial.tier3 && (
-          <div class="nsb-shell-scroll">
-            <div class="nsb-board-shell">
-              <LeftNavRail
-                activeView={activeView}
-                activeCategory={activeCategory}
+          {/* 2. Resizable Discussion Stream Pane */}
+          <StreamPane
+            width={streamWidth}
+            hidden={hideStream}
+            activeCategory={activeCategory}
+            categories={categories}
+            searchQuery={searchQuery}
+            searchCategory={searchCategory}
+            items={feedItems}
+            hotItems={hotItems}
+            hotSort={hotSort}
+            hotTimeRange={hotTimeRange}
+            hotCategoryFilter={hotCategoryFilter}
+            hotSampledCount={hotSampledCount}
+            hotFetchedAt={hotFetchedAt}
+            loading={isHotCategory ? hotLoading || feedIsStale : feedLoading || feedIsStale}
+            loadingMore={feedLoadingMore}
+            hasMore={!isHotCategory && feedPage < feedMaxPage}
+            error={isHotCategory ? hotError : feedError}
+            sort={sort}
+            selectedIndex={selectedIndex}
+            activePostId={activePost?.postId ?? null}
+            readMap={readMap}
+            officialBlockedNames={officialBlockedNames}
+            settings={settings}
+            scrollTopSeq={feedScrollTopSeq}
+            onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+            onChangeSort={handleChangeSort}
+            onChangeSearchCategory={handleChangeSearchCategory}
+            onChangeHotSort={handleChangeHotSort}
+            onChangeHotTimeRange={handleChangeHotTimeRange}
+            onChangeHotCategory={handleChangeHotCategory}
+            onRefresh={() => {
+              if (isHotCategory) {
+                invalidateCache('hot:');
+                void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
+              } else {
+                invalidateCache('feed:');
+                void loadFeed(activeCategory, sort, {
+                  query: searchQuery,
+                  searchCategory,
+                  force: true,
+                });
+              }
+            }}
+            onLoadMore={loadMoreFeed}
+            onVisibleItemsChange={handleVisibleListChange}
+            onOpenSpotlight={() => setSpotlightOpen(true)}
+            onOpenPost={handleOpenPost}
+            onOpenSpace={(uid) => handleOpenSpace(uid)}
+            onSelectCategory={handleSelectCategory}
+            onUpdateSettings={updateSettings}
+            onOpenSettings={() => openSettings('general')}
+          />
+
+          {/* Interactive Drag Split Resizer */}
+          {!hideStream && (
+            <div
+              class={`wb-resizer${resizing ? ' is-dragging' : ''}`}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="拖动调整讨论列表宽度"
+              title="拖动调整宽度，双击恢复默认"
+              onMouseDown={handleStartResize}
+              onDblClick={handleResetStreamWidth}
+            />
+          )}
+
+          {/* 3. Right Primary Stage Pane: Inline Thread Reader / Community View / Today Cockpit */}
+          <main class="wb-stage-pane" aria-label="主工作区">
+            {activeView !== 'feed' ? (
+              <CommunityView
+                view={activeView}
+                initialQuery={memberQuery}
+                initialRulingId={rulingId}
                 categories={categories}
-                isAdmin={user?.isAdmin}
-                mobileOpen={mobileMenuOpen}
-                onCloseMobile={() => setMobileMenuOpen(false)}
-                onSelectCategory={handleSelectCategory}
-                onOpenCommunity={handleOpenCommunity}
+                user={user}
+                extendedLevelEnabled={settings.extendedLevelEnabled}
+                onChangeView={handleOpenCommunity}
+                onBackToFeed={handleBackToFeed}
+                onOpenPost={handleOpenPost}
+                onOpenSpace={(uid) => handleOpenSpace(uid)}
+                onMessageUser={(uid) => handleOpenInbox('message', uid)}
+                onTransferUser={(uid, name) => handleOpenTransfer(uid, name)}
                 onOpenAssets={handleOpenAssets}
-                onOpenSpotlight={() => setSpotlightOpen(true)}
+                onToast={pushToast}
               />
-
-              <main class="nsb-center-col" aria-label="主内容区域">
-                {activeView === 'feed' ? (
-                  <BoardFeedView
-                    activeCategory={activeCategory}
-                    categories={categories}
-                    searchQuery={searchQuery}
-                    searchCategory={searchCategory}
-                    items={feedItems}
-                    hotItems={hotItems}
-                    hotSort={hotSort}
-                    hotTimeRange={hotTimeRange}
-                    hotCategoryFilter={hotCategoryFilter}
-                    hotSampledCount={hotSampledCount}
-                    hotFetchedAt={hotFetchedAt}
-                    loading={isHotCategory ? hotLoading || feedIsStale : feedLoading || feedIsStale}
-                    loadingMore={feedLoadingMore}
-                    hasMore={!isHotCategory && feedPage < feedMaxPage}
-                    error={isHotCategory ? hotError : feedError}
-                    sort={sort}
-                    selectedIndex={selectedIndex}
-                    activePostId={activePost?.postId ?? null}
-                    readMap={readMap}
-                    officialBlockedNames={officialBlockedNames}
-                    settings={settings}
-                    scrollTopSeq={feedScrollTopSeq}
-                    onChangeSort={handleChangeSort}
-                    onChangeSearchCategory={handleChangeSearchCategory}
-                    onChangeHotSort={handleChangeHotSort}
-                    onChangeHotTimeRange={handleChangeHotTimeRange}
-                    onChangeHotCategory={handleChangeHotCategory}
-                    onRefresh={() => {
-                      if (isHotCategory) {
-                        invalidateCache('hot:');
-                        void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
-                      } else {
-                        invalidateCache('feed:');
-                        void loadFeed(activeCategory, sort, {
-                          query: searchQuery,
-                          searchCategory,
-                          force: true,
-                        });
-                      }
-                    }}
-                    onLoadMore={loadMoreFeed}
-                    onVisibleItemsChange={handleVisibleListChange}
-                    onOpenSpotlight={() => setSpotlightOpen(true)}
-                    onOpenCommunity={handleOpenCommunity}
-                    onOpenAssets={handleOpenAssets}
-                    onOpenPost={handleOpenPost}
-                    onOpenSpace={(uid) => handleOpenSpace(uid)}
-                    onSelectCategory={handleSelectCategory}
-                    onUpdateSettings={updateSettings}
-                    onOpenSettings={() => openSettings('general')}
-                  />
-                ) : (
-                  <CommunityView
-                    view={activeView}
-                    initialQuery={memberQuery}
-                    initialRulingId={rulingId}
-                    categories={categories}
-                    user={user}
-                    extendedLevelEnabled={settings.extendedLevelEnabled}
-                    onChangeView={handleOpenCommunity}
-                    onBackToFeed={handleBackToFeed}
-                    onOpenPost={handleOpenPost}
-                    onOpenSpace={(uid) => handleOpenSpace(uid)}
-                    onMessageUser={(uid) => handleOpenInbox('message', uid)}
-                    onTransferUser={(uid, name) => handleOpenTransfer(uid, name)}
-                    onOpenAssets={handleOpenAssets}
-                    onToast={pushToast}
-                  />
-                )}
-              </main>
-
-              <RightWidgetRail
+            ) : activePost ? (
+              <PostSheet
+                inline
+                focusMode={focusMode}
+                onToggleFocus={() => setFocusMode((v) => !v)}
+                postId={activePost.postId}
+                initialTitle={activePost.title}
+                targetFloor={activePost.floor}
+                targetCommentId={activePost.commentId}
+                openSeq={activePost.openSeq}
+                user={user}
+                settings={settings}
+                canPrev={activePostIndex > 0}
+                canNext={activePostIndex >= 0 && activePostIndex < postNavList.length - 1}
+                onPrevPost={() => {
+                  if (activePostIndex > 0) {
+                    const p = postNavList[activePostIndex - 1];
+                    handleOpenPost(p.postId, p.title);
+                  }
+                }}
+                onNextPost={() => {
+                  if (activePostIndex >= 0 && activePostIndex < postNavList.length - 1) {
+                    const p = postNavList[activePostIndex + 1];
+                    handleOpenPost(p.postId, p.title);
+                  }
+                }}
+                onClose={handleClosePost}
+                onOpenPost={handleOpenPost}
+                onOpenSpace={handleOpenSpace}
+                onSelectCategory={(cat) => {
+                  handleSelectCategory(cat);
+                }}
+                onOpenCommunity={(v, q) => {
+                  handleOpenCommunity(v, q);
+                }}
+                onOpenAssets={handleOpenAssets}
+                onOpenInbox={handleOpenInbox}
+                onOpenTransfer={handleOpenTransfer}
+                onEditDiscussion={(post: NsPostDetail, opComment: NsCommentItem) => {
+                  setEditDiscussionData({ post, opComment });
+                  setNewPostOpen(true);
+                }}
+                onOpenLightbox={(images, index) => setLightbox({ images, index })}
+                onMarkRead={handleMarkRead}
+                onRecordHistory={handleRecordHistory}
+                onToggleExpanded={(nextExpanded) => updateSettings({ postSheetExpanded: nextExpanded })}
+                onUpdateSettings={updateSettings}
+                onOpenSettings={openSettings}
+                onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
+                onUpdateUser={updateUser}
+                onBlockUser={handleBlockUserLocal}
+                onToast={pushToast}
+              />
+            ) : (
+              <WorkbenchCockpit
                 user={user}
                 extendedLevelEnabled={settings.extendedLevelEnabled}
                 hotItems={hotItems}
@@ -1336,85 +1442,23 @@ export function App() {
                   setEditDiscussionData(null);
                   setNewPostOpen(true);
                 }}
+                onOpenSpotlight={() => setSpotlightOpen(true)}
                 onOpenPost={handleOpenPost}
                 onOpenSpace={handleOpenSpace}
                 onOpenAssets={handleOpenAssets}
+                onOpenCommunity={handleOpenCommunity}
                 onOpenTransfer={() => handleOpenTransfer(null)}
                 onSelectCategory={handleSelectCategory}
                 onClearHistory={handleClearHistory}
                 onUpdateUser={updateUser}
                 onToast={pushToast}
               />
-            </div>
-          </div>
-        )}
-      </div>
+            )}
+          </main>
+        </div>
+      )}
 
-      {/* Wide Floating Post Reading Sheet & NQ/TQ Split Workbench */}
-      {(() => {
-        const postNavList = visibleFeedListRef.current.length > 0 ? visibleFeedListRef.current : navFeedList;
-        return (
-          <PostSheet
-            postId={activePost?.postId ?? null}
-            initialTitle={activePost?.title}
-            targetFloor={activePost?.floor}
-            targetCommentId={activePost?.commentId}
-            openSeq={activePost?.openSeq}
-            user={user}
-            settings={settings}
-            canPrev={activeView === 'feed' && activePostIndex > 0}
-            canNext={activeView === 'feed' && activePostIndex >= 0 && activePostIndex < postNavList.length - 1}
-            onPrevPost={() => {
-              if (activePostIndex > 0) {
-                const p = postNavList[activePostIndex - 1];
-                handleOpenPost(p.postId, p.title);
-              }
-            }}
-            onNextPost={() => {
-              if (activePostIndex >= 0 && activePostIndex < postNavList.length - 1) {
-                const p = postNavList[activePostIndex + 1];
-                handleOpenPost(p.postId, p.title);
-              }
-            }}
-            onClose={handleClosePost}
-            onOpenPost={handleOpenPost}
-            onOpenSpace={handleOpenSpace}
-            onSelectCategory={(cat) => {
-              handleClosePost();
-              handleSelectCategory(cat);
-            }}
-            onOpenCommunity={(v, q) => {
-              handleClosePost();
-              handleOpenCommunity(v, q);
-            }}
-            onOpenAssets={(tab) => {
-              handleClosePost();
-              handleOpenAssets(tab);
-            }}
-            onOpenInbox={(tab, peerUid) => {
-              handleClosePost();
-              handleOpenInbox(tab, peerUid);
-            }}
-            onOpenTransfer={handleOpenTransfer}
-            onEditDiscussion={(post: NsPostDetail, opComment: NsCommentItem) => {
-              setEditDiscussionData({ post, opComment });
-              setNewPostOpen(true);
-            }}
-            onOpenLightbox={(images, index) => setLightbox({ images, index })}
-            onMarkRead={handleMarkRead}
-            onRecordHistory={handleRecordHistory}
-            onToggleExpanded={(nextExpanded) => updateSettings({ postSheetExpanded: nextExpanded })}
-            onUpdateSettings={updateSettings}
-            onOpenSettings={openSettings}
-            onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
-            onUpdateUser={updateUser}
-            onBlockUser={handleBlockUserLocal}
-            onToast={pushToast}
-          />
-        );
-      })()}
-
-      {/* Unified Inbox Sheet (Replies / @Me / DMs) */}
+      {/* Docked Inspector Sheets & Modals (styled in Linear/Studio language via workbench.css) */}
       <InboxSheet
         open={inboxState.open}
         initialTab={inboxState.tab}
@@ -1433,7 +1477,6 @@ export function App() {
         onToast={pushToast}
       />
 
-      {/* Member Space Sheet */}
       <SpaceSheet
         uid={spaceState.uid}
         initialTab={spaceState.tab}
@@ -1454,7 +1497,6 @@ export function App() {
         onToast={pushToast}
       />
 
-      {/* Growth & Assets Sheet */}
       <AssetsSheet
         tab={assetTab}
         initialFansType={fansSubTab}
@@ -1472,7 +1514,6 @@ export function App() {
         onToast={pushToast}
       />
 
-      {/* New Post / Edit Modal */}
       {newPostOpen && (
         <NewPostModal
           open={newPostOpen}
@@ -1499,7 +1540,6 @@ export function App() {
         />
       )}
 
-      {/* Command Palette / Spotlight Search */}
       {spotlightOpen && (
         <Spotlight
           open={spotlightOpen}
@@ -1535,7 +1575,6 @@ export function App() {
         />
       )}
 
-      {/* Modern Board Settings Modal */}
       {settingsOpen && (
         <SettingsModal
           open={settingsOpen}
@@ -1552,7 +1591,6 @@ export function App() {
         />
       )}
 
-      {/* Stardust Transfer Modal */}
       {transferState.open && (
         <StardustTransferModal
           open={transferState.open}
@@ -1567,7 +1605,6 @@ export function App() {
         />
       )}
 
-      {/* Fullscreen Image Lightbox */}
       {lightbox && (
         <Lightbox
           images={lightbox.images}

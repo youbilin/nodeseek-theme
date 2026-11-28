@@ -46,6 +46,17 @@
 
 > 更多视图截图（热门榜单、Spotlight 搜索、NQ/TQ 左侧分屏工作台、聚合收件箱、深色阅读抽屉等）与完整功能说明，请参阅 **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**。
 
+以下为第二套官方主题 **[`nodeseek-modern-board`](themes/modern-board/)**（v2.0.0 全屏左右分屏工作台，点击左列帖子右侧直接内嵌阅读，无弹窗遮罩）：
+
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-split-light.png" alt="nodeseek-modern-board 浅色分屏直读" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-split-dark.png" alt="nodeseek-modern-board 深色分屏直读" width="49%" />
+</p>
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-cockpit-light.png" alt="社区驾驶舱浅色" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-cockpit-dark.png" alt="社区驾驶舱深色" width="49%" />
+</p>
+
 ---
 
 ## 主题目录
@@ -55,7 +66,7 @@
 | 主题脚本 | 风格定位 | 版本 | 在线安装（自动更新） | 主题文档 |
 | :--- | :--- | :---: | :---: | :---: |
 | **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、全站 SPA 增强 | `v1.5.6` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
-| **`nodeseek-modern-board`** | 现代三栏社区架构 · 石板白 / 午夜岩 + 海松青、左侧全量版块树、右侧常驻个人仪表盘/签到/实时热议栏、全站 SPA 完整对等 | `v1.0.0` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
+| **`nodeseek-modern-board`** | 全屏左右分屏工作台（Linear / Studio 架构）· Studio Paper / Linear Graphite + 电光钴蓝、可折叠导轨、可拖拽讨论流、右侧内嵌直读与社区驾驶舱 | `v2.0.0` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
 | *社区共建主题* | 欢迎贡献 Linear / Notion / Terminal / Material / Minimal 等全新风格主题 | — | — | [创建新主题](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 ---

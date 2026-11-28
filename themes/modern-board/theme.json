@@ -1,12 +1,12 @@
 {
   "id": "modern-board",
   "name": "nodeseek-modern-board",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "youbilin",
   "license": "MIT",
-  "description": "Modern three-column community board theme for NodeSeek with left category tree, unified center discussion feed, persistent right widget rail (check-in, Lv progress, live hot trends, recent reads), Zero-FOUC first paint, light/dark modes, and full SPA feature parity.",
+  "description": "Edge-to-edge Linear-inspired split-pane desktop workbench theme for NodeSeek: collapsible vertical workspace rail, resizable compact discussion stream, embedded inline thread reader (zero modal popups), Today Community Cockpit, Studio Paper Light & Linear Graphite Dark + Electric Cobalt, Zero-FOUC first paint, and full SPA parity.",
   "entry": "src/main.tsx",
   "dist": "dist/nodeseek-modern-board.user.js",
   "installUrl": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js",
-  "tags": ["modern-board", "three-column", "community", "light-dark", "spa-shell", "preact", "typescript"]
+  "tags": ["modern-board", "split-pane", "workbench", "linear-style", "light-dark", "spa-shell", "preact", "typescript"]
 }

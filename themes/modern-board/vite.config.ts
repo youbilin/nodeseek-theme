@@ -21,9 +21,9 @@ export default defineConfig({
       userscript: {
         name: 'nodeseek-modern-board',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
-        version: '1.0.0',
+        version: '2.0.0',
         description:
-          'Modern three-column community board theme for NodeSeek: document-start zero-FOUC, Slate Light & Midnight Slate Dark, left category navigation tree, unified discussion feed with quick filters, persistent right rail (one-click check-in, Lv7+ progress, today quota, live hot trends, recent reads), wide reading drawer, NodeQuality/TcpQuality split workbench & real-time inbox sync.',
+          'Edge-to-edge Linear-inspired split-pane workbench for NodeSeek: collapsible workspace rail, draggable resizable discussion stream, inline right-pane thread reader (zero modal popups), Today Community Cockpit (check-in, Lv7+ progress, live hot trends), Studio Paper Light & Linear Graphite Dark, Zero-FOUC first paint, NQ/TQ benchmark split & real-time inbox.',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/nodeseek-theme/tree/main/themes/modern-board',

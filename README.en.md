@@ -46,6 +46,13 @@ Live screenshots of the flagship theme **[`nodeseek-apple-ui`](themes/apple-ui/)
 
 > For full theme documentation, additional views (Hot Trends, Spotlight Search, NQ/TQ Split-Workbench, Unified Inbox, Dark Sheet), shortcuts, and FAQ, see **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**.
 
+Live screenshots of the second official theme **[`nodeseek-modern-board`](themes/modern-board/)** (v2.0.0 Edge-to-Edge Split-Pane Workbench with inline right-pane thread reading & Today Cockpit):
+
+<p align="center">
+  <img src="themes/modern-board/assets/screenshots/workbench-split-light.png" alt="nodeseek-modern-board Light Split Workbench" width="49%" />
+  <img src="themes/modern-board/assets/screenshots/workbench-split-dark.png" alt="nodeseek-modern-board Dark Split Workbench" width="49%" />
+</p>
+
 ---
 
 ## Theme Registry
@@ -55,7 +62,7 @@ Each theme lives under `themes/<theme-id>/` and compiles into a self-contained s
 | Userscript | Style & Positioning | Version | Direct Install (Auto-Update) | Documentation |
 | :--- | :--- | :---: | :---: | :---: |
 | **`nodeseek-apple-ui`** | Minimalist Apple aesthetic · Ceramic Light / Obsidian Dark, Liquid Glass TopBar, Floating Reading Sheet, Left Benchmark Split-Workbench, Full SPA | `v1.5.6` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [Read Guide](themes/apple-ui/README.md) |
-| **`nodeseek-modern-board`** | Modern three-column community board · Slate Light / Midnight Slate + Ocean Teal, sticky left category tree, persistent right dashboard/check-in/trends rail, full SPA parity | `v1.0.0` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [Read Guide](themes/modern-board/README.md) |
+| **`nodeseek-modern-board`** | Edge-to-edge Linear-style Split Workbench · Studio Paper / Linear Graphite + Electric Cobalt, collapsible rail, resizable stream, inline right-pane thread reader & Today Cockpit | `v2.0.0` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [Read Guide](themes/modern-board/README.md) |
 | *Community Themes* | Contributions welcome for Linear, Notion, Terminal, Material, or Minimal themes | — | — | [Create a Theme](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 ---
