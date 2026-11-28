@@ -12,7 +12,7 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/Release-v1.5.4-0071E3?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.5.5-0071E3?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-1d8a3a?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Preact](https://img.shields.io/badge/Preact-10-673AB8?style=flat-square&logo=preact&logoColor=white)](https://preactjs.com/)

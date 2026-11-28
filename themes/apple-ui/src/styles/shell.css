@@ -2305,9 +2305,10 @@
 .ns-prose video.sticker {
   display: inline-block;
   vertical-align: middle;
-  max-height: 44px;
+  height: 60px;
+  max-height: 64px;
   width: auto;
-  margin: 0 2px;
+  margin: 2px 3px;
 }
 
 #ns-apple-root[data-theme="dark"] .ns-prose img.sticker {
@@ -2538,16 +2539,16 @@
 
 .ns-sticker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-  gap: 4px;
-  max-height: 168px;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 5px;
+  max-height: 204px;
   overflow-y: auto;
 }
 
 .ns-sticker-cell {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2561,8 +2562,11 @@
 
 .ns-sticker-cell img,
 .ns-sticker-cell video {
-  max-width: 34px;
-  max-height: 34px;
+  max-width: 46px;
+  max-height: 46px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
 }
 
 /* ── Centered Modals (Spotlight, New Post, Settings) ──────────────────────── */
@@ -2765,11 +2769,23 @@
   border-bottom-left-radius: 5px;
 }
 
-.ns-imsg-bubble img {
+.ns-imsg-bubble img:not(.sticker) {
   max-width: 240px;
   border-radius: 10px;
   margin-top: 4px;
   cursor: zoom-in;
+}
+
+.ns-imsg-bubble img.sticker,
+.ns-imsg-bubble video.sticker {
+  display: inline-block;
+  vertical-align: middle;
+  height: 52px;
+  max-height: 56px;
+  width: auto;
+  margin: 2px 3px;
+  border-radius: 0;
+  cursor: default;
 }
 
 .ns-imsg-time {

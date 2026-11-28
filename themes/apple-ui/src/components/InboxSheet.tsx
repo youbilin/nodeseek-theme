@@ -31,7 +31,7 @@ interface InboxSheetProps {
   user: NsUser | null;
   settings: AppleUiSettings;
   onClose: () => void;
-  onOpenPost: (postId: number, title?: string, floor?: number) => void;
+  onOpenPost: (postId: number, title?: string, floor?: number, commentId?: number) => void;
   onOpenSpace: (uid: number) => void;
   onOpenLightbox: (images: string[], index: number) => void;
   onRefreshUnread: () => Promise<void> | void;
@@ -303,7 +303,7 @@ export function InboxSheet({
               // so newly posted replies never get masked by stale 45s cache
               invalidateCache(`post:${item.post_id}:`);
               onClose();
-              onOpenPost(item.post_id, item.title, item.floor_id);
+              onOpenPost(item.post_id, item.title, item.floor_id, item.comment_id);
             }}
           >
             <img
@@ -575,11 +575,11 @@ export function InboxSheet({
                           }
                           const link = t.closest('a');
                           if (link) {
-                            const m = /\/post-(\d+)-\d+/.exec(link.getAttribute('href') || '');
+                            const m = /\/post-(\d+)-\d+(?:#(\d+))?/.exec(link.getAttribute('href') || '');
                             if (m) {
                               e.preventDefault();
                               onClose();
-                              onOpenPost(parseInt(m[1], 10));
+                              onOpenPost(parseInt(m[1], 10), undefined, m[2] ? parseInt(m[2], 10) : undefined);
                             }
                           }
                         }}

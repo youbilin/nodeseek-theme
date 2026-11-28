@@ -109,6 +109,7 @@ interface TopBarProps {
   settings: AppleUiSettings;
   isTier3?: boolean;
   tier3Label?: string;
+  onClickBrand: () => void;
   onSelectCategory: (key: string) => void;
   onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>) => void;
   onOpenPost: (postId: number, title?: string) => void;
@@ -141,6 +142,7 @@ export function TopBar({
   settings,
   isTier3,
   tier3Label,
+  onClickBrand,
   onSelectCategory,
   onOpenCommunity,
   onOpenPost,
@@ -395,13 +397,15 @@ export function TopBar({
             type="button"
             class="ns-brand"
             onClick={() => {
+              setMoreOpen(false);
+              setAccountOpen(false);
               if (isTier3) {
                 location.href = '/';
               } else {
-                onSelectCategory('all');
+                onClickBrand();
               }
             }}
-            title="返回 NodeSeek 首页"
+            title="返回首页并刷新列表"
           >
             <img
               class="ns-brand-logo"

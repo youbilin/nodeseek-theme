@@ -124,6 +124,7 @@ export interface NsPostDetail {
   categoryLink: string;
   postPage: number;
   postPageCount: number;
+  commentsPerPage?: number;
   rank: number;
   views: number;
   collectionCount: number;

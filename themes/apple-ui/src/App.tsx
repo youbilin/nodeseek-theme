@@ -170,9 +170,14 @@ export function App() {
   const hotReqIdRef = useRef(0);
 
   // Overlays & Sheets
-  const [activePost, setActivePost] = useState<{ postId: number; title?: string; floor?: number; openSeq?: number } | null>(
-    initial.postId ? { postId: initial.postId, floor: initial.targetFloor } : null
-  );
+  const [activePost, setActivePost] = useState<{
+    postId: number;
+    title?: string;
+    floor?: number;
+    commentId?: number;
+    openSeq?: number;
+  } | null>(initial.postId ? { postId: initial.postId, floor: initial.targetFloor } : null);
+  const [feedScrollTopSeq, setFeedScrollTopSeq] = useState(0);
   const [inboxState, setInboxState] = useState<{
     open: boolean;
     tab: 'reply' | 'atMe' | 'message';
@@ -615,6 +620,28 @@ export function App() {
     [initial.tier3, sort, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]
   );
 
+  // Clicking the NodeSeek brand logo always returns to Home ('all'), clears feed cache, force-refreshes, and scrolls to top
+  const handleBrandRefresh = useCallback(() => {
+    if (initial.tier3) {
+      location.href = '/';
+      return;
+    }
+    setActiveView('feed');
+    setActiveCategory('all');
+    setActivePost(null);
+    setInboxState((s) => ({ ...s, open: false }));
+    setSpaceState((s) => ({ ...s, uid: null }));
+    setAssetTab(null);
+    setNewPostOpen(false);
+    setEditDiscussionData(null);
+    setSpotlightOpen(false);
+    setSettingsOpen(false);
+    setFeedScrollTopSeq((n) => n + 1);
+    invalidateCache('feed:');
+    const shouldPush = location.pathname !== '/' || Boolean(location.hash);
+    void loadFeed('all', sort, { force: true, pushUrl: shouldPush });
+  }, [initial.tier3, sort, loadFeed]);
+
   const handleChangeHotSort = useCallback(
     (nextMode: HotSortMode) => {
       const prevWasAward = hotSort === 'award';
@@ -781,8 +808,8 @@ export function App() {
 
   const postOpenSeqRef = useRef(1);
   const handleOpenPost = useCallback(
-    (postId: number, title?: string, floor?: number) => {
-      setActivePost({ postId, title, floor, openSeq: ++postOpenSeqRef.current });
+    (postId: number, title?: string, floor?: number, commentId?: number) => {
+      setActivePost({ postId, title, floor, commentId, openSeq: ++postOpenSeqRef.current });
       if (!initial.tier3) {
         const page = floor && floor > 0 ? Math.floor((floor - 1) / 10) + 1 : 1;
         const hash = floor !== undefined ? `#${floor}` : '';
@@ -1142,6 +1169,7 @@ export function App() {
           settings={settings}
           isTier3={initial.tier3}
           tier3Label={tier3Label}
+          onClickBrand={handleBrandRefresh}
           onSelectCategory={handleSelectCategory}
           onOpenCommunity={handleOpenCommunity}
           onOpenPost={handleOpenPost}
@@ -1196,6 +1224,7 @@ export function App() {
             readMap={readMap}
             officialBlockedNames={officialBlockedNames}
             settings={settings}
+            scrollTopSeq={feedScrollTopSeq}
             onChangeSort={handleChangeSort}
             onChangeSearchCategory={handleChangeSearchCategory}
             onChangeHotSort={handleChangeHotSort}
@@ -1254,6 +1283,7 @@ export function App() {
             postId={activePost?.postId ?? null}
             initialTitle={activePost?.title}
             targetFloor={activePost?.floor}
+            targetCommentId={activePost?.commentId}
             openSeq={activePost?.openSeq}
             user={user}
             settings={settings}

@@ -63,6 +63,7 @@ interface FeedViewProps {
   readMap: Record<string, ReadRecord>;
   officialBlockedNames: Set<string>;
   settings: AppleUiSettings;
+  scrollTopSeq?: number;
   onChangeSort: (sort: SortMode) => void;
   onChangeSearchCategory: (cat: string) => void;
   onChangeHotSort: (sort: HotSortMode) => void;
@@ -123,6 +124,7 @@ export function FeedView({
   readMap,
   officialBlockedNames,
   settings,
+  scrollTopSeq = 0,
   onChangeSort,
   onChangeSearchCategory,
   onChangeHotSort,
@@ -162,7 +164,7 @@ export function FeedView({
     return [{ key: 'all', cn_text: '全站' }, ...visible];
   }, [categories]);
 
-  // Reset scroll position and local view state whenever category, sort, or search changes
+  // Reset scroll position and local view state whenever category, sort, search, or explicit brand refresh changes
   useEffect(() => {
     setAnnounceIdx(0);
     setAnnounceExpanded(false);
@@ -170,9 +172,9 @@ export function FeedView({
     setLotteryStatus('all');
     setShowBackTop(false);
     if (mainScrollRef.current) {
-      mainScrollRef.current.scrollTop = 0;
+      mainScrollRef.current.scrollTo({ top: 0, behavior: scrollTopSeq > 0 ? 'smooth' : 'auto' });
     }
-  }, [activeCategory, sort, searchQuery, searchCategory]);
+  }, [activeCategory, sort, searchQuery, searchCategory, scrollTopSeq]);
 
   useEffect(() => {
     return () => {

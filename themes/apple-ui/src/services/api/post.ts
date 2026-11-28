@@ -91,14 +91,42 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
 
   const hasVote = voteIds.length > 0 || Boolean(doc.querySelector('.vote-wrapper, [data-vote-id], .nsk-vote'));
 
+  // Cross-check pagination from `.nsk-pager` DOM in case `pd.postPageCount` is absent or stale
+  let pagerCurrentPage = 0;
+  let pagerMaxPage = 1;
+  doc.querySelectorAll('.nsk-pager').forEach((pager) => {
+    const curEl = pager.querySelector('.pager-cur');
+    if (curEl) {
+      const cur = parseIntSafe(curEl.textContent);
+      if (cur > pagerCurrentPage) pagerCurrentPage = cur;
+    }
+    pager.querySelectorAll('.pager-pos, a[href]').forEach((el) => {
+      const href = el.getAttribute('href') || '';
+      const hrefMatch = /\/post-\d+-(\d+)/.exec(href);
+      if (hrefMatch) {
+        const n = parseInt(hrefMatch[1], 10);
+        if (n > pagerMaxPage) pagerMaxPage = n;
+      }
+      if (el.classList.contains('pager-pos') && !el.classList.contains('pager-next') && !el.classList.contains('pager-prev')) {
+        const n = parseIntSafe(el.textContent);
+        if (n > pagerMaxPage) pagerMaxPage = n;
+      }
+    });
+  });
+
+  const commentsPerPage = Math.max(1, Number(config?.commmentPerPage) || 10);
+  const resolvedPostPage = Math.max(1, Number(pd.postPage) || pagerCurrentPage || 1);
+  const resolvedPageCount = Math.max(1, Number(pd.postPageCount) || 1, pagerMaxPage, resolvedPostPage);
+
   return {
     postId: pd.postId,
     title: pd.title,
     category: pd.category,
     categoryWord: pd.categoryWord,
     categoryLink: pd.categoryLink,
-    postPage: pd.postPage || 1,
-    postPageCount: pd.postPageCount || 1,
+    postPage: resolvedPostPage,
+    postPageCount: resolvedPageCount,
+    commentsPerPage,
     rank: pd.rank || 0,
     views: parseIntSafe(String(pd.views)),
     collectionCount: pd.collectionCount || 0,

@@ -74,6 +74,7 @@ interface PostSheetProps {
   postId: number | null;
   initialTitle?: string;
   targetFloor?: number;
+  targetCommentId?: number;
   openSeq?: number;
   user: NsUser | null;
   settings: AppleUiSettings;
@@ -82,7 +83,7 @@ interface PostSheetProps {
   onPrevPost: () => void;
   onNextPost: () => void;
   onClose: () => void;
-  onOpenPost: (postId: number, title?: string, floor?: number) => void;
+  onOpenPost: (postId: number, title?: string, floor?: number, commentId?: number) => void;
   onOpenSpace: (uid: number, tab?: SpaceTab) => void;
   onSelectCategory: (cat: string) => void;
   onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>, query?: string) => void;
@@ -107,10 +108,44 @@ function sortCommentsForDisplay(list: NsCommentItem[]): NsCommentItem[] {
   return [...list].sort((a, b) => rankOf(a) - rankOf(b) || a.floorIndex - b.floorIndex);
 }
 
+function appendUniqueComments(target: NsCommentItem[], incoming: NsCommentItem[], seen: Set<number>): void {
+  for (const c of incoming) {
+    if (!seen.has(c.commentId)) {
+      target.push(c);
+      seen.add(c.commentId);
+    }
+  }
+}
+
+function matchesTargetComment(
+  list: NsCommentItem[],
+  expectedFloor?: number,
+  expectedCommentId?: number
+): NsCommentItem | undefined {
+  if (expectedCommentId && expectedCommentId > 0) {
+    const byId = list.find((c) => c.commentId === expectedCommentId);
+    if (byId) return byId;
+  }
+  if (expectedFloor !== undefined && expectedFloor >= 0) {
+    return list.find((c) => c.floorIndex === expectedFloor);
+  }
+  return undefined;
+}
+
+function getNextUnloadedPage(loadedPages: number[], totalPages: number): number | null {
+  if (totalPages <= 1) return null;
+  const loadedSet = new Set(loadedPages);
+  for (let p = 1; p <= totalPages; p++) {
+    if (!loadedSet.has(p)) return p;
+  }
+  return null;
+}
+
 export function PostSheet({
   postId,
   initialTitle,
   targetFloor,
+  targetCommentId,
   openSeq,
   user,
   settings,
@@ -212,10 +247,40 @@ export function PostSheet({
     return peekCachedPostPage(pid, page);
   };
 
+  const scrollToTargetElement = useCallback(
+    (floor?: number, commentId?: number, durationMs = 2600): boolean => {
+      const container = scrollRef.current;
+      if (!container) return false;
+      let el: Element | null = null;
+      if (commentId && commentId > 0) {
+        el = container.querySelector(`[data-comment-id="${commentId}"]`);
+      }
+      if (!el && floor !== undefined && floor >= 0) {
+        el = container.querySelector(`[data-floor="${floor}"]`);
+      }
+      if (!el) return false;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const resolvedFloorAttr = el.getAttribute('data-floor');
+      const resolvedFloor = resolvedFloorAttr !== null ? parseInt(resolvedFloorAttr, 10) : floor;
+      if (resolvedFloor !== undefined && !Number.isNaN(resolvedFloor)) {
+        scheduleHighlightFloor(resolvedFloor, durationMs);
+      }
+      return true;
+    },
+    [scheduleHighlightFloor]
+  );
+
   const loadPost = useCallback(
-    async (pid: number, page: number | 'last' = 1, force = false, expectedFloor?: number) => {
+    async (
+      pid: number,
+      page: number | 'last' = 1,
+      force = false,
+      expectedFloor?: number,
+      expectedCommentId?: number
+    ) => {
       abortRef.current?.abort();
       const reqId = ++reqIdRef.current;
+      const hasFloorTarget = Boolean((expectedFloor && expectedFloor > 0) || (expectedCommentId && expectedCommentId > 0));
 
       setError(null);
       setReplyTarget(null);
@@ -230,29 +295,28 @@ export function PostSheet({
 
       // 0ms synchronous cache / SSR hydration path
       if (!force && page !== 'last') {
-        const ignoreSsr = Boolean(expectedFloor && expectedFloor > 0);
+        const ignoreSsr = hasFloorTarget;
         const syncP1 = tryHydrateSync(pid, 1, ignoreSsr);
-        const syncPTarget = page > 1 ? tryHydrateSync(pid, page, ignoreSsr) : null;
-        if (syncP1 && (page === 1 || (page <= syncP1.postPageCount && syncPTarget))) {
+        const syncPerPage = Math.max(1, syncP1?.commentsPerPage || 10);
+        const estPage =
+          expectedFloor && expectedFloor > 0
+            ? Math.floor((expectedFloor - 1) / syncPerPage) + 1
+            : page;
+        const clampedSyncPage = syncP1 ? Math.min(Math.max(1, estPage), syncP1.postPageCount) : page;
+        const syncPTarget = clampedSyncPage > 1 ? tryHydrateSync(pid, clampedSyncPage, ignoreSsr) : null;
+        if (syncP1 && (clampedSyncPage === 1 || syncPTarget)) {
           const merged = [...syncP1.comments];
+          const seen = new Set(merged.map((c) => c.commentId));
           const pages = [1];
-          if (syncPTarget && page > 1) {
-            const seen = new Set(merged.map((c) => c.commentId));
-            for (const c of syncPTarget.comments) {
-              if (!seen.has(c.commentId)) {
-                merged.push(c);
-                seen.add(c.commentId);
-              }
-            }
-            pages.push(page);
+          if (syncPTarget && clampedSyncPage > 1) {
+            appendUniqueComments(merged, syncPTarget.comments, seen);
+            pages.push(clampedSyncPage);
           }
-          // If opening a specific target floor (e.g. from reply/@me notification) and the cached copy
+          // If opening a specific target floor/comment (e.g. from reply/@me notification) and the cached copy
           // doesn't include that floor yet, skip stale cache and force-fetch fresh data!
-          const hasExpectedFloor =
-            !expectedFloor ||
-            expectedFloor <= 0 ||
-            merged.some((c) => c.floorIndex === expectedFloor);
-          if (hasExpectedFloor) {
+          const hasExpectedTarget =
+            !hasFloorTarget || Boolean(matchesTargetComment(merged, expectedFloor, expectedCommentId));
+          if (hasExpectedTarget) {
             const ordered = sortCommentsForDisplay(merged);
             setPost(syncP1);
             setComments(ordered);
@@ -260,7 +324,7 @@ export function PostSheet({
             setLoading(false);
             const maxFloor = Math.max(
               ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
-              (syncP1.postPageCount - 1) * 10
+              (syncP1.postPageCount - 1) * syncPerPage
             );
             onMarkReadRef.current(pid, maxFloor);
             onRecordHistoryRef.current({
@@ -286,48 +350,94 @@ export function PostSheet({
       abortRef.current = controller;
 
       try {
-        // When jumping to a specific floor (e.g. from notification), bypass cache if cached p1 is stale
-        const mustForce = force || Boolean(expectedFloor && expectedFloor > 0);
+        // When jumping to a specific floor/comment (e.g. from notification), bypass cache so new replies are never missed
+        const mustForce = force || hasFloorTarget;
         let p1: NsPostDetail | null = !mustForce ? tryHydrateSync(pid, 1) : null;
         if (!p1) {
           p1 = await fetchPostPage(pid, 1, mustForce, controller.signal);
         }
         if (reqId !== reqIdRef.current) return;
 
-        const resolvedPage = page === 'last' ? p1.postPageCount : page;
+        const perPage = Math.max(1, p1.commentsPerPage || 10);
+        let latestPageCount = p1.postPageCount;
         const merged = [...p1.comments];
-        const pages = [1];
+        const seen = new Set(merged.map((c) => c.commentId));
+        const loadedSet = new Set<number>([1]);
 
-        if (resolvedPage > 1 && resolvedPage <= p1.postPageCount) {
-          const pTarget = await fetchPostPage(pid, resolvedPage, mustForce, controller.signal);
-          if (reqId !== reqIdRef.current) return;
-          const seen = new Set(merged.map((c) => c.commentId));
-          for (const c of pTarget.comments) {
-            if (!seen.has(c.commentId)) {
-              merged.push(c);
-              seen.add(c.commentId);
-            }
+        const fetchAndMergePage = async (pageNum: number): Promise<NsPostDetail | null> => {
+          if (pageNum < 1 || pageNum > latestPageCount || loadedSet.has(pageNum)) return null;
+          const pData = await fetchPostPage(pid, pageNum, mustForce, controller.signal);
+          if (reqId !== reqIdRef.current) return null;
+          latestPageCount = Math.max(latestPageCount, pData.postPageCount, pageNum);
+          appendUniqueComments(merged, pData.comments, seen);
+          loadedSet.add(pageNum);
+          return pData;
+        };
+
+        // Recompute target page from actual commentsPerPage and clamp to [1, latestPageCount]
+        const rawTargetPage =
+          page === 'last'
+            ? latestPageCount
+            : expectedFloor && expectedFloor > 0
+              ? Math.floor((expectedFloor - 1) / perPage) + 1
+              : page;
+        const resolvedPage = Math.min(Math.max(1, rawTargetPage), latestPageCount);
+
+        // If target is near the beginning (pages 2..3), load sequentially so no gap exists before the target floor!
+        if (resolvedPage > 1 && resolvedPage <= 3) {
+          for (let p = 2; p <= resolvedPage; p++) {
+            await fetchAndMergePage(p);
+            if (reqId !== reqIdRef.current) return;
           }
-          pages.push(resolvedPage);
+        } else if (resolvedPage > 1) {
+          await fetchAndMergePage(resolvedPage);
+          if (reqId !== reqIdRef.current) return;
         }
 
+        // If target floor/comment wasn't found on the estimated page (e.g. deleted comments shifted floors
+        // onto an earlier page, or hot/pinned ordering shifted pagination), probe adjacent pages intelligently!
+        if (hasFloorTarget && !matchesTargetComment(merged, expectedFloor, expectedCommentId) && latestPageCount > 1) {
+          const candidates: number[] = [];
+          const pushCandidate = (p: number) => {
+            if (p >= 1 && p <= latestPageCount && !loadedSet.has(p) && !candidates.includes(p)) {
+              candidates.push(p);
+            }
+          };
+          // Deleted floors shift comments onto earlier pages, so probe resolvedPage - 1 first, then +1, then last, then -2
+          pushCandidate(resolvedPage - 1);
+          pushCandidate(resolvedPage + 1);
+          pushCandidate(latestPageCount);
+          pushCandidate(resolvedPage - 2);
+          pushCandidate(latestPageCount - 1);
+
+          for (const cand of candidates) {
+            await fetchAndMergePage(cand);
+            if (reqId !== reqIdRef.current) return;
+            if (matchesTargetComment(merged, expectedFloor, expectedCommentId)) break;
+          }
+        }
+
+        const finalPost: NsPostDetail =
+          latestPageCount > p1.postPageCount ? { ...p1, postPageCount: latestPageCount } : p1;
         const ordered = sortCommentsForDisplay(merged);
-        setPost(p1);
+        const pages = Array.from(loadedSet).sort((a, b) => a - b);
+
+        setPost(finalPost);
         setComments(ordered);
         setLoadedPages(pages);
 
         const maxFloor = Math.max(
           ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
-          (p1.postPageCount - 1) * 10
+          (finalPost.postPageCount - 1) * perPage
         );
         onMarkReadRef.current(pid, maxFloor);
         onRecordHistoryRef.current({
-          postId: p1.postId,
-          title: p1.title,
-          authorName: p1.op.name,
-          authorUid: p1.op.uid,
-          categoryKey: p1.category,
-          categoryName: p1.categoryWord || p1.category,
+          postId: finalPost.postId,
+          title: finalPost.title,
+          authorName: finalPost.op.name,
+          authorUid: finalPost.op.uid,
+          categoryKey: finalPost.category,
+          categoryName: finalPost.categoryWord || finalPost.category,
         });
       } catch (e) {
         if (reqId !== reqIdRef.current || isAbortError(e)) return;
@@ -357,21 +467,44 @@ export function PostSheet({
     }
     const targetPage = targetFloor && targetFloor > 0 ? Math.floor((targetFloor - 1) / 10) + 1 : 1;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    void loadPost(postId, targetPage, false, targetFloor);
+    void loadPost(postId, targetPage, false, targetFloor, targetCommentId);
     return () => {
       abortRef.current?.abort();
     };
-  }, [postId, targetFloor, openSeq, loadPost]);
+  }, [postId, targetFloor, targetCommentId, openSeq, loadPost]);
 
-  // Scroll to target floor once loaded (supports retrying fresh fetch if cached page lacked floor)
+  // Scroll to target floor/comment after DOM paint & layout stabilize (handles sheet slide-in + images/prose enhance)
   useEffect(() => {
-    if (!targetFloor || loading || comments.length === 0) return;
-    const el = scrollRef.current?.querySelector(`[data-floor="${targetFloor}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      scheduleHighlightFloor(targetFloor, 2600);
-    }
-  }, [targetFloor, loading, comments.length, scheduleHighlightFloor]);
+    const hasTarget = Boolean(
+      (targetFloor !== undefined && targetFloor > 0) || (targetCommentId && targetCommentId > 0)
+    );
+    if (!hasTarget || loading || !post || post.postId !== postId || comments.length === 0) return;
+
+    let raf2: number | null = null;
+    let settleTimer: number | null = null;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const hit = scrollToTargetElement(targetFloor, targetCommentId, 2800);
+        if (hit) {
+          // Re-center once after prose enhancement / image intrinsic sizing settles
+          settleTimer = window.setTimeout(() => {
+            const container = scrollRef.current;
+            if (!container) return;
+            const el =
+              (targetCommentId ? container.querySelector(`[data-comment-id="${targetCommentId}"]`) : null) ||
+              (targetFloor !== undefined ? container.querySelector(`[data-floor="${targetFloor}"]`) : null);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 280);
+        }
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2 !== null) cancelAnimationFrame(raf2);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+    };
+  }, [postId, post?.postId, targetFloor, targetCommentId, openSeq, loading, comments.length, scrollToTargetElement]);
 
   // Synchronous invariant: NEVER display a previous post's body/comments when postId has changed!
   const activePost = post && postId !== null && post.postId === postId ? post : null;
@@ -498,28 +631,27 @@ export function PostSheet({
   }, []);
 
   const maxLoadedPage = loadedPages.length > 0 ? Math.max(...loadedPages) : 1;
-  const hasMorePages = Boolean(post && maxLoadedPage < post.postPageCount);
+  const nextUnloadedPage = activePost ? getNextUnloadedPage(loadedPages, activePost.postPageCount) : null;
+  const hasMorePages = nextUnloadedPage !== null;
 
   const loadNextPage = useCallback(async () => {
-    if (!post || !postId || post.postId !== postId || loadingMore || !hasMorePages) return;
-    const nextPage = maxLoadedPage + 1;
+    if (!post || !postId || post.postId !== postId || loadingMore || nextUnloadedPage === null) return;
+    const nextPage = nextUnloadedPage;
     const expectedReq = reqIdRef.current;
     setLoadingMore(true);
     try {
       const data = await fetchPostPage(postId, nextPage, false);
       if (expectedReq !== reqIdRef.current) return;
+      if (data.postPageCount > post.postPageCount) {
+        setPost((prev) => (prev && prev.postId === postId ? { ...prev, postPageCount: data.postPageCount } : prev));
+      }
       setComments((prev) => {
         const seen = new Set(prev.map((c) => c.commentId));
         const merged = [...prev];
-        for (const c of data.comments) {
-          if (!seen.has(c.commentId)) {
-            merged.push(c);
-            seen.add(c.commentId);
-          }
-        }
+        appendUniqueComments(merged, data.comments, seen);
         return sortCommentsForDisplay(merged);
       });
-      setLoadedPages((prev) => [...prev, nextPage]);
+      setLoadedPages((prev) => (prev.includes(nextPage) ? prev : [...prev, nextPage].sort((a, b) => a - b)));
     } catch (e) {
       if (expectedReq !== reqIdRef.current || isAbortError(e)) return;
       onToast(e instanceof Error ? e.message : '加载更多评论失败', 'error');
@@ -528,21 +660,21 @@ export function PostSheet({
         setLoadingMore(false);
       }
     }
-  }, [post, postId, loadingMore, hasMorePages, maxLoadedPage, onToast]);
+  }, [post, postId, loadingMore, nextUnloadedPage, onToast]);
 
-  // Auto load next comment page near bottom
+  // Auto load next comment page near bottom (depends on activePost & commentsDomSig because sentinel mounts only once activePost renders)
   useEffect(() => {
     const el = moreSentinelRef.current;
-    if (!el || !hasMorePages || loading || loadingMore) return;
+    if (!el || !activePost || !hasMorePages || loading || loadingMore) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) void loadNextPage();
       },
-      { root: scrollRef.current, rootMargin: '220px' }
+      { root: scrollRef.current, rootMargin: '260px' }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMorePages, loading, loadingMore, loadNextPage]);
+  }, [activePost?.postId, commentsDomSig, hasMorePages, loading, loadingMore, loadNextPage]);
 
   const jumpToFloor = async (floor: number) => {
     const existing = scrollRef.current?.querySelector(`[data-floor="${floor}"]`);
@@ -552,29 +684,37 @@ export function PostSheet({
       return;
     }
     if (!postId || !post || post.postId !== postId) return;
-    const page = floor === 0 ? 1 : Math.floor((floor - 1) / 10) + 1;
-    if (page > post.postPageCount) return;
+    const perPage = Math.max(1, post.commentsPerPage || 10);
+    const estPage = floor === 0 ? 1 : Math.floor((floor - 1) / perPage) + 1;
+    const clampedPage = Math.min(Math.max(1, estPage), post.postPageCount);
     const expectedReq = reqIdRef.current;
+    const probePages = [clampedPage, clampedPage - 1, clampedPage + 1, post.postPageCount].filter(
+      (p, idx, arr) => p >= 1 && p <= post.postPageCount && arr.indexOf(p) === idx
+    );
     try {
-      const data = await fetchPostPage(postId, page, false);
-      if (expectedReq !== reqIdRef.current) return;
-      setComments((prev) => {
-        const seen = new Set(prev.map((c) => c.commentId));
-        const merged = [...prev];
-        for (const c of data.comments) {
-          if (!seen.has(c.commentId)) merged.push(c);
+      let found = false;
+      for (const page of probePages) {
+        const data = await fetchPostPage(postId, page, false);
+        if (expectedReq !== reqIdRef.current) return;
+        setComments((prev) => {
+          const seen = new Set(prev.map((c) => c.commentId));
+          const merged = [...prev];
+          appendUniqueComments(merged, data.comments, seen);
+          return sortCommentsForDisplay(merged);
+        });
+        setLoadedPages((prev) => (prev.includes(page) ? prev : [...prev, page].sort((a, b) => a - b)));
+        if (data.comments.some((c) => c.floorIndex === floor)) {
+          found = true;
+          break;
         }
-        return sortCommentsForDisplay(merged);
-      });
-      setLoadedPages((prev) => (prev.includes(page) ? prev : [...prev, page]));
+      }
       if (jumpScrollTimerRef.current !== null) window.clearTimeout(jumpScrollTimerRef.current);
       jumpScrollTimerRef.current = window.setTimeout(() => {
         jumpScrollTimerRef.current = null;
         if (expectedReq !== reqIdRef.current) return;
-        const el = scrollRef.current?.querySelector(`[data-floor="${floor}"]`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          scheduleHighlightFloor(floor, 2400);
+        const ok = scrollToTargetElement(floor, undefined, 2400);
+        if (!ok && !found) {
+          onToast(`未找到 #${floor} 楼（可能已被删除）`, 'warning');
         }
       }, 60);
     } catch {
@@ -1750,6 +1890,7 @@ export function PostSheet({
                     <div
                       key={c.commentId}
                       data-floor={c.floorIndex}
+                      data-comment-id={c.commentId}
                       class={`ns-comment-item${highlightedFloor === c.floorIndex ? ' is-highlighted' : ''}`}
                     >
                       <div class="ns-comment-head">
@@ -1905,17 +2046,17 @@ export function PostSheet({
 
               {/* Load next comment page sentinel */}
               <div ref={moreSentinelRef} class="ns-load-more">
-                {loadingMore ? (
+                {loadingMore && nextUnloadedPage !== null ? (
                   <span style={{ fontSize: '12.5px', color: 'var(--ns-text-tertiary)' }}>
-                    正在加载第 {maxLoadedPage + 1} 页回复…
+                    正在加载第 {nextUnloadedPage} 页回复…
                   </span>
-                ) : hasMorePages ? (
+                ) : hasMorePages && nextUnloadedPage !== null ? (
                   <button
                     type="button"
                     class="ns-btn ns-btn-secondary ns-btn-sm"
                     onClick={() => void loadNextPage()}
                   >
-                    加载下一页回复（{maxLoadedPage}/{activePost.postPageCount}）
+                    加载第 {nextUnloadedPage} 页回复（已加载 {loadedPages.length}/{activePost.postPageCount} 页）
                   </button>
                 ) : null}
               </div>

@@ -524,9 +524,9 @@ export function NewPostModal({
                       onClick={() => insertAtCursor(` ${md} `)}
                     >
                       {activeStickerGroup.is_video ? (
-                        <video src={url} muted loop playsInline width={30} height={30} />
+                        <video src={url} muted loop playsInline width={44} height={44} />
                       ) : (
-                        <img src={url} alt={md} loading="lazy" />
+                        <img src={url} alt={md} loading="lazy" decoding="async" />
                       )}
                     </button>
                   );

@@ -127,7 +127,7 @@ function renderInlineMarkdown(input: string): string {
     const st = STICKER_LOOKUP.get(key);
     if (!st) return full;
     if (st.isVideo) {
-      return `<video autoplay loop muted playsinline class="sticker" width="44" height="44"><source src="${st.url}" type="video/webm" /></video>`;
+      return `<video autoplay loop muted playsinline class="sticker" width="60" height="60"><source src="${st.url}" type="video/webm" /></video>`;
     }
     return `<img class="sticker" src="${st.url}" alt="${key}" loading="lazy" />`;
   });
