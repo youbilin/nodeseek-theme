@@ -491,14 +491,6 @@ export function Spotlight({
         run: () => onToggleSetting({ adBlockEnabled: !settings.adBlockEnabled }),
       },
       {
-        id: 'customize-nav',
-        label: '自定义顶部大类导航',
-        hint: '增删与拖拽排序',
-        keywords: 'dh nav 导航 顶栏 自定义',
-        icon: <IconSparkles size={15} />,
-        run: () => onOpenSettings('nav'),
-      },
-      {
         id: 'settings',
         label: '偏好设置（等级 / MD 导出 / 过滤 / 图床）',
         hint: '偏好设置',
