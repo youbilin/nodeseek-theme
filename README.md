@@ -41,10 +41,10 @@
 </p>
 <p align="center">
   <img src="themes/apple-ui/assets/screenshots/post-sheet-light.png" alt="iPadOS 悬浮阅读抽屉" width="49%" />
-  <img src="themes/apple-ui/assets/screenshots/spotlight-dark.png" alt="Spotlight 全局搜索与命令面板" width="49%" />
+  <img src="themes/apple-ui/assets/screenshots/inbox-dm.png" alt="iMessage 风格双栏私信聊天" width="49%" />
 </p>
 
-> 更多视图截图（热门榜单、深色阅读抽屉等）与完整功能说明，请参阅 **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**。
+> 更多视图截图（热门榜单、Spotlight 搜索、NQ/TQ 左侧分屏工作台、聚合收件箱、深色阅读抽屉等）与完整功能说明，请参阅 **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**。
 
 ---
 

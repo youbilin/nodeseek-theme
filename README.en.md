@@ -41,10 +41,10 @@ Live screenshots of the flagship theme **[`nodeseek-apple-ui`](themes/apple-ui/)
 </p>
 <p align="center">
   <img src="themes/apple-ui/assets/screenshots/post-sheet-light.png" alt="Floating Post Reading Sheet" width="49%" />
-  <img src="themes/apple-ui/assets/screenshots/spotlight-dark.png" alt="Spotlight Fuzzy Search" width="49%" />
+  <img src="themes/apple-ui/assets/screenshots/inbox-dm.png" alt="iMessage-style Two-Column Direct Messages" width="49%" />
 </p>
 
-> For full theme documentation, additional views, shortcuts, and FAQ, see **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**.
+> For full theme documentation, additional views (Hot Trends, Spotlight Search, NQ/TQ Split-Workbench, Unified Inbox, Dark Sheet), shortcuts, and FAQ, see **[`themes/apple-ui/README.md`](themes/apple-ui/README.md)**.
 
 ---
 

@@ -40,6 +40,12 @@
   <img src="assets/screenshots/report-split-workbench.png" alt="测评多标签左侧分屏工作台" width="98%" />
 </p>
 
+### 聚合收件箱与 iMessage 风格私信聊天
+<p align="center">
+  <img src="assets/screenshots/inbox-notifications.png" alt="聚合消息通知中心" width="49%" />
+  <img src="assets/screenshots/inbox-dm.png" alt="iMessage 风格双栏私信聊天" width="49%" />
+</p>
+
 ---
 
 ## 快速安装
