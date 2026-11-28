@@ -30,10 +30,12 @@ import {
   seedPostCache,
 } from '../services/nodeseek-api';
 import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
+import { ReportDock } from './ReportDock';
 import { VoteCard } from './VoteCard';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '../services/user-badges';
 import { enhanceRichProse } from '../utils/rich-render';
+import { extractTabGroupsFromHtml } from '../utils/report-tabs';
 import {
   buildPostMarkdown,
   buildSafeMdFilename,
@@ -63,6 +65,7 @@ import {
   IconRefresh,
   IconReply,
   IconSearch,
+  IconSplitLeft,
   IconThumbDown,
   IconThumbUp,
 } from './Icons';
@@ -147,6 +150,11 @@ export function PostSheet({
   const [postSearchQuery, setPostSearchQuery] = useState('');
   const [postSearchMatchIdx, setPostSearchMatchIdx] = useState(0);
   const postSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Left Split-Workbench (ReportDock) for :::: tabs (NodeQuality / TcpQuality / multi-tab posts)
+  const [reportDockOpen, setReportDockOpen] = useState(false);
+  const [reportDockGroupIdx, setReportDockGroupIdx] = useState(0);
+  const reportDockAutoInitPostRef = useRef<number | null>(null);
 
   const expanded = Boolean(settings.postSheetExpanded);
 
@@ -325,6 +333,46 @@ export function PostSheet({
     }
   }, [targetFloor, loading, comments.length]);
 
+  // Synchronous invariant: NEVER display a previous post's body/comments when postId has changed!
+  const activePost = post && postId !== null && post.postId === postId ? post : null;
+  const activeComments = activePost ? comments : [];
+  const opComment = useMemo(() => activeComments.find((c) => c.floorIndex === 0) || null, [activeComments]);
+
+  // Extract structured :::: tabs groups from OP (or fallback to comments) for Left Split-Workbench
+  const reportTabGroups = useMemo(() => {
+    if (!activePost || activeComments.length === 0) return [];
+    const opHtml = opComment?.html || '';
+    const opGroups = extractTabGroupsFromHtml(opHtml);
+    if (opGroups.length > 0) return opGroups;
+    const mergedHtml = activeComments
+      .filter((c) => c.html && (c.html.includes('nsk-magic-tabs') || c.html.includes('ns-magic-tabs')))
+      .map((c) => c.html)
+      .join('\n');
+    return mergedHtml ? extractTabGroupsFromHtml(mergedHtml) : [];
+  }, [activePost, activeComments, opComment]);
+
+  const hasReportTabs = reportTabGroups.length > 0;
+  const splitWorkbenchActive = Boolean(postId !== null && hasReportTabs && reportDockOpen);
+
+  // Auto-open left ReportDock on wide viewports when opening a post containing :::: tabs
+  useEffect(() => {
+    if (!postId) {
+      setReportDockOpen(false);
+      setReportDockGroupIdx(0);
+      reportDockAutoInitPostRef.current = null;
+      return;
+    }
+    if (!activePost) return;
+    if (reportDockAutoInitPostRef.current === activePost.postId) return;
+    reportDockAutoInitPostRef.current = activePost.postId;
+    setReportDockGroupIdx(0);
+    if (reportTabGroups.length > 0 && settings.autoSplitReportTabs && window.innerWidth >= 1220) {
+      setReportDockOpen(true);
+    } else {
+      setReportDockOpen(false);
+    }
+  }, [postId, activePost, reportTabGroups.length, settings.autoSplitReportTabs]);
+
   // Enhance rich prose: interactive .nsk-magic-tabs, ANSI colored terminal reports, and code copy/fold toolbars
   useEffect(() => {
     const root = scrollRef.current;
@@ -332,6 +380,10 @@ export function PostSheet({
     enhanceRichProse(root, {
       autoFoldLongCode: settings.autoFoldLongCode,
       onToast,
+      onDockTabs: (groupIdx) => {
+        setReportDockGroupIdx(groupIdx);
+        setReportDockOpen(true);
+      },
     });
   }, [post?.postId, comments, settings.autoFoldLongCode, onToast]);
 
@@ -773,12 +825,7 @@ export function PostSheet({
     }
   };
 
-  // Synchronous invariant: NEVER display a previous post's body/comments when postId has changed!
-  const activePost = post && postId !== null && post.postId === postId ? post : null;
-  const activeComments = activePost ? comments : [];
   const isPostLoading = Boolean(postId !== null && (loading || !activePost) && !error);
-
-  const opComment = useMemo(() => activeComments.find((c) => c.floorIndex === 0) || null, [activeComments]);
   const replyComments = useMemo(() => {
     const list = activeComments.filter((c) => c.floorIndex > 0);
     return onlyOp && activePost ? list.filter((c) => c.poster.uid === activePost.op.uid) : list;
@@ -910,6 +957,9 @@ export function PostSheet({
         e.preventDefault();
         setPostSearchOpen(true);
         setTimeout(() => postSearchInputRef.current?.focus(), 20);
+      } else if ((e.key === 't' || e.key === 'T') && hasReportTabs) {
+        e.preventDefault();
+        setReportDockOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -923,6 +973,7 @@ export function PostSheet({
     expanded,
     onToggleExpanded,
     activePost,
+    hasReportTabs,
     settings.defaultMdExportMode,
     handleExportMarkdown,
   ]);
@@ -937,11 +988,25 @@ export function PostSheet({
         : '主帖+楼主';
 
   return (
-    <div class={`ns-sheet-layer${isOpen ? ' is-open' : ''}`} aria-hidden={!isOpen}>
+    <div
+      class={`ns-sheet-layer${isOpen ? ' is-open' : ''}${splitWorkbenchActive ? ' has-report-dock' : ''}`}
+      aria-hidden={!isOpen}
+    >
       <div class="ns-sheet-scrim" onClick={onClose} />
 
+      {/* Left Split-Workbench for NodeQuality / TcpQuality / :::: tabs */}
+      <ReportDock
+        open={splitWorkbenchActive}
+        groups={reportTabGroups}
+        activeGroupIdx={reportDockGroupIdx}
+        onChangeGroup={setReportDockGroupIdx}
+        onClose={() => setReportDockOpen(false)}
+        onOpenLightbox={onOpenLightbox}
+        onToast={onToast}
+      />
+
       <section
-        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}`}
+        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ' is-docked-right' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={post?.title || initialTitle || '帖子详情'}
@@ -981,6 +1046,19 @@ export function PostSheet({
           <div class="ns-sheet-header-right">
             {activePost && (
               <>
+                {hasReportTabs && (
+                  <button
+                    type="button"
+                    class={`ns-chip-btn${splitWorkbenchActive ? ' is-active' : ''}`}
+                    style={{ height: '28px', fontSize: '12px', gap: '5px' }}
+                    onClick={() => setReportDockOpen((v) => !v)}
+                    title={splitWorkbenchActive ? '收起左侧测评对照工作台 (快捷键 T)' : '在左侧分屏对照多标签报告 (快捷键 T)'}
+                  >
+                    <IconSplitLeft size={13} />
+                    <span>{splitWorkbenchActive ? '收起对照' : '左侧对照'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   class={`ns-chip-btn${onlyOp ? ' is-active' : ''}`}

@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   extendedLevelEnabled: true,
   defaultMdExportMode: 'op-replies',
   postSheetExpanded: false,
+  autoSplitReportTabs: true,
   keywordFilters: [],
   blockedUsersLocal: [],
   nodeImageApiKey: '',

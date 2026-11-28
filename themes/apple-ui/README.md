@@ -4,7 +4,7 @@
 
 **面向 [NodeSeek](https://www.nodeseek.com/) 的极简 Apple 风格全站重构油猴主题**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.2-0071E3?style=flat-square)](../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.5.0-0071E3?style=flat-square)](../../CHANGELOG.md)
 [![Zero FOUC](https://img.shields.io/badge/Paint-Zero--FOUC-1d8a3a?style=flat-square)](#核心特性)
 [![Dual Theme](https://img.shields.io/badge/Theme-Ceramic_Light_%7C_Obsidian_Dark-1d1d1f?style=flat-square)](#效果预览)
 [![License](https://img.shields.io/badge/License-MIT-6e6e73?style=flat-square)](../../LICENSE)
@@ -33,6 +33,11 @@
 <p align="center">
   <img src="assets/screenshots/hot-trends.png" alt="热门榜单" width="49%" />
   <img src="assets/screenshots/spotlight-dark.png" alt="Spotlight 全局搜索" width="49%" />
+</p>
+
+### 测评多标签左侧分屏工作台（NodeQuality / TcpQuality）
+<p align="center">
+  <img src="assets/screenshots/report-split-workbench.png" alt="测评多标签左侧分屏工作台" width="98%" />
 </p>
 
 ---
@@ -71,7 +76,7 @@
 
 ### 2. 宽幅悬浮阅读抽屉与专业内容渲染
 - **沉浸阅读体验**：支持 `980px` 标准宽度与 `1280px` 宽幅模式一键切换并记忆；支持悬停预加载、GPU `scaleX` 阅读进度条、只看楼主、楼层模糊搜索、`#楼层` 直达与 `[` / `]` 上下篇连读。
-- **NodeQuality 与终端测评原生渲染**：完整解析 `:::: tabs` / `::: tab-item` 多标签与 ANSI 256 / TrueColor 彩色终端报告，支持长代码块自动折叠、内联投票卡片与全屏灯箱。
+- **NodeQuality / TcpQuality 左侧分屏测评工作台（`T`）**：针对 NodeSeek 测评区高频的 `:::: tabs` 多标签（NodeQuality、TcpQuality、HardwareQuality、IPQuality 等），在宽屏打开帖子时自动在左侧展开独立报告工作台、右侧继续浏览主帖与评论；支持自动提取核心指标摘要胶囊（CPU / GB5 / 内存 / 硬盘 / HQ 评分 / ASN / 原生 IP / 风控 / 流媒体解锁 / 25 端口）、数字键 `1–9` 瞬切标签、多图平铺网格对比、ANSI 80 列自适应缩放与原报告直达。
 - **一键导出 Markdown（`S`）**：支持「仅主帖 / 主帖 + 楼主回复 / 完整讨论自动采全页」三种导出范围；自动生成 YAML Frontmatter、剥离 ANSI 转义序列、将多标签转换为标准标题并补全相对链接，开箱适配 Obsidian / Typora / GitHub。
 - **创作与图床增强**：内置 Markdown 编辑器、草稿自动保存、4 套官方表情包，支持粘贴/拖拽图片自动上传至 **NodeImage** 图床。
 
@@ -100,6 +105,7 @@
 | `H` / `L` / `F` / `R` | 讨论列表 | 切至热榜 / 抽奖大类 / 唤起搜索 / 强制刷新 |
 | `[` / `]` | 帖子抽屉 | 切换上一篇 / 下一篇帖子 |
 | `W` | 帖子抽屉 | 切换 `980px` 标准宽度 / `1280px` 沉浸宽幅模式 |
+| `T` / `1–9` | 帖子抽屉 | 展开或收起左侧多标签测评对照面板 / 数字键快速切标签 |
 | `S` | 帖子抽屉 | 按默认范围一键导出 `.md` 文档 |
 | `F` | 帖子抽屉 | 打开帖内楼层模糊搜索与 `#楼层` 直达 |
 | `⌘/Ctrl + Enter` | 编辑器 / 私信 | 提交回复、发布/编辑帖子或发送私信 |

@@ -6,8 +6,14 @@
    3. Clean Code Block Enhancement (Copy + optional fold for long non-ANSI code blocks).
    ========================================================================== */
 
+import {
+  computeAutoFitFontSize,
+  estimateTerminalCols,
+  extractMetricsFromPlainText,
+} from './report-tabs';
+
 const ANSI_STD_COLORS: Record<number, string> = {
-  0: '#1c1d21', // black
+  0: '#1c1d21', // black (adjusted on dark bg below)
   1: '#ff5f56', // red
   2: '#34d058', // green
   3: '#f5c542', // yellow
@@ -187,9 +193,16 @@ function defaultState(): SgrState {
   };
 }
 
+const LIGHT_BG_HEX = new Set(['#e5e7eb', '#f6f8fa', '#c48a10', '#d29922', '#39c5cf']);
+
 function buildStyleAttr(s: SgrState): string {
   const parts: string[] = [];
-  if (s.fg) parts.push(`color:${s.fg}`);
+  let fg = s.fg;
+  // On our dark terminal canvas (#141519), raw black text (#1c1d21) without a light background becomes invisible
+  if (fg === '#1c1d21' && (!s.bg || !LIGHT_BG_HEX.has(s.bg))) {
+    fg = '#8b949e';
+  }
+  if (fg) parts.push(`color:${fg}`);
   if (s.bg) parts.push(`background-color:${s.bg}`);
   if (s.bold) parts.push('font-weight:700');
   if (s.dim) parts.push('opacity:0.72');
@@ -305,11 +318,18 @@ export function ansiToHtml(raw: string): string {
  */
 export function enhanceRichProse(
   root: HTMLElement,
-  options: { autoFoldLongCode: boolean; onToast?: (text: string, tone?: 'default' | 'success' | 'error') => void }
+  options: {
+    autoFoldLongCode: boolean;
+    onToast?: (text: string, tone?: 'default' | 'success' | 'error') => void;
+    onDockTabs?: (groupIndex: number) => void;
+    autoFitAnsi?: boolean;
+  }
 ): void {
   // 1. Enhance NodeSeek Magic Tabs (:::: tabs / ::: tab-item)
-  root.querySelectorAll<HTMLElement>('.nsk-magic-tabs:not([data-ns-tabs-enhanced])').forEach((wrap) => {
+  const tabWraps = Array.from(root.querySelectorAll<HTMLElement>('.nsk-magic-tabs:not([data-ns-tabs-enhanced])'));
+  tabWraps.forEach((wrap, groupIndex) => {
     wrap.setAttribute('data-ns-tabs-enhanced', '1');
+    wrap.setAttribute('data-ns-tab-group', String(groupIndex));
     // Swap class to our isolated .ns-magic-tabs so NodeSeek's native CSS (e.g. "Only tab item is allowed in tabs" ::before) never bleeds in!
     wrap.classList.remove('nsk-magic-tabs', 'enabled');
     wrap.classList.add('ns-magic-tabs');
@@ -333,11 +353,125 @@ export function enhanceRichProse(
 
     if (pairs.length === 0) return;
 
+    // Inspect content types & extract quick summary metrics from ANSI tabs
+    let combinedAnsiPlain = '';
+    let imageOnlyCount = 0;
+    for (const p of pairs) {
+      const pre = p.bodyEl.querySelector<HTMLPreElement>('pre');
+      const codeEl = pre?.querySelector<HTMLElement>('code');
+      const isAnsi = Boolean(
+        pre &&
+          (pre.classList.contains('ns-ansi-pre') ||
+            codeEl?.classList.contains('language-ansi') ||
+            pre.querySelector('[data-ansicode="27"]') ||
+            // eslint-disable-next-line no-control-regex
+            /\x1b\[[0-9;]*m/.test(pre.textContent || ''))
+      );
+      if (isAnsi && pre) {
+        const raw = pre.classList.contains('ns-ansi-rendered')
+          ? pre.textContent || ''
+          : codeEl
+            ? extractRawAnsiFromCodeEl(codeEl)
+            : pre.textContent || '';
+        combinedAnsiPlain += '\n' + stripAnsi(raw);
+      } else if (p.bodyEl.querySelector('img:not(.sticker)') && (p.bodyEl.textContent || '').trim().length < 40) {
+        imageOnlyCount++;
+      }
+      // Stamp visible label for Compare-All mode
+      p.bodyEl.setAttribute('data-tab-label', p.label);
+    }
+    const allImages = imageOnlyCount === pairs.length;
+    if (allImages) wrap.classList.add('is-image-tabs');
+
+    // Top utility header inside the tabs card
+    const topMeta = document.createElement('div');
+    topMeta.className = 'ns-magic-meta';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'ns-magic-meta-left';
+    const badge = document.createElement('span');
+    badge.className = 'ns-magic-kind-badge';
+    badge.textContent = combinedAnsiPlain
+      ? /硬件质量体检报告/.test(combinedAnsiPlain) && /IP质量体检报告/.test(combinedAnsiPlain)
+        ? 'NodeQuality'
+        : /硬件质量体检报告/.test(combinedAnsiPlain)
+          ? 'HardwareQuality'
+          : /IP质量体检报告/.test(combinedAnsiPlain)
+            ? 'IPQuality'
+            : '终端测评'
+      : allImages
+        ? '图集对比'
+        : '多标签';
+    const countSpan = document.createElement('span');
+    countSpan.className = 'ns-magic-count';
+    countSpan.textContent = `${pairs.length} 项`;
+    titleWrap.appendChild(badge);
+    titleWrap.appendChild(countSpan);
+    topMeta.appendChild(titleWrap);
+
+    const actionsWrap = document.createElement('div');
+    actionsWrap.className = 'ns-magic-meta-actions';
+
+    // Compare-All toggle button
+    const compareBtn = document.createElement('button');
+    compareBtn.type = 'button';
+    compareBtn.className = 'ns-magic-action-btn';
+    compareBtn.textContent = '平铺对比';
+    compareBtn.title = '同时展开全部标签页进行对照';
+    compareBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      const on = wrap.classList.toggle('is-compare-all');
+      compareBtn.classList.toggle('is-active', on);
+      compareBtn.textContent = on ? '单页切换' : '平铺对比';
+    };
+    actionsWrap.appendChild(compareBtn);
+
+    // Optional Left Split-Workbench Dock button (available inside PostSheet)
+    if (options.onDockTabs) {
+      const dockBtn = document.createElement('button');
+      dockBtn.type = 'button';
+      dockBtn.className = 'ns-magic-action-btn is-primary';
+      dockBtn.textContent = '在左侧打开';
+      dockBtn.title = '在屏幕左侧对照工作台显示此多标签报告，边看测评边刷评论 (快捷键 T)';
+      dockBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        options.onDockTabs?.(groupIndex);
+      };
+      actionsWrap.appendChild(dockBtn);
+    }
+
+    topMeta.appendChild(actionsWrap);
+
+    // Auto-extracted key metrics strip (HardwareQuality / IPQuality)
+    const metrics = extractMetricsFromPlainText(combinedAnsiPlain);
+    let metricsEl: HTMLElement | null = null;
+    if (metrics.length > 0) {
+      metricsEl = document.createElement('div');
+      metricsEl.className = 'ns-report-metrics';
+      for (const m of metrics) {
+        const chip = document.createElement('span');
+        chip.className = `ns-metric-chip${m.tone && m.tone !== 'default' ? ` is-${m.tone}` : ''}`;
+        if (m.title) chip.title = m.title;
+        const lbl = document.createElement('span');
+        lbl.className = 'ns-metric-lbl';
+        lbl.textContent = m.label;
+        const val = document.createElement('strong');
+        val.className = 'ns-metric-val';
+        val.textContent = m.value;
+        chip.appendChild(lbl);
+        chip.appendChild(val);
+        metricsEl.appendChild(chip);
+      }
+    }
+
     const bar = document.createElement('div');
     bar.className = 'ns-magic-tabbar';
     bar.setAttribute('role', 'tablist');
 
     const activate = (idx: number) => {
+      wrap.classList.remove('is-compare-all');
+      compareBtn.classList.remove('is-active');
+      compareBtn.textContent = '平铺对比';
       pairs.forEach((p, i) => {
         p.bodyEl.classList.toggle('is-active', i === idx);
       });
@@ -363,7 +497,10 @@ export function enhanceRichProse(
       bar.appendChild(btn);
     });
 
-    wrap.insertBefore(bar, wrap.firstChild);
+    const firstChild = wrap.firstChild;
+    wrap.insertBefore(topMeta, firstChild);
+    if (metricsEl) wrap.insertBefore(metricsEl, firstChild);
+    wrap.insertBefore(bar, firstChild);
     activate(0);
   });
 
@@ -396,9 +533,44 @@ export function enhanceRichProse(
         plainForCopy = pre.textContent || '';
       }
 
+      const maxCols = estimateTerminalCols(plainForCopy);
+      pre.dataset.ansiCols = String(maxCols);
+
+      const applyFit = (fit: boolean) => {
+        if (!fit) {
+          pre.style.removeProperty('font-size');
+          pre.classList.remove('is-auto-fit');
+          return;
+        }
+        const width = pre.clientWidth || pre.parentElement?.clientWidth || 720;
+        const px = computeAutoFitFontSize(maxCols, width);
+        pre.style.setProperty('font-size', `${px}px`, 'important');
+        pre.classList.add('is-auto-fit');
+      };
+
+      if (options.autoFitAnsi && maxCols >= 64) {
+        requestAnimationFrame(() => applyFit(true));
+      }
+
       // Wrap in a crisp macOS Terminal header toolbar
       const bar = document.createElement('div');
       bar.className = 'ns-code-toolbar ns-ansi-toolbar';
+
+      if (maxCols >= 64) {
+        const fitBtn = document.createElement('button');
+        fitBtn.type = 'button';
+        fitBtn.className = `ns-btn ns-btn-secondary ns-btn-sm${options.autoFitAnsi ? ' is-active' : ''}`;
+        fitBtn.textContent = options.autoFitAnsi ? '原始字号' : '自适应宽';
+        fitBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const next = !pre.classList.contains('is-auto-fit');
+          applyFit(next);
+          fitBtn.textContent = next ? '原始字号' : '自适应宽';
+          fitBtn.classList.toggle('is-active', next);
+        };
+        bar.appendChild(fitBtn);
+      }
+
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';

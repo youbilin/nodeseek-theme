@@ -398,6 +398,8 @@ export interface AppleUiSettings {
   extendedLevelEnabled: boolean;
   defaultMdExportMode: ExportMdMode;
   postSheetExpanded: boolean;
+  /** Automatically open left ReportDock split-workbench on wide viewports when a post contains :::: tabs */
+  autoSplitReportTabs: boolean;
   keywordFilters: KeywordFilterRule[];
   blockedUsersLocal: string[];
   nodeImageApiKey: string;

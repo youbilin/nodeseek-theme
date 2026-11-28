@@ -728,6 +728,17 @@ export function SettingsModal({
               </div>
               <div class="ns-setting-row">
                 <div>
+                  <div class="ns-setting-label">测评多标签自动左侧分屏对照</div>
+                  <div class="ns-setting-desc">打开含 NodeQuality / TcpQuality 等多标签帖子时，宽屏下自动在左侧展开报告工作台，边看测评边刷评论（快捷键 T）</div>
+                </div>
+                <Switch
+                  on={settings.autoSplitReportTabs}
+                  label="测评多标签自动左侧分屏对照"
+                  onToggle={() => onUpdateSettings({ autoSplitReportTabs: !settings.autoSplitReportTabs })}
+                />
+              </div>
+              <div class="ns-setting-row">
+                <div>
                   <div class="ns-setting-label">自动折叠超长代码块</div>
                   <div class="ns-setting-desc">对超过 18 行的 YABS / 融合怪等测速报告默认折叠，点击展开</div>
                 </div>

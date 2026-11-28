@@ -249,6 +249,14 @@ export const IconCopy = ({ size = 14, class: cls }: IconProps) =>
     </>
   ), cls);
 
+export const IconSplitLeft = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M10 4v16" />
+    </>
+  ), cls);
+
 export const IconEye = ({ size = 15, class: cls }: IconProps) =>
   base(size, (
     <>
