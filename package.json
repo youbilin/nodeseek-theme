@@ -2,7 +2,23 @@
   "name": "nodeseek-theme",
   "version": "1.4.1",
   "private": true,
-  "description": "NodeSeek 社区油猴主题生态仓库 — 收录高品质现代 UI 重构主题与完整主题开发规范",
+  "description": "Modern Userscript theme ecosystem for NodeSeek — Zero-FOUC SPA experience, flagship Apple UI theme & full Monorepo Theme SDK",
+  "keywords": [
+    "nodeseek",
+    "userscript",
+    "tampermonkey",
+    "violentmonkey",
+    "scriptcat",
+    "theme",
+    "apple-ui",
+    "preact",
+    "typescript",
+    "vite-plugin-monkey"
+  ],
+  "homepage": "https://github.com/youbilin/nodeseek-theme#readme",
+  "bugs": {
+    "url": "https://github.com/youbilin/nodeseek-theme/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

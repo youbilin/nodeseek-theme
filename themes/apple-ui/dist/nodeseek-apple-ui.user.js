@@ -3,9 +3,10 @@
 // @namespace    https://github.com/youbilin/nodeseek-theme
 // @version      1.4.1
 // @author       youbilin
-// @description  将 NodeSeek 全站重构为极简 Apple 风格：document-start 零原版闪现、多时间范围热门榜单（6h/24h/3天/7天/全部）、专属「抽奖」福利大类筛选、帖子列表与评论全员实时显示等级（支持 Lv7+）与社区头衔、顶部单一 Spotlight 拼音模糊搜索、一键保存帖子为精美 Markdown 文档、宽幅 iPadOS 悬浮阅读抽屉与悬停预加载、NodeQuality 多标签与 ANSI 彩色终端渲染、收件箱实时未读同步。
+// @description  将 NodeSeek 全站重塑为 Apple 级极简丝滑体验：document-start 零原版闪现、陶瓷白/深曜石双主题、自定义液态毛玻璃顶栏、宽幅 iPadOS 悬浮阅读抽屉（980/1280px）与悬停预加载、多时间范围热门榜单（6h/24h/3天/7天/全部）、专属「抽奖」福利大类、全员实时 Lv7+ 等级与头衔、Spotlight 拼音模糊搜索、一键导出 Markdown、NodeQuality 多标签与 ANSI 彩色终端渲染、收件箱实时未读同步。
 // @license      MIT
 // @icon         https://www.nodeseek.com/static/image/favicon/android-chrome-192x192.png
+// @homepage     https://github.com/youbilin/nodeseek-theme#readme
 // @homepageURL  https://github.com/youbilin/nodeseek-theme/tree/main/themes/apple-ui
 // @source       https://github.com/youbilin/nodeseek-theme.git
 // @supportURL   https://github.com/youbilin/nodeseek-theme/issues

@@ -1,6 +1,9 @@
 # NodeSeek 油猴主题开发文档
 
-本指南面向希望在 [`nodeseek-theme`](../README.md) 仓库中开发新主题，或深度定制现有主题的开发者。内容覆盖仓库规范、NodeSeek 运行时机制、全量 API 契约、防闪现工程方案、性能优化准则以及真机调试流程。
+> 本手册是 [`nodeseek-theme`](../README.md) 仓库的官方工程规范与 NodeSeek 客户端接口契约文档，覆盖多主题 Monorepo 结构、三级页面接管模型、`document-start` 零闪现方案、全量 API 避坑指南、60fps 性能准则与真机联调流程。
+
+> [!TIP]
+> 计划提交 PR 或贡献全新风格主题？建议同时查阅 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 与旗舰参考实现 [`themes/apple-ui/`](../themes/apple-ui/)。
 
 ---
 
@@ -296,7 +299,7 @@ npm run build:linear-dark
 ```powershell
 # Windows 启动带独立 profile 的调试浏览器（保留 NodeSeek 登录态）
 & "C:\Program Files\Google\Chrome\Application\chrome.exe" `
-  --user-data-dir="D:\Desktop\project\nodeseek-ui\.playwright-cli\profile" `
+  --user-data-dir="<你的本地项目目录>\.playwright-cli\profile" `
   --remote-debugging-port=9222 `
   "https://www.nodeseek.com/"
 ```

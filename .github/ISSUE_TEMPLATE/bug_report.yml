@@ -1,0 +1,42 @@
+name: 🐛 Bug Report
+description: 反馈主题视觉错位、交互异常或接口兼容问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: theme
+    attributes:
+      label: 涉及主题
+      options:
+        - apple-ui
+        - 仓库架构 / 文档
+        - 其他主题
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 脚本版本
+      placeholder: 例如 v1.4.1
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      description: 浏览器与油猴脚本管理器版本
+      placeholder: 例如 Chrome 131 + Tampermonkey 5.3 / Edge + ScriptCat
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤
+      placeholder: 请清晰描述触发步骤、预期结果与实际表现；如控制台有报错，请一并贴出。
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏（可选）
+      placeholder: 直接拖入图片帮助快速定位问题。

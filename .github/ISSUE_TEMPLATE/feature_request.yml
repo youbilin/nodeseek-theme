@@ -1,0 +1,27 @@
+name: ✨ Feature Request / New Theme
+description: 提出新功能建议、体验改进或新风格主题构想
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 建议类别
+      options:
+        - Apple UI 功能增强
+        - 新风格主题提案（如 Linear / Notion / Terminal 等）
+        - 开发者文档 / SDK 改进
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 使用场景与痛点
+      placeholder: 描述你希望解决什么问题，或希望新增什么能力。
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望方案（可选）
+      placeholder: 如果你有参考设计、快捷键或交互想法，欢迎补充。
