@@ -12,7 +12,7 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/Release-v1.5.5-0071E3?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.5.6-0071E3?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-1d8a3a?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Preact](https://img.shields.io/badge/Preact-10-673AB8?style=flat-square&logo=preact&logoColor=white)](https://preactjs.com/)
@@ -54,7 +54,8 @@
 
 | 主题脚本 | 风格定位 | 版本 | 在线安装（自动更新） | 主题文档 |
 | :--- | :--- | :---: | :---: | :---: |
-| **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、全站 SPA 增强 | `v1.5.4` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
+| **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、全站 SPA 增强 | `v1.5.6` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
+| **`nodeseek-modern-board`** | 现代三栏社区架构 · 石板白 / 午夜岩 + 海松青、左侧全量版块树、右侧常驻个人仪表盘/签到/实时热议栏、全站 SPA 完整对等 | `v1.0.0` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
 | *社区共建主题* | 欢迎贡献 Linear / Notion / Terminal / Material / Minimal 等全新风格主题 | — | — | [创建新主题](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 ---
@@ -106,15 +107,24 @@ nodeseek-theme/
 ├── docs/
 │   ├── THEME_DEVELOPMENT.md               # NodeSeek 油猴主题开发手册与全量 API 契约
 │   └── assets/                            # 自适应深浅色矢量 Banner
+├── shared/                                # 多主题共享内核（API 契约、LRU 缓存、零 FOUC 护盾、路由、存储、等级与富文本解析）
 └── themes/
-    └── apple-ui/                          # nodeseek-apple-ui 主题（源码、截图与产物独立管理）
-        ├── README.md                      # 主题特性、完整截图、快捷键与 FAQ
+    ├── apple-ui/                          # nodeseek-apple-ui 主题（极简 Apple 质感）
+    │   ├── README.md                      # 主题特性、完整截图、快捷键与 FAQ
+    │   ├── theme.json                     # 主题元数据清单
+    │   ├── tsconfig.json                  # TypeScript 配置
+    │   ├── vite.config.ts                 # Vite 6 + vite-plugin-monkey 配置
+    │   ├── assets/screenshots/            # 主题实机预览截图
+    │   ├── dist/
+    │   │   └── nodeseek-apple-ui.user.js  # 单文件生产构建产物
+    │   └── src/                           # 主题源码
+    └── modern-board/                      # nodeseek-modern-board 主题（现代三栏社区架构）
+        ├── README.md                      # 主题特性与快捷键说明
         ├── theme.json                     # 主题元数据清单
         ├── tsconfig.json                  # TypeScript 配置
         ├── vite.config.ts                 # Vite 6 + vite-plugin-monkey 配置
-        ├── assets/screenshots/            # 主题实机预览截图
         ├── dist/
-        │   └── nodeseek-apple-ui.user.js  # 单文件生产构建产物
+        │   └── nodeseek-modern-board.user.js # 单文件生产构建产物
         └── src/                           # 主题源码
 ```
 
@@ -130,14 +140,15 @@ git clone https://github.com/youbilin/nodeseek-theme.git
 cd nodeseek-theme
 npm install
 
-# 启动默认主题（apple-ui）热重载开发模式
-npm run dev
+# 启动热重载开发模式（apple-ui 或 modern-board）
+npm run dev:apple-ui
+npm run dev:modern-board
 
-# 执行 TypeScript 严格类型检查
-npm run typecheck
+# 执行全量 TypeScript 严格类型检查
+npm run typecheck:all
 
-# 类型检查并构建单文件生产产物
-npm run build
+# 构建全部主题的单文件生产产物
+npm run build:all
 ```
 
 如需开发并贡献新的主题风格，请参阅：

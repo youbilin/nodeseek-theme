@@ -389,7 +389,7 @@ export function ReplyComposer({
                     onClick={() => insertAtCursor(` ${md} `)}
                   >
                     {activeStickerGroup.is_video ? (
-                      <video src={url} muted loop playsInline width={44} height={44} />
+                      <video src={url} muted loop playsInline width={52} height={52} />
                     ) : (
                       <img src={url} alt={md} loading="lazy" decoding="async" />
                     )}

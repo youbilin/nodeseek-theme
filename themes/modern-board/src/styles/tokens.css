@@ -1,0 +1,151 @@
+/* ==========================================================================
+   NodeSeek Modern Board — Design Tokens (Slate Light & Midnight Slate Dark)
+   Distinct Architectural Community Palette: Cool Slate Canvas + Ocean Teal
+   ========================================================================== */
+
+#ns-board-root {
+  /* Light Theme — Crisp Architectural Slate & Ocean Teal */
+  --ns-bg-canvas: #eef2f6;
+  --ns-bg-surface: #ffffff;
+  --ns-bg-elevated: #f6f8fb;
+  --ns-bg-hover: rgba(15, 23, 42, 0.04);
+  --ns-bg-active: rgba(13, 122, 111, 0.09);
+  --ns-bg-glass: rgba(255, 255, 255, 0.94);
+  --ns-bg-glass-strong: rgba(255, 255, 255, 0.98);
+  --ns-bg-scrim: rgba(15, 23, 42, 0.36);
+  --ns-bg-seg-track: #e6ecf2;
+  --ns-bg-seg-thumb: #ffffff;
+
+  --ns-border-hairline: #e2e8f0;
+  --ns-border-subtle: #cbd5e1;
+  --ns-border-glass: #e2e8f0;
+  --ns-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  --ns-text-primary: #0f172a;
+  --ns-text-secondary: #475569;
+  --ns-text-tertiary: #64748b;
+  --ns-text-read: #7c8b9e;
+
+  --ns-accent: #0d7a6f;
+  --ns-accent-hover: #096158;
+  --ns-accent-soft: rgba(13, 122, 111, 0.11);
+  --ns-accent-text: #ffffff;
+
+  --ns-amber: #c2610c;
+  --ns-amber-soft: rgba(217, 119, 6, 0.12);
+  --ns-green: #15803d;
+  --ns-green-soft: rgba(22, 163, 74, 0.12);
+  --ns-danger: #dc2626;
+  --ns-danger-soft: rgba(220, 38, 38, 0.1);
+
+  --ns-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.055);
+  --ns-shadow-sheet: 0 22px 56px rgba(15, 23, 42, 0.2), 0 2px 10px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --ns-shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --ns-shadow-pill: 0 1px 2px rgba(15, 23, 42, 0.08);
+
+  /* Typography */
+  --ns-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --ns-font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Crisp Architectural Radii */
+  --ns-radius-sm: 6px;
+  --ns-radius-md: 10px;
+  --ns-radius-lg: 12px;
+  --ns-radius-xl: 14px;
+  --ns-radius-pill: 9999px;
+
+  /* Motion */
+  --ns-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ns-ease-seg: cubic-bezier(0.25, 1, 0.5, 1);
+  --ns-dur-sheet-in: 280ms;
+  --ns-dur-sheet-out: 200ms;
+  --ns-dur-fast: 130ms;
+
+  /* Three-Column Board Dimensions */
+  --ns-topbar-h: 54px;
+  --ns-board-max: 1380px;
+  --ns-left-rail-w: 220px;
+  --ns-right-rail-w: 296px;
+  --ns-feed-max: 820px;
+
+  font-family: var(--ns-font-sans);
+  color: var(--ns-text-primary);
+  background: var(--ns-bg-canvas);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+#ns-board-root[data-theme="dark"] {
+  color-scheme: dark;
+  --ns-bg-canvas: #0b1118;
+  --ns-bg-surface: #131b26;
+  --ns-bg-elevated: #1a2433;
+  --ns-bg-hover: rgba(148, 163, 184, 0.08);
+  --ns-bg-active: rgba(20, 184, 166, 0.14);
+  --ns-bg-glass: rgba(19, 27, 38, 0.94);
+  --ns-bg-glass-strong: rgba(19, 27, 38, 0.98);
+  --ns-bg-scrim: rgba(3, 7, 18, 0.62);
+  --ns-bg-seg-track: #0e151f;
+  --ns-bg-seg-thumb: #243244;
+
+  --ns-border-hairline: rgba(148, 163, 184, 0.13);
+  --ns-border-subtle: rgba(148, 163, 184, 0.22);
+  --ns-border-glass: rgba(148, 163, 184, 0.14);
+  --ns-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  --ns-text-primary: #edf2f7;
+  --ns-text-secondary: #94a3b8;
+  --ns-text-tertiary: #64748b;
+  --ns-text-read: #71839b;
+
+  --ns-accent: #14b8a6;
+  --ns-accent-hover: #2dd4bf;
+  --ns-accent-soft: rgba(20, 184, 166, 0.16);
+  --ns-accent-text: #042f2e;
+
+  --ns-amber: #f59e0b;
+  --ns-amber-soft: rgba(245, 158, 11, 0.16);
+  --ns-green: #22c55e;
+  --ns-green-soft: rgba(34, 197, 94, 0.15);
+  --ns-danger: #f87171;
+  --ns-danger-soft: rgba(248, 113, 113, 0.16);
+
+  --ns-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(148, 163, 184, 0.11);
+  --ns-shadow-sheet: 0 28px 68px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.15);
+  --ns-shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.15);
+  --ns-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Hide original NodeSeek chrome cleanly when Modern Board Shell is active (Tier 1 & 2) */
+html.ns-board-active,
+html.ns-board-active body {
+  background: #eef2f6 !important;
+  background-image: none !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.ns-board-active[data-ns-theme="dark"],
+html.ns-board-active[data-ns-theme="dark"] body {
+  background: #0b1118 !important;
+}
+
+html.ns-board-active body > header,
+html.ns-board-active body > section#nsk-frame,
+html.ns-board-active body > footer,
+html.ns-board-active body > #fast-nav-button-group,
+html.ns-board-active body > .hover-user-card,
+html.ns-board-active body > .image-box {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ns-board-root,
+  #ns-board-root * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

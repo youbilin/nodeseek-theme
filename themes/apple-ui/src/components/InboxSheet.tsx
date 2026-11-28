@@ -303,7 +303,14 @@ export function InboxSheet({
               // so newly posted replies never get masked by stale 45s cache
               invalidateCache(`post:${item.post_id}:`);
               onClose();
-              onOpenPost(item.post_id, item.title, item.floor_id, item.comment_id);
+              const targetFloor = Number(item.floor_id);
+              const targetCid = Number(item.comment_id);
+              onOpenPost(
+                Number(item.post_id),
+                item.title,
+                Number.isFinite(targetFloor) && targetFloor >= 0 ? targetFloor : undefined,
+                Number.isFinite(targetCid) && targetCid > 0 ? targetCid : undefined
+              );
             }}
           >
             <img

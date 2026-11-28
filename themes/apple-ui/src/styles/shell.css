@@ -2301,14 +2301,18 @@
   opacity: 0.94;
 }
 
-.ns-prose img.sticker,
-.ns-prose video.sticker {
+#ns-apple-root .ns-prose img.sticker,
+#ns-apple-root .ns-prose video.sticker {
   display: inline-block;
   vertical-align: middle;
-  height: 60px;
-  max-height: 64px;
+  height: 76px;
+  max-height: 82px;
   width: auto;
-  margin: 2px 3px;
+  max-width: none;
+  margin: 2px 4px;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: default;
 }
 
 #ns-apple-root[data-theme="dark"] .ns-prose img.sticker {
@@ -2410,7 +2414,7 @@
   position: relative;
   padding: 16px 0;
   border-bottom: 0.5px solid var(--ns-border-hairline);
-  transition: background 400ms ease;
+  transition: background 400ms ease, box-shadow 400ms ease;
   content-visibility: auto;
   contain-intrinsic-size: auto 128px;
 }
@@ -2420,7 +2424,9 @@
 }
 
 .ns-comment-item.is-highlighted {
+  content-visibility: visible;
   background: var(--ns-accent-soft);
+  box-shadow: inset 3px 0 0 var(--ns-accent);
   margin: 0 -14px;
   padding: 16px 14px;
   border-radius: var(--ns-radius-md);
@@ -2539,15 +2545,15 @@
 
 .ns-sticker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
-  gap: 5px;
-  max-height: 204px;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 6px;
+  max-height: 230px;
   overflow-y: auto;
 }
 
 .ns-sticker-cell {
-  width: 56px;
-  height: 56px;
+  width: 64px;
+  height: 64px;
   border-radius: 10px;
   display: flex;
   align-items: center;
@@ -2562,8 +2568,8 @@
 
 .ns-sticker-cell img,
 .ns-sticker-cell video {
-  max-width: 46px;
-  max-height: 46px;
+  max-width: 54px;
+  max-height: 54px;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -2776,15 +2782,17 @@
   cursor: zoom-in;
 }
 
-.ns-imsg-bubble img.sticker,
-.ns-imsg-bubble video.sticker {
+#ns-apple-root .ns-imsg-bubble img.sticker,
+#ns-apple-root .ns-imsg-bubble video.sticker {
   display: inline-block;
   vertical-align: middle;
-  height: 52px;
-  max-height: 56px;
+  height: 64px;
+  max-height: 68px;
   width: auto;
-  margin: 2px 3px;
+  max-width: none;
+  margin: 2px 4px;
   border-radius: 0;
+  box-shadow: none;
   cursor: default;
 }
 

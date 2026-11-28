@@ -12,7 +12,7 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/Release-v1.5.5-0071E3?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.5.6-0071E3?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-1d8a3a?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Preact](https://img.shields.io/badge/Preact-10-673AB8?style=flat-square&logo=preact&logoColor=white)](https://preactjs.com/)
@@ -54,7 +54,8 @@ Each theme lives under `themes/<theme-id>/` and compiles into a self-contained s
 
 | Userscript | Style & Positioning | Version | Direct Install (Auto-Update) | Documentation |
 | :--- | :--- | :---: | :---: | :---: |
-| **`nodeseek-apple-ui`** | Minimalist Apple aesthetic · Ceramic Light / Obsidian Dark, Liquid Glass TopBar, Floating Reading Sheet, Left Benchmark Split-Workbench, Full SPA | `v1.5.4` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [Read Guide](themes/apple-ui/README.md) |
+| **`nodeseek-apple-ui`** | Minimalist Apple aesthetic · Ceramic Light / Obsidian Dark, Liquid Glass TopBar, Floating Reading Sheet, Left Benchmark Split-Workbench, Full SPA | `v1.5.6` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [Read Guide](themes/apple-ui/README.md) |
+| **`nodeseek-modern-board`** | Modern three-column community board · Slate Light / Midnight Slate + Ocean Teal, sticky left category tree, persistent right dashboard/check-in/trends rail, full SPA parity | `v1.0.0` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [Read Guide](themes/modern-board/README.md) |
 | *Community Themes* | Contributions welcome for Linear, Notion, Terminal, Material, or Minimal themes | — | — | [Create a Theme](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 ---
@@ -99,9 +100,10 @@ git clone https://github.com/youbilin/nodeseek-theme.git
 cd nodeseek-theme
 npm install
 
-npm run dev        # Start default theme (apple-ui) with HMR
-npm run typecheck  # Strict TypeScript check
-npm run build      # Typecheck + production single-file build
+npm run dev:apple-ui      # Start apple-ui theme with HMR
+npm run dev:modern-board  # Start modern-board theme with HMR
+npm run typecheck:all     # Strict TypeScript check across all themes
+npm run build:all         # Typecheck + production single-file builds for all themes
 ```
 
 - **[Theme Development Guide & API Contract](docs/THEME_DEVELOPMENT.md)**

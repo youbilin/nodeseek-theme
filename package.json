@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-theme",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "private": true,
   "description": "Modern Userscript theme ecosystem for NodeSeek — Zero-FOUC SPA experience, flagship Apple UI theme & full Monorepo Theme SDK",
   "keywords": [
@@ -28,10 +28,15 @@
   "scripts": {
     "dev": "npm run dev:apple-ui",
     "build": "npm run build:apple-ui",
+    "build:all": "npm run build:apple-ui && npm run build:modern-board",
     "typecheck": "npm run typecheck:apple-ui",
+    "typecheck:all": "npm run typecheck:apple-ui && npm run typecheck:modern-board",
     "dev:apple-ui": "vite --config themes/apple-ui/vite.config.ts",
     "build:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit && vite build --config themes/apple-ui/vite.config.ts",
-    "typecheck:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit"
+    "typecheck:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit",
+    "dev:modern-board": "vite --config themes/modern-board/vite.config.ts",
+    "build:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit && vite build --config themes/modern-board/vite.config.ts",
+    "typecheck:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit"
   },
   "dependencies": {
     "preact": "^10.25.4"

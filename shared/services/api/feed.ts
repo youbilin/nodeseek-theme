@@ -434,14 +434,21 @@ export async function fetchHotList(options?: {
 }
 
 /* ── Dedicated Lottery (抽奖) Category Aggregator & Classifier ─────────────── */
-const LOTTERY_STRONG_RX =
-  /[\[【(（「『]\s*(?:[^\]】)）」』]{0,12})?(?:抽奖|福利|送鸡|送号|开奖|送福利|白嫖|免费送|抽个|抽台|抽点|抽\d+|赠送|已开奖)(?:[^\]】)）」』]{0,12})?[\]】)）」』]|(?:^|\s)(?:抽奖|开奖|抽个|抽台|抽一台|抽几台|抽\d+[台个份枚颗张套]|免费抽|福利抽|黑五抽奖|周年抽奖|节点抽奖|鸡腿抽奖)/i;
+// Zero-allocation, linear-time precompiled patterns (no extra network fetch or DOM cache).
+const LOTTERY_EXCLUDE_RX =
+  /(?:哪里开奖|怎么(?:抽奖|开奖)|如何(?:抽奖|开奖)|抽奖链接怎么|抽不到|中奖率|自动(?:参与|回复|抢)?抽奖|(?:为什么|请问|求助|吐槽|屏蔽|过滤|隐藏|反感|禁止).{0,8}(?:抽奖|开奖)|(?:抽奖|开奖).{0,6}(?:怎么|黑幕|骗局|泛滥|吐槽|建议|bug)|不出了\s*抽奖见新帖)/i;
+
+const LOTTERY_EXPLICIT_RX =
+  /(?:抽个|抽台|抽点|抽一台|抽几台|抽\d+\s*[台个份枚颗张套名]|送\d+\s*[台个份枚张]|免费送|免费抽|福利抽|福利贴|福利帖|回帖抽|评论抽|楼层抽|抽奖(?:送|活动|啦|了)|(?:顺便|顺手|来波|搞个|搞波|发波|办个)抽奖|已开奖|开奖(?:啦|了|完毕)|(?:黑五|周年|节点|鸡腿|迎新|国庆|新年|春节|圣诞|元旦)抽奖)/i;
+
+const LOTTERY_BRACKET_RX =
+  /[\[【(（「『]\s*(?:[^\]】)）」』]{0,12})?(?:抽奖(?!聚合|功能|模块|版块|板块|分类|专区|频道|列表|过滤|筛选|屏蔽|监控|提醒|通知|推送|助手|插件|工具|脚本|程序|系统|算法|机制|规则|页面|入口|视图|统计|记录|查询|历史|源码|代码|项目|网站|接口|机器人|链接|概率|中奖|体验|样式|逻辑|正则|bot|api|hub)|开奖(?!工具|脚本|规则|机制|算法|系统|接口|源码|机器人|页面|监控|提醒|通知|查询|统计|记录|api|bot)|福利|送鸡|送号|送福利|白嫖|免费送|抽个|抽台|抽点|抽\d+|赠送|已开奖)(?:[^\]】)）」』]{0,12})?[\]】)）」』]/i;
+
+const LOTTERY_SOFTWARE_RX =
+  /(?:油猴|脚本|主题|插件|扩展|客户端|工具箱|userscript|tampermonkey|violentmonkey|开源|重构)/i;
 
 const LOTTERY_GENERAL_RX =
-  /(?:抽奖|开奖|抽个|抽台|抽点|抽一台|抽几台|抽\d+\s*[台个份枚颗张套名]|送\d+\s*[台个份枚张]|免费送|福利贴|福利帖|回帖抽|评论抽|楼层抽)/i;
-
-const LOTTERY_QUESTION_EXCLUDE_RX =
-  /(?:哪里开奖|怎么抽奖|如何抽奖|抽奖工具|抽奖脚本|抽奖链接怎么|抽不到|中奖率|为什么.*抽奖|请问.*抽奖|求助.*抽奖|抽奖.*怎么|不出了\s*抽奖见新帖)/i;
+  /(?:抽奖(?!聚合|功能|模块|版块|板块|分类|专区|频道|列表|过滤|筛选|屏蔽|监控|提醒|通知|推送|助手|插件|工具|脚本|程序|系统|算法|机制|规则|页面|入口|视图|统计|记录|查询|历史|源码|代码|项目|网站|接口|机器人|链接|概率|中奖|体验|样式|逻辑|正则|bot|api|hub)|开奖(?!工具|脚本|规则|机制|算法|系统|接口|源码|机器人|页面|监控|提醒|通知|查询|统计|记录|api|bot))/i;
 
 const LOTTERY_ENDED_RX =
   /(?:已开奖|已结束|已抽完|已送完|已领完|已发奖|已失效|已过期|开奖完毕|抽奖结束|已兑奖|已领走|已出完)/i;
@@ -449,8 +456,10 @@ const LOTTERY_ENDED_RX =
 export function isLotteryPost(title: string): boolean {
   const t = (title || '').trim();
   if (!t) return false;
-  if (LOTTERY_QUESTION_EXCLUDE_RX.test(t)) return false;
-  return LOTTERY_STRONG_RX.test(t) || LOTTERY_GENERAL_RX.test(t);
+  if (LOTTERY_EXCLUDE_RX.test(t)) return false;
+  if (LOTTERY_EXPLICIT_RX.test(t) || LOTTERY_BRACKET_RX.test(t)) return true;
+  if (LOTTERY_SOFTWARE_RX.test(t)) return false;
+  return LOTTERY_GENERAL_RX.test(t);
 }
 
 export function isLotteryEnded(item: NsPostListItem): boolean {
@@ -504,21 +513,25 @@ export async function fetchLotteryFeedPage(
       const [searchRes, recentRes] = await Promise.all(jobs);
       if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-      const byId = new Map<number, NsPostListItem>();
-      const addChecked = (list: NsPostListItem[] | undefined) => {
-        if (!list) return;
-        for (const it of list) {
-          if (it.isPinned) continue;
-          if (!isLotteryPost(it.title)) continue;
-          const existing = byId.get(it.postId);
-          if (!existing || it.commentsCount > existing.commentsCount) byId.set(it.postId, it);
-        }
-      };
+      let merged: NsPostListItem[];
+      if (recentRes?.items?.length) {
+        const byId = new Map<number, NsPostListItem>();
+        const addChecked = (list: NsPostListItem[] | undefined) => {
+          if (!list) return;
+          for (const it of list) {
+            if (it.isPinned || !isLotteryPost(it.title)) continue;
+            const existing = byId.get(it.postId);
+            if (!existing || it.commentsCount > existing.commentsCount) byId.set(it.postId, it);
+          }
+        };
+        addChecked(searchRes?.items);
+        addChecked(recentRes.items);
+        merged = Array.from(byId.values());
+      } else {
+        merged = (searchRes?.items || []).filter((it) => !it.isPinned && isLotteryPost(it.title));
+      }
 
-      addChecked(searchRes?.items);
-      addChecked(recentRes?.items);
-
-      const merged = Array.from(byId.values()).sort((a, b) => {
+      merged.sort((a, b) => {
         if (sort === 'postTime') return b.postId - a.postId;
         const ta = a.lastActiveIso ? Date.parse(a.lastActiveIso) : 0;
         const tb = b.lastActiveIso ? Date.parse(b.lastActiveIso) : 0;

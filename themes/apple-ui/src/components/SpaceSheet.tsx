@@ -40,7 +40,7 @@ interface SpaceSheetProps {
   me: NsUser | null;
   extendedLevelEnabled?: boolean;
   onClose: () => void;
-  onOpenPost: (postId: number, title?: string, floor?: number) => void;
+  onOpenPost: (postId: number, title?: string, floor?: number, commentId?: number) => void;
   onOpenLightbox: (images: string[], index: number) => void;
   onMessageUser: (uid: number) => void;
   onTransferUser: (uid: number, name?: string) => void;
@@ -238,7 +238,7 @@ export function SpaceSheet({
     }
   };
 
-  const handleOpenItem = (postId: number, title: string, rank?: number, floor?: number) => {
+  const handleOpenItem = (postId: number, title: string, rank?: number, floor?: number, commentId?: number) => {
     const isPrivateBlocked = Boolean(rank && rank >= 255 && !isMe && !isMeAdmin);
     if (isPrivateBlocked) {
       onToast('该帖子已被作者设为私有，仅作者本人可见', 'warning');
@@ -249,7 +249,7 @@ export function SpaceSheet({
       return;
     }
     onClose();
-    onOpenPost(postId, title, floor);
+    onOpenPost(postId, title, floor, commentId);
   };
 
   const scheduleSpacePrefetch = (postId: number, rank?: number) => {
@@ -591,7 +591,7 @@ export function SpaceSheet({
                       key={c.comment_id ?? `${c.post_id}-${c.floor_id}-${idx}`}
                       class={`ns-post-row ns-space-row${isRestricted ? ' is-private-locked' : ''}`}
                       style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
-                      onClick={() => handleOpenItem(c.post_id, c.title, c.rank, c.floor_id)}
+                      onClick={() => handleOpenItem(c.post_id, c.title, c.rank, c.floor_id, c.comment_id)}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '12px', color: 'var(--ns-text-tertiary)' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, flex: 1 }}>

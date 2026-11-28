@@ -4,6 +4,29 @@
 
 ---
 
+## [1.5.6] - 2026-11-28
+
+### Added
+- **全新第二套官方主题 `nodeseek-modern-board`（v1.0.0）与共享内核 `shared/`**：
+  - 将全站 API 客户端、并发治理与字节预算 LRU 缓存、路由解析、`@run-at document-start` 零 FOUC 预渲染护盾、命名空间隔离存储、等级续算与富文本/测评标签解析抽离至 Monorepo 共享层 `shared/`（`@ns-shared/*`），供多主题零冗余复用。
+  - 发布三栏现代社区架构主题 **`nodeseek-modern-board`**（`themes/modern-board/dist/nodeseek-modern-board.user.js`）：采用石板浅灰（Slate Light）与午夜石板（Midnight Slate）双色系统搭配海松青强调色，提供左侧全量彩色版块导航树（含移动端侧滑抽屉）、中间快捷过滤讨论流、右侧常驻个人仪表盘（Lv7+ 等级进度、今日配额、一键随机/固定签到、实时热议榜、最近浏览与快捷入口），并完整复用宽幅悬浮阅读抽屉、NQ/TQ 分屏工作台、Spotlight 全局搜索与聚合收件箱。
+  - `package.json` 新增 `build:all`、`typecheck:all`、`dev:modern-board`、`build:modern-board` 与 `typecheck:modern-board` 脚本。
+
+### Fixed
+- **抽奖福利大类标题分类误判修复**：
+  - 重构 `services/api/feed.ts` 中的 `isLotteryPost` 为零堆分配分层短路预编译正则，排除 `抽奖聚合 / 抽奖功能 / 抽奖模块 / 抽奖工具 / 抽奖脚本` 等功能名词以及开源主题/脚本/插件介绍帖误归入「抽奖福利」大类的问题，同时保留带明确发奖动作或 `[抽奖]` / `【福利】` 标签的真实抽奖帖。
+  - 优化 `fetchLotteryFeedPage` 翻页（第 2 页及以后）单源过滤路径，跳过不必要的临时 `Map` 分配以降低瞬时内存占用。
+- **回复/@我通知跳楼精准定位修复**：
+  - 改用基于容器坐标（`scrollRef.current.scrollTo` + `getBoundingClientRect()`）计算目标楼层位置，彻底解决 `PostSheet` 侧滑抽屉在 `translate3d` 入场动画期间调用原生 `scrollIntoView` 被浏览器忽略或错位的问题。
+  - 增加 `0ms` 即时落位 + `140ms / 420ms` 布局稳定后二次微调（若用户主动滚轮/触控则立即取消不抢滚动），并将高亮楼层设为 `content-visibility: visible` + 左侧蓝条强调，防止 `content-visibility: auto` 估算高度偏差及懒加载图片撑开导致目标楼层跑偏。
+  - 扩大评论删除偏移时的邻页探测范围，并同步为个人主页「评论」跳转补充 `comment_id` 精准定位。
+
+### Improved
+- **表情包显示尺寸进一步放大**：
+  - 提高 `#ns-apple-root .ns-prose img.sticker / video.sticker` 选择器优先级避免被原站样式压扁，正文与评论内表情高度提升至 `76px`（私信气泡 `64px`），表情选择器单元格提升至 `64×64`（预览 `54px`）。
+
+---
+
 ## [1.5.5] - 2026-11-28
 
 ### Fixed

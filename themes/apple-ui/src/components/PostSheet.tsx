@@ -248,18 +248,28 @@ export function PostSheet({
   };
 
   const scrollToTargetElement = useCallback(
-    (floor?: number, commentId?: number, durationMs = 2600): boolean => {
+    (floor?: number, commentId?: number, durationMs = 2800, behavior: ScrollBehavior = 'smooth'): boolean => {
       const container = scrollRef.current;
       if (!container) return false;
-      let el: Element | null = null;
+      let el: HTMLElement | null = null;
       if (commentId && commentId > 0) {
-        el = container.querySelector(`[data-comment-id="${commentId}"]`);
+        el = container.querySelector<HTMLElement>(`[data-comment-id="${commentId}"]`);
       }
       if (!el && floor !== undefined && floor >= 0) {
-        el = container.querySelector(`[data-floor="${floor}"]`);
+        el = container.querySelector<HTMLElement>(`[data-floor="${floor}"]`);
       }
       if (!el) return false;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      // Compute exact offsetTop relative to scrollRef.current (never relies on viewport intersection
+      // so offscreen translate3d sheet slide-in animations or content-visibility:auto never break scrolling!)
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        container.scrollTop + (elRect.top - containerRect.top) - Math.max(24, (container.clientHeight - elRect.height) * 0.36)
+      );
+      container.scrollTo({ top: targetTop, behavior });
+
       const resolvedFloorAttr = el.getAttribute('data-floor');
       const resolvedFloor = resolvedFloorAttr !== null ? parseInt(resolvedFloorAttr, 10) : floor;
       if (resolvedFloor !== undefined && !Number.isNaN(resolvedFloor)) {
@@ -403,12 +413,18 @@ export function PostSheet({
               candidates.push(p);
             }
           };
-          // Deleted floors shift comments onto earlier pages, so probe resolvedPage - 1 first, then +1, then last, then -2
+          // Deleted floors shift comments onto earlier pages, so expand outward from resolvedPage (-1, +1, last, -2, +2, -3, last-1)
           pushCandidate(resolvedPage - 1);
           pushCandidate(resolvedPage + 1);
           pushCandidate(latestPageCount);
           pushCandidate(resolvedPage - 2);
+          pushCandidate(resolvedPage + 2);
+          pushCandidate(resolvedPage - 3);
           pushCandidate(latestPageCount - 1);
+          // For modest threads (<= 6 pages), also cover any remaining page so a reply is never missed
+          if (latestPageCount <= 6) {
+            for (let p = 2; p <= latestPageCount; p++) pushCandidate(p);
+          }
 
           for (const cand of candidates) {
             await fetchAndMergePage(cand);
@@ -473,38 +489,57 @@ export function PostSheet({
     };
   }, [postId, targetFloor, targetCommentId, openSeq, loadPost]);
 
-  // Scroll to target floor/comment after DOM paint & layout stabilize (handles sheet slide-in + images/prose enhance)
+  // Also ensure when ReportDock auto-opens/collapses right after load, we re-align to the target floor
+  const targetAlignKey = `${postId ?? 0}:${targetFloor ?? ''}:${targetCommentId ?? ''}:${openSeq ?? 0}`;
+
+  // Scroll to target floor/comment after DOM paint & layout stabilize (handles sheet slide-in, ReportDock collapse,
+  // content-visibility:auto height estimates, and lazy images/prose enhancement)
   useEffect(() => {
     const hasTarget = Boolean(
       (targetFloor !== undefined && targetFloor > 0) || (targetCommentId && targetCommentId > 0)
     );
     if (!hasTarget || loading || !post || post.postId !== postId || comments.length === 0) return;
 
+    const container = scrollRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    let userScrolled = false;
+    const cancelOnUserScroll = () => {
+      userScrolled = true;
+    };
+    container.addEventListener('wheel', cancelOnUserScroll, { passive: true, once: true });
+    container.addEventListener('touchstart', cancelOnUserScroll, { passive: true, once: true });
+    container.addEventListener('pointerdown', cancelOnUserScroll, { passive: true, once: true });
+
     let raf2: number | null = null;
-    let settleTimer: number | null = null;
+    const timers: number[] = [];
+
+    const align = (behavior: ScrollBehavior, durationMs = 3000) => {
+      if (cancelled || userScrolled) return false;
+      return scrollToTargetElement(targetFloor, targetCommentId, durationMs, behavior);
+    };
+
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        const hit = scrollToTargetElement(targetFloor, targetCommentId, 2800);
-        if (hit) {
-          // Re-center once after prose enhancement / image intrinsic sizing settles
-          settleTimer = window.setTimeout(() => {
-            const container = scrollRef.current;
-            if (!container) return;
-            const el =
-              (targetCommentId ? container.querySelector(`[data-comment-id="${targetCommentId}"]`) : null) ||
-              (targetFloor !== undefined ? container.querySelector(`[data-floor="${targetFloor}"]`) : null);
-            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }, 280);
-        }
+        // First jump immediately so the user lands straight on the reply as the sheet slides in
+        if (!align('auto', 3200)) return;
+        // Re-align after prose enhancement / ReportDock auto-split / content-visibility layout & images settle
+        timers.push(window.setTimeout(() => align('auto', 3000), 140));
+        timers.push(window.setTimeout(() => align('smooth', 2800), 420));
       });
     });
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf1);
       if (raf2 !== null) cancelAnimationFrame(raf2);
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      for (const t of timers) window.clearTimeout(t);
+      container.removeEventListener('wheel', cancelOnUserScroll);
+      container.removeEventListener('touchstart', cancelOnUserScroll);
+      container.removeEventListener('pointerdown', cancelOnUserScroll);
     };
-  }, [postId, post?.postId, targetFloor, targetCommentId, openSeq, loading, comments.length, scrollToTargetElement]);
+  }, [targetAlignKey, post?.postId, loading, comments.length, scrollToTargetElement]);
 
   // Synchronous invariant: NEVER display a previous post's body/comments when postId has changed!
   const activePost = post && postId !== null && post.postId === postId ? post : null;
@@ -677,10 +712,7 @@ export function PostSheet({
   }, [activePost?.postId, commentsDomSig, hasMorePages, loading, loadingMore, loadNextPage]);
 
   const jumpToFloor = async (floor: number) => {
-    const existing = scrollRef.current?.querySelector(`[data-floor="${floor}"]`);
-    if (existing) {
-      existing.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      scheduleHighlightFloor(floor, 2400);
+    if (scrollToTargetElement(floor, undefined, 2400, 'smooth')) {
       return;
     }
     if (!postId || !post || post.postId !== postId) return;
