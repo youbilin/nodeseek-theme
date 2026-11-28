@@ -197,7 +197,8 @@ interface NsPageConfig {
 | **标记私信已读** | `POST /api/notification/message/markViewed` | **Body 必须为 `{ "messages": [msgId1, msgId2] }`**（筛选 `viewed === 0 && receiver_id === myUid`） |
 | 发送私信 | `POST /api/notification/message/send` | `{ receiverUid, content, markdown: true }` |
 
-> ⚠️ **避坑提示**：`/api/notification/reply-to-me/markViewed` 与 `/at-me/markViewed` **不接受** `{ id }`，且 `GET /message/with/{uid}` **不会**自动把未读私信置为已读，必须使用上述确切数组字段回写。同时注意，在本地标记已读后，后续异步拉取的 HTML 缓存中可能仍带着旧的 `user.unViewedCount`，应在状态层设置短时间防回滚窗口并调用 `/api/notification/unread-count` 对齐服务端真相。
+> [!WARNING]
+> **避坑提示**：`/api/notification/reply-to-me/markViewed` 与 `/at-me/markViewed` **不接受** `{ id }`，且 `GET /message/with/{uid}` **不会**自动把未读私信置为已读，必须使用上述确切数组字段回写。同时注意，在本地标记已读后，后续异步拉取的 HTML 缓存中可能仍带着旧的 `user.unViewedCount`，应在状态层设置短时间防回滚窗口并调用 `/api/notification/unread-count` 对齐服务端真相。
 
 ### 5.3 内容互动、发帖、投票与账户资产
 

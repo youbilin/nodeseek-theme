@@ -1,4 +1,4 @@
-name: ✨ Feature Request / New Theme
+name: Feature Request / New Theme
 description: 提出新功能建议、体验改进或新风格主题构想
 title: "[Feature]: "
 labels: ["enhancement"]
@@ -8,7 +8,7 @@ body:
     attributes:
       label: 建议类别
       options:
-        - Apple UI 功能增强
+        - nodeseek-apple-ui 功能增强
         - 新风格主题提案（如 Linear / Notion / Terminal 等）
         - 开发者文档 / SDK 改进
     validations:

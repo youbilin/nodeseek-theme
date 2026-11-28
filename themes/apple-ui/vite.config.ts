@@ -14,11 +14,11 @@ export default defineConfig({
     monkey({
       entry: resolve(THEME_ROOT, 'src/main.tsx'),
       userscript: {
-        name: 'NodeSeek Apple UI — 极简丝滑重构',
+        name: 'nodeseek-apple-ui',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
         version: '1.4.1',
         description:
-          '将 NodeSeek 全站重塑为 Apple 级极简丝滑体验：document-start 零原版闪现、陶瓷白/深曜石双主题、自定义液态毛玻璃顶栏、宽幅 iPadOS 悬浮阅读抽屉（980/1280px）与悬停预加载、多时间范围热门榜单（6h/24h/3天/7天/全部）、专属「抽奖」福利大类、全员实时 Lv7+ 等级与头衔、Spotlight 拼音模糊搜索、一键导出 Markdown、NodeQuality 多标签与 ANSI 彩色终端渲染、收件箱实时未读同步。',
+          'Apple-inspired minimalist UI theme for NodeSeek: document-start zero-FOUC, Ceramic Light & Obsidian Dark, customizable liquid-glass topbar, wide iPadOS floating reading sheet, multi-window hot trends, lottery hub, real-time Lv7+ badges, Spotlight fuzzy search, Markdown export, ANSI/tabs rendering & real-time inbox sync.',
         author: 'youbilin',
         license: 'MIT',
         homepageURL: 'https://github.com/youbilin/nodeseek-theme/tree/main/themes/apple-ui',

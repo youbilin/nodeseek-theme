@@ -1,4 +1,4 @@
-name: 🐛 Bug Report
+name: Bug Report
 description: 反馈主题视觉错位、交互异常或接口兼容问题
 title: "[Bug]: "
 labels: ["bug"]
@@ -8,7 +8,7 @@ body:
     attributes:
       label: 涉及主题
       options:
-        - apple-ui
+        - nodeseek-apple-ui
         - 仓库架构 / 文档
         - 其他主题
     validations:
