@@ -239,6 +239,15 @@ export function getBeijingDateKey(now = Date.now()): string {
   return `${y}-${m}-${d}`;
 }
 
+const checkinListeners = new Set<() => void>();
+
+export function subscribeCheckinStatus(cb: () => void): () => void {
+  checkinListeners.add(cb);
+  return () => {
+    checkinListeners.delete(cb);
+  };
+}
+
 export function hasCheckedInToday(uid?: number): boolean {
   if (!uid) return false;
   const raw = gmGet<unknown>(CHECKIN_DATE_KEY, {});
@@ -252,6 +261,13 @@ export function markCheckedInToday(uid?: number): void {
   const map: Record<string, string> = isPlainRecord(raw) ? { ...(raw as Record<string, string>) } : {};
   map[String(uid)] = getBeijingDateKey();
   gmSet(CHECKIN_DATE_KEY, map);
+  checkinListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore
+    }
+  });
 }
 
 /* ── Composer Drafts ──────────────────────────────────────────────────────── */

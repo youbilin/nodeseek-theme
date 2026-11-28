@@ -19,7 +19,7 @@ import {
   formatRelativeTime,
   getCachedPostsPool,
 } from '../services/nodeseek-api';
-import { markCheckedInToday } from '../services/storage';
+import { hasCheckedInToday, markCheckedInToday } from '../services/storage';
 import {
   fuzzyMatch,
   fuzzyMatchMultiField,
@@ -29,8 +29,8 @@ import { HighlightText } from './HighlightText';
 import {
   IconBell,
   IconBookmark,
+  IconDrumstick,
   IconExchange,
-  IconFlame,
   IconGift,
   IconGlobe,
   IconHistory,
@@ -321,21 +321,29 @@ export function Spotlight({
         ? [
             {
               id: 'checkin-random',
-              label: '每日随机签到',
-              hint: '领取随机鸡腿',
+              label: hasCheckedInToday(user.member_id) ? '每日随机签到（今日已签）' : '每日随机签到',
+              hint: hasCheckedInToday(user.member_id) ? '已完成' : '领取随机鸡腿',
               keywords: 'qd checkin 签到 鸡腿',
-              icon: <IconFlame size={15} />,
+              icon: <IconDrumstick size={15} />,
               run: async () => {
-                const res = await apiAttendance(true);
-                if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
-                  markCheckedInToday(user.member_id);
+                if (hasCheckedInToday(user.member_id)) {
+                  onToast('今天已经签到过了', 'default');
+                  return;
                 }
-                if (typeof res.current === 'number') {
-                  onUpdateUser({ coin: res.current });
-                } else if (res.success && typeof res.gain === 'number') {
-                  onUpdateUser({ coin: user.coin + res.gain });
+                try {
+                  const res = await apiAttendance(true);
+                  if (res.success || res.alreadyCheckedIn) {
+                    markCheckedInToday(user.member_id);
+                  }
+                  if (typeof res.current === 'number') {
+                    onUpdateUser({ coin: res.current });
+                  } else if (res.success && typeof res.gain === 'number') {
+                    onUpdateUser({ coin: user.coin + res.gain });
+                  }
+                  onToast(res.message || (res.success ? '签到成功' : '今天已经签到过了'), res.success ? 'success' : 'default');
+                } catch (e) {
+                  onToast(e instanceof Error ? e.message : '签到失败', 'error');
                 }
-                onToast(res.message || '签到完成', res.success ? 'success' : 'default');
               },
             },
             {

@@ -17,6 +17,7 @@ import {
   apiReplyToMeList,
   apiSendMessage,
   formatRelativeTime,
+  invalidateCache,
   renderBasicMarkdown,
 } from '../services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '../services/nodeimage';
@@ -298,6 +299,9 @@ export function InboxSheet({
               if (!item.viewed) {
                 void markSingleNotificationRead(channel, item);
               }
+              // Always clear cached pages for this post before opening from a reply/@me notification
+              // so newly posted replies never get masked by stale 45s cache
+              invalidateCache(`post:${item.post_id}:`);
               onClose();
               onOpenPost(item.post_id, item.title, item.floor_id);
             }}

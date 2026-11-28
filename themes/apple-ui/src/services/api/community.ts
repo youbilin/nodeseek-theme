@@ -163,13 +163,61 @@ export async function apiTodayProgress(): Promise<NsTodayProgress | null> {
   }
 }
 
+const ALREADY_CHECKED_IN_RX = /已.*签|重复|completed|already|今天.*签|请勿重复/i;
+
 export async function apiAttendance(
   random: boolean
-): Promise<{ success: boolean; message?: string; gain?: number; current?: number }> {
-  return fetchJson(`/api/attendance?random=${random ? 'true' : 'false'}`, {
+): Promise<{ success: boolean; alreadyCheckedIn?: boolean; message?: string; gain?: number; current?: number }> {
+  const res = await fetch(`/api/attendance?random=${random ? 'true' : 'false'}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
   });
+
+  if (res.status === 403) {
+    throw new Error('请求被拒绝或需要重新验证，请刷新页面重试');
+  }
+
+  let body: { success?: boolean; message?: string; gain?: number; current?: number } | null = null;
+  try {
+    body = (await res.json()) as { success?: boolean; message?: string; gain?: number; current?: number };
+  } catch {
+    body = null;
+  }
+
+  const msg = typeof body?.message === 'string' ? body.message : '';
+  const alreadyCheckedIn = ALREADY_CHECKED_IN_RX.test(msg);
+
+  if (res.ok && body) {
+    return {
+      success: Boolean(body.success),
+      alreadyCheckedIn: !body.success && alreadyCheckedIn,
+      message: msg || (body.success ? '签到成功' : '今天已经签到过了'),
+      gain: typeof body.gain === 'number' ? body.gain : undefined,
+      current: typeof body.current === 'number' ? body.current : undefined,
+    };
+  }
+
+  // NodeSeek returns HTTP 500 with JSON `{ success: false, message: "今天已完成签到，请勿重复操作" }` when already checked in!
+  if (alreadyCheckedIn) {
+    return {
+      success: false,
+      alreadyCheckedIn: true,
+      message: msg || '今天已经签到过了',
+    };
+  }
+
+  if (msg) {
+    return {
+      success: false,
+      message: msg,
+    };
+  }
+
+  throw new Error(`签到请求失败 (HTTP ${res.status})`);
 }
 
 export async function apiAttendanceBoard(page = 1): Promise<NsAttendanceBoardRow[]> {

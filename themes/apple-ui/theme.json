@@ -1,7 +1,7 @@
 {
   "id": "apple-ui",
   "name": "nodeseek-apple-ui",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "author": "youbilin",
   "license": "MIT",
   "description": "Minimalist Apple-inspired theme for NodeSeek with zero-FOUC first paint, light/dark modes, floating reading sheet, hot trends, Spotlight search, Markdown export, and real-time inbox sync.",

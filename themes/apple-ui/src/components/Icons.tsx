@@ -101,6 +101,14 @@ export const IconFlame = ({ size = 15, class: cls }: IconProps) =>
     <path d="M12 22c4.5 0 7-3 7-7.2 0-3.2-2-5.7-3.6-7.6-.5 1.8-1.6 2.8-2.4 3.2C13 6.8 11.4 3.8 9.2 2c.2 2.8-.9 4.9-2.2 6.6C5.7 10.3 5 12.2 5 14.8 5 19 7.5 22 12 22Z" />
   ), cls);
 
+export const IconDrumstick = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <path d="M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23" />
+      <path d="m8.29 12.71-2.6 2.6a2.5 2.5 0 1 0-1.65 4.65A2.5 2.5 0 1 0 8.7 18.3l2.59-2.59" />
+    </>
+  ), cls);
+
 export const IconBookmark = ({ size = 15, class: cls, filled = false }: IconProps & { filled?: boolean }) => (
   <svg
     width={size}

@@ -52,12 +52,12 @@ import {
   IconClose,
   IconCopy,
   IconDownload,
+  IconDrumstick,
   IconEdit,
   IconExchange,
   IconExpand,
   IconExternal,
   IconFileText,
-  IconFlame,
   IconLink,
   IconLock,
   IconPin,
@@ -74,6 +74,7 @@ interface PostSheetProps {
   postId: number | null;
   initialTitle?: string;
   targetFloor?: number;
+  openSeq?: number;
   user: NsUser | null;
   settings: AppleUiSettings;
   canPrev: boolean;
@@ -110,6 +111,7 @@ export function PostSheet({
   postId,
   initialTitle,
   targetFloor,
+  openSeq,
   user,
   settings,
   canPrev,
@@ -193,12 +195,15 @@ export function PostSheet({
     }, durationMs);
   }, []);
 
-  const tryHydrateSync = (pid: number, page: number): NsPostDetail | null => {
-    if (page === 1) {
+  const consumedInitialSsrRef = useRef(false);
+
+  const tryHydrateSync = (pid: number, page: number, ignoreInitialSsr = false): NsPostDetail | null => {
+    if (page === 1 && !ignoreInitialSsr && !consumedInitialSsrRef.current) {
       const runtimeCfg = getRuntimePageConfig();
       if (runtimeCfg.postData?.postId === pid && (runtimeCfg.postData.postPage || 1) === 1) {
         const parsed = parsePostDetailFromDoc(document, runtimeCfg);
         if (parsed) {
+          consumedInitialSsrRef.current = true;
           seedPostCache(parsed);
           return parsed;
         }
@@ -208,7 +213,7 @@ export function PostSheet({
   };
 
   const loadPost = useCallback(
-    async (pid: number, page: number | 'last' = 1, force = false) => {
+    async (pid: number, page: number | 'last' = 1, force = false, expectedFloor?: number) => {
       abortRef.current?.abort();
       const reqId = ++reqIdRef.current;
 
@@ -225,9 +230,10 @@ export function PostSheet({
 
       // 0ms synchronous cache / SSR hydration path
       if (!force && page !== 'last') {
-        const syncP1 = tryHydrateSync(pid, 1);
-        const syncPTarget = page > 1 ? tryHydrateSync(pid, page) : null;
-        if (syncP1 && (page === 1 || page > syncP1.postPageCount || syncPTarget)) {
+        const ignoreSsr = Boolean(expectedFloor && expectedFloor > 0);
+        const syncP1 = tryHydrateSync(pid, 1, ignoreSsr);
+        const syncPTarget = page > 1 ? tryHydrateSync(pid, page, ignoreSsr) : null;
+        if (syncP1 && (page === 1 || (page <= syncP1.postPageCount && syncPTarget))) {
           const merged = [...syncP1.comments];
           const pages = [1];
           if (syncPTarget && page > 1) {
@@ -240,25 +246,33 @@ export function PostSheet({
             }
             pages.push(page);
           }
-          const ordered = sortCommentsForDisplay(merged);
-          setPost(syncP1);
-          setComments(ordered);
-          setLoadedPages(pages);
-          setLoading(false);
-          const maxFloor = Math.max(
-            ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
-            (syncP1.postPageCount - 1) * 10
-          );
-          onMarkReadRef.current(pid, maxFloor);
-          onRecordHistoryRef.current({
-            postId: syncP1.postId,
-            title: syncP1.title,
-            authorName: syncP1.op.name,
-            authorUid: syncP1.op.uid,
-            categoryKey: syncP1.category,
-            categoryName: syncP1.categoryWord || syncP1.category,
-          });
-          return;
+          // If opening a specific target floor (e.g. from reply/@me notification) and the cached copy
+          // doesn't include that floor yet, skip stale cache and force-fetch fresh data!
+          const hasExpectedFloor =
+            !expectedFloor ||
+            expectedFloor <= 0 ||
+            merged.some((c) => c.floorIndex === expectedFloor);
+          if (hasExpectedFloor) {
+            const ordered = sortCommentsForDisplay(merged);
+            setPost(syncP1);
+            setComments(ordered);
+            setLoadedPages(pages);
+            setLoading(false);
+            const maxFloor = Math.max(
+              ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
+              (syncP1.postPageCount - 1) * 10
+            );
+            onMarkReadRef.current(pid, maxFloor);
+            onRecordHistoryRef.current({
+              postId: syncP1.postId,
+              title: syncP1.title,
+              authorName: syncP1.op.name,
+              authorUid: syncP1.op.uid,
+              categoryKey: syncP1.category,
+              categoryName: syncP1.categoryWord || syncP1.category,
+            });
+            return;
+          }
         }
       }
 
@@ -272,9 +286,11 @@ export function PostSheet({
       abortRef.current = controller;
 
       try {
-        let p1: NsPostDetail | null = !force ? tryHydrateSync(pid, 1) : null;
+        // When jumping to a specific floor (e.g. from notification), bypass cache if cached p1 is stale
+        const mustForce = force || Boolean(expectedFloor && expectedFloor > 0);
+        let p1: NsPostDetail | null = !mustForce ? tryHydrateSync(pid, 1) : null;
         if (!p1) {
-          p1 = await fetchPostPage(pid, 1, force, controller.signal);
+          p1 = await fetchPostPage(pid, 1, mustForce, controller.signal);
         }
         if (reqId !== reqIdRef.current) return;
 
@@ -283,7 +299,7 @@ export function PostSheet({
         const pages = [1];
 
         if (resolvedPage > 1 && resolvedPage <= p1.postPageCount) {
-          const pTarget = await fetchPostPage(pid, resolvedPage, force, controller.signal);
+          const pTarget = await fetchPostPage(pid, resolvedPage, mustForce, controller.signal);
           if (reqId !== reqIdRef.current) return;
           const seen = new Set(merged.map((c) => c.commentId));
           for (const c of pTarget.comments) {
@@ -341,13 +357,13 @@ export function PostSheet({
     }
     const targetPage = targetFloor && targetFloor > 0 ? Math.floor((targetFloor - 1) / 10) + 1 : 1;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    void loadPost(postId, targetPage, false);
+    void loadPost(postId, targetPage, false, targetFloor);
     return () => {
       abortRef.current?.abort();
     };
-  }, [postId, targetFloor, loadPost]);
+  }, [postId, targetFloor, openSeq, loadPost]);
 
-  // Scroll to target floor once loaded
+  // Scroll to target floor once loaded (supports retrying fresh fetch if cached page lacked floor)
   useEffect(() => {
     if (!targetFloor || loading || comments.length === 0) return;
     const el = scrollRef.current?.querySelector(`[data-floor="${targetFloor}"]`);
@@ -1613,7 +1629,7 @@ export function PostSheet({
                         onClick={() => void handleChickenLeg(opComment)}
                         title="加鸡腿"
                       >
-                        <IconFlame size={14} />
+                        <IconDrumstick size={14} />
                         <span>{opComment.likeCount}</span>
                       </button>
                       <button
@@ -1804,7 +1820,7 @@ export function PostSheet({
                               onClick={() => void handleChickenLeg(c)}
                               title="加鸡腿"
                             >
-                              <IconFlame size={13} />
+                              <IconDrumstick size={13} />
                               {c.likeCount > 0 && <span>{c.likeCount}</span>}
                             </button>
                             <button

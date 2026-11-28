@@ -170,7 +170,7 @@ export function App() {
   const hotReqIdRef = useRef(0);
 
   // Overlays & Sheets
-  const [activePost, setActivePost] = useState<{ postId: number; title?: string; floor?: number } | null>(
+  const [activePost, setActivePost] = useState<{ postId: number; title?: string; floor?: number; openSeq?: number } | null>(
     initial.postId ? { postId: initial.postId, floor: initial.targetFloor } : null
   );
   const [inboxState, setInboxState] = useState<{
@@ -779,9 +779,10 @@ export function App() {
     }
   }, [initial.tier3]);
 
+  const postOpenSeqRef = useRef(1);
   const handleOpenPost = useCallback(
     (postId: number, title?: string, floor?: number) => {
-      setActivePost({ postId, title, floor });
+      setActivePost({ postId, title, floor, openSeq: ++postOpenSeqRef.current });
       if (!initial.tier3) {
         const page = floor && floor > 0 ? Math.floor((floor - 1) / 10) + 1 : 1;
         const hash = floor !== undefined ? `#${floor}` : '';
@@ -1253,6 +1254,7 @@ export function App() {
             postId={activePost?.postId ?? null}
             initialTitle={activePost?.title}
             targetFloor={activePost?.floor}
+            openSeq={activePost?.openSeq}
             user={user}
             settings={settings}
             canPrev={activeView === 'feed' && activePostIndex > 0}

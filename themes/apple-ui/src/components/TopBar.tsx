@@ -13,6 +13,7 @@ import {
   DEFAULT_PRIMARY_NAV_KEYS,
   hasCheckedInToday,
   markCheckedInToday,
+  subscribeCheckinStatus,
 } from '../services/storage';
 import { apiAttendance, apiSignOut, apiTodayProgress } from '../services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
@@ -20,10 +21,10 @@ import {
   IconBell,
   IconCheck,
   IconChevronDown,
+  IconDrumstick,
   IconEdit,
   IconExchange,
   IconExternal,
-  IconFlame,
   IconGift,
   IconGlobe,
   IconKey,
@@ -165,7 +166,9 @@ export function TopBar({
   const [checkedInToday, setCheckedInToday] = useState<boolean>(() => hasCheckedInToday(user?.member_id));
 
   useEffect(() => {
-    setCheckedInToday(hasCheckedInToday(user?.member_id));
+    const sync = () => setCheckedInToday(hasCheckedInToday(user?.member_id));
+    sync();
+    return subscribeCheckinStatus(sync);
   }, [user?.member_id]);
 
   const segRef = useRef<HTMLDivElement>(null);
@@ -348,7 +351,7 @@ export function TopBar({
   };
 
   const handleCheckIn = async (random: boolean) => {
-    if (checkingIn) return;
+    if (checkingIn || checkedInToday) return;
     setCheckingIn(true);
     try {
       const res = await apiAttendance(random);
@@ -362,7 +365,7 @@ export function TopBar({
           onUpdateUser({ coin: user.coin + res.gain });
         }
       } else {
-        if (user && res.message && /已.*签|重复|completed|already/i.test(res.message)) {
+        if (user && res.alreadyCheckedIn) {
           markCheckedInToday(user.member_id);
           setCheckedInToday(true);
         }
@@ -1065,20 +1068,21 @@ export function TopBar({
               <button
                 type="button"
                 class={`ns-btn ${checkedInToday ? 'ns-btn-secondary' : 'ns-btn-primary'} ns-btn-sm`}
-                disabled={checkingIn}
-                onClick={() => handleCheckIn(true)}
-                title={checkedInToday ? '今日已签到，点击可再次确认' : '随机领取今日鸡腿'}
+                disabled={checkingIn || checkedInToday}
+                onClick={() => void handleCheckIn(true)}
+                title={checkedInToday ? '今日已完成签到' : '随机领取今日鸡腿'}
               >
-                {checkedInToday ? <IconCheck size={13} /> : <IconFlame size={13} />}
+                {checkedInToday ? <IconCheck size={13} /> : <IconDrumstick size={13} />}
                 <span>{checkingIn ? '签到中' : checkedInToday ? '今日已签' : '随机签到'}</span>
               </button>
               <button
                 type="button"
                 class="ns-btn ns-btn-secondary ns-btn-sm"
-                disabled={checkingIn}
-                onClick={() => handleCheckIn(false)}
+                disabled={checkingIn || checkedInToday}
+                onClick={() => void handleCheckIn(false)}
+                title={checkedInToday ? '今日已完成签到' : '每日固定领取 +5 鸡腿'}
               >
-                <span>固定 +5</span>
+                <span>{checkedInToday ? '已签到' : '固定 +5'}</span>
               </button>
               <button
                 type="button"
