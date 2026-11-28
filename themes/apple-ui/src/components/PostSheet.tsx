@@ -31,7 +31,7 @@ import {
 } from '../services/nodeseek-api';
 import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
 import { VoteCard } from './VoteCard';
-import { UserInlineBadges, useUserBadgesVersion } from './UserInlineBadges';
+import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '../services/user-badges';
 import { enhanceRichProse } from '../utils/rich-render';
 import {
@@ -132,7 +132,6 @@ export function PostSheet({
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   const [showHeaderTitle, setShowHeaderTitle] = useState(false);
-  const [readProgress, setReadProgress] = useState(0);
   const [showQuickJump, setShowQuickJump] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
@@ -149,12 +148,10 @@ export function PostSheet({
   const [postSearchMatchIdx, setPostSearchMatchIdx] = useState(0);
   const postSearchInputRef = useRef<HTMLInputElement>(null);
 
-  // Subscribe to real-time user badge cache updates so OP & every floor displays Lv + roles immediately
-  useUserBadgesVersion();
-
   const expanded = Boolean(settings.postSheetExpanded);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const moreSentinelRef = useRef<HTMLDivElement>(null);
   const opTitleRef = useRef<HTMLHeadingElement>(null);
@@ -188,7 +185,7 @@ export function PostSheet({
     setReplyTarget(null);
     setOnlyOp(false);
     setShowHeaderTitle(false);
-    setReadProgress(0);
+    if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
     setShowQuickJump(false);
     setExportMenuOpen(false);
     setPostSearchOpen(false);
@@ -1080,10 +1077,14 @@ export function PostSheet({
             )}
           </div>
 
-          {/* 2px Reading Progress Bar */}
+          {/* 2px GPU-composited Reading Progress Bar (zero React re-renders during scroll) */}
           {activePost && (
             <div class="ns-read-progress-track" aria-hidden="true">
-              <div class="ns-read-progress-fill" style={{ width: `${readProgress}%` }} />
+              <div
+                ref={progressBarRef}
+                class="ns-read-progress-fill"
+                style={{ width: '100%', transform: 'scaleX(0)', transformOrigin: 'left center' }}
+              />
             </div>
           )}
         </div>
@@ -1262,10 +1263,15 @@ export function PostSheet({
               const el = scrollRef.current;
               if (!el) return;
               const top = el.scrollTop;
-              setShowHeaderTitle(top > 72);
-              setShowQuickJump(top > 260);
+              const nextHeader = top > 72;
+              const nextJump = top > 260;
+              setShowHeaderTitle((prev) => (prev === nextHeader ? prev : nextHeader));
+              setShowQuickJump((prev) => (prev === nextJump ? prev : nextJump));
               const maxScroll = el.scrollHeight - el.clientHeight;
-              setReadProgress(maxScroll > 16 ? Math.min(100, Math.max(0, (top / maxScroll) * 100)) : 100);
+              const ratio = maxScroll > 16 ? Math.min(1, Math.max(0, top / maxScroll)) : 1;
+              if (progressBarRef.current) {
+                progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+              }
             });
           }}
         >

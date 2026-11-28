@@ -1,0 +1,324 @@
+import type { NsCommentItem, NsPageConfig, NsPostDetail, NsVoteInfo } from '../../types/nodeseek';
+import { seedUserBadge } from '../user-badges';
+import {
+  cacheGet,
+  cacheSet,
+  dedupeInflight,
+  fetchDoc,
+  fetchJson,
+  generateCsrfToken,
+  getActiveRequestCount,
+  invalidateCache,
+  parseIntSafe,
+} from './client';
+import { renderBasicMarkdown } from './format';
+
+/* ── Parse Post Detail & Comments (+ Embedded Vote IDs) ───────────────────── */
+export function extractVoteIdsFromHtml(html: string): number[] {
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  const rx = /data-href=["']nsapp:\/\/vote\?[^"']*id=(\d+)[^"']*["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(html)) !== null) {
+    const id = parseInt(m[1], 10);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | null): NsPostDetail | null {
+  const pd = config?.postData;
+  if (!pd) return null;
+
+  const htmlByCommentId = new Map<number, string>();
+  const htmlByFloor = new Map<number, string>();
+  const voteIds: number[] = [];
+  const seenVotes = new Set<number>();
+
+  doc.querySelectorAll('.content-item').forEach((item) => {
+    const cid = parseInt(item.getAttribute('data-comment-id') || '0', 10);
+    const floor = parseInt(item.getAttribute('id') || '-1', 10);
+    const article = item.querySelector('article.post-content');
+    if (!article) return;
+    const html = article.innerHTML;
+    // Skip dead xterm.js DOM so we cleanly render from c.markdown with our ANSI + Magic Tabs renderer
+    const mutatedByXterm = Boolean(article.querySelector('.terminal-container, .xterm'));
+    if (!mutatedByXterm) {
+      if (cid) htmlByCommentId.set(cid, html);
+      if (floor >= 0) htmlByFloor.set(floor, html);
+    }
+    for (const vid of extractVoteIdsFromHtml(html)) {
+      if (!seenVotes.has(vid)) {
+        seenVotes.add(vid);
+        voteIds.push(vid);
+      }
+    }
+  });
+
+  for (const c of pd.comments || []) {
+    const mdRx = /nsapp:\/\/vote\?[^\s)"']*id=(\d+)/gi;
+    let m: RegExpExecArray | null;
+    while ((m = mdRx.exec(c.markdown || '')) !== null) {
+      const id = parseInt(m[1], 10);
+      if (id && !seenVotes.has(id)) {
+        seenVotes.add(id);
+        voteIds.push(id);
+      }
+    }
+  }
+
+  const comments: NsCommentItem[] = (pd.comments || []).map((c) => ({
+    ...c,
+    html:
+      htmlByCommentId.get(c.commentId) ??
+      htmlByFloor.get(c.floorIndex) ??
+      renderBasicMarkdown(c.markdown || ''),
+  }));
+
+  for (const c of pd.comments || []) {
+    if (c.poster?.uid && c.poster.roles && c.poster.roles.length > 0) {
+      seedUserBadge({
+        uid: c.poster.uid,
+        name: c.poster.name,
+        roles: c.poster.roles,
+      });
+    }
+  }
+
+  const hasVote = voteIds.length > 0 || Boolean(doc.querySelector('.vote-wrapper, [data-vote-id], .nsk-vote'));
+
+  return {
+    postId: pd.postId,
+    title: pd.title,
+    category: pd.category,
+    categoryWord: pd.categoryWord,
+    categoryLink: pd.categoryLink,
+    postPage: pd.postPage || 1,
+    postPageCount: pd.postPageCount || 1,
+    rank: pd.rank || 0,
+    views: parseIntSafe(String(pd.views)),
+    collectionCount: pd.collectionCount || 0,
+    collected: Boolean(pd.collected),
+    op: pd.op,
+    locked: pd.locked || 0,
+    award: pd.award || 0,
+    comments,
+    hasVote,
+    voteIds,
+  };
+}
+
+export function peekCachedPostPage(postId: number, page = 1): NsPostDetail | null {
+  return cacheGet<NsPostDetail>(`post:${postId}:${page}`);
+}
+
+export function seedPostCache(post: NsPostDetail): void {
+  cacheSet(`post:${post.postId}:${post.postPage || 1}`, post, 45_000);
+}
+
+const prefetchInFlight = new Set<number>();
+export function prefetchPostPage(postId: number): void {
+  if (!postId || prefetchInFlight.has(postId)) return;
+  if (peekCachedPostPage(postId, 1)) return;
+  if (getActiveRequestCount() >= 2) return;
+  prefetchInFlight.add(postId);
+  void fetchPostPage(postId, 1, false)
+    .catch(() => {})
+    .finally(() => {
+      prefetchInFlight.delete(postId);
+    });
+}
+
+export async function fetchPostPage(
+  postId: number,
+  page = 1,
+  force = false,
+  signal?: AbortSignal
+): Promise<NsPostDetail> {
+  const url = `/post-${postId}-${page}`;
+  const cacheKey = `post:${postId}:${page}`;
+  if (!force) {
+    const cached = cacheGet<NsPostDetail>(cacheKey);
+    if (cached) return cached;
+  }
+  return dedupeInflight(
+    cacheKey,
+    async () => {
+      const { doc, config } = await fetchDoc(url, signal);
+      const parsed = parsePostDetailFromDoc(doc, config);
+      if (!parsed) {
+        throw new Error('该帖子可能需要更高权限查看或已被删除');
+      }
+      cacheSet(cacheKey, parsed, 45_000);
+      return parsed;
+    },
+    force ? signal || new AbortController().signal : signal
+  );
+}
+
+export async function fetchAllPostComments(
+  post: NsPostDetail,
+  existingComments: NsCommentItem[],
+  loadedPages: number[],
+  options?: { maxPages?: number; onProgress?: (done: number, total: number) => void }
+): Promise<NsCommentItem[]> {
+  const loadedSet = new Set(loadedPages);
+  const maxPages = Math.min(post.postPageCount, options?.maxPages ?? 20);
+  const missing: number[] = [];
+  for (let p = 1; p <= maxPages; p++) {
+    if (!loadedSet.has(p)) missing.push(p);
+  }
+  if (missing.length === 0) {
+    return [...existingComments].sort((a, b) => a.floorIndex - b.floorIndex);
+  }
+
+  const byId = new Map<number, NsCommentItem>();
+  for (const c of existingComments) byId.set(c.commentId, c);
+
+  let done = 0;
+  options?.onProgress?.(0, missing.length);
+
+  await Promise.all(
+    missing.map(async (page) => {
+      try {
+        const res = await fetchPostPage(post.postId, page, false);
+        for (const c of res.comments) {
+          if (!byId.has(c.commentId)) byId.set(c.commentId, c);
+        }
+      } finally {
+        done++;
+        options?.onProgress?.(done, missing.length);
+      }
+    })
+  );
+
+  return Array.from(byId.values()).sort((a, b) => a.floorIndex - b.floorIndex);
+}
+
+/* ── Vote APIs ────────────────────────────────────────────────────────────── */
+export async function apiVoteInfo(voteId: number): Promise<NsVoteInfo | null> {
+  const res = await fetchJson<{ success: boolean; vote?: NsVoteInfo; message?: string }>(
+    `/api/vote/info/${voteId}`
+  );
+  if (!res.success || !res.vote) return null;
+  return res.vote;
+}
+
+export async function apiVoteSubmit(ids: number[]): Promise<{ success: boolean; message?: string }> {
+  return fetchJson('/api/vote/voteforitem', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+}
+
+/* ── Reactions & Content Write APIs ───────────────────────────────────────── */
+export async function apiUpvote(commentId: number): Promise<{ success: boolean; current?: number; message?: string }> {
+  return fetchJson('/api/statistics/upvote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commentId, action: 'add' }),
+  });
+}
+
+export async function apiLikeOrDislike(
+  commentId: number,
+  type: 'like' | 'dislike'
+): Promise<{ success: boolean; current?: number; coin?: number; message?: string }> {
+  return fetchJson(`/api/statistics/${type}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ commentId, action: 'add' }),
+  });
+}
+
+export async function apiToggleCollection(
+  postId: number,
+  collected: boolean
+): Promise<{ success: boolean; message?: string; postCollectionCount?: number }> {
+  return fetchJson('/api/statistics/collection', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postId, action: collected ? 'remove' : 'add' }),
+  });
+}
+
+export async function apiPinComment(
+  postId: number,
+  commentId: number,
+  pined: boolean
+): Promise<{ success: boolean; message?: string }> {
+  return fetchJson('/api/content/pin-comment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postId, commentId, action: pined ? 'remove' : 'add' }),
+  });
+}
+
+export async function apiNewComment(
+  postId: number,
+  content: string
+): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
+  invalidateCache(`post:${postId}:`);
+  return fetchJson('/api/content/new-comment', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ content, mode: 'new-comment', postId }),
+  });
+}
+
+export async function apiNewDiscussion(payload: {
+  title: string;
+  content: string;
+  category: string;
+  rank: number;
+}): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
+  invalidateCache('feed:');
+  return fetchJson('/api/content/new-discussion', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ ...payload, mode: 'new-discussion' }),
+  });
+}
+
+export async function apiEditDiscussion(payload: {
+  postId: number;
+  title: string;
+  content: string;
+  rank: number;
+}): Promise<{ success: boolean; message?: string }> {
+  invalidateCache(`post:${payload.postId}:`);
+  return fetchJson('/api/content/edit-discussion', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ ...payload, mode: 'edit-discussion' }),
+  });
+}
+
+export async function apiEditComment(payload: {
+  commentId: number;
+  content: string;
+  postId: number;
+}): Promise<{ success: boolean; message?: string }> {
+  invalidateCache(`post:${payload.postId}:`);
+  return fetchJson('/api/content/edit-comment', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'csrf-token': generateCsrfToken(16),
+    },
+    body: JSON.stringify({ commentId: payload.commentId, content: payload.content, mode: 'edit-comment' }),
+  });
+}

@@ -15,6 +15,8 @@ const BASE_INTERVAL_MS = 85;
 
 const badgeMap = new Map<number, NsUserBadgeInfo>();
 const listeners = new Set<() => void>();
+const uidListeners = new Map<number, Set<() => void>>();
+const dirtyUids = new Set<number>();
 const inFlight = new Set<number>();
 const pendingUrgent: number[] = []; // Open PostSheet OP + commenters (LIFO/front-priority)
 const pendingHigh: number[] = [];   // Currently visible feed viewport rows
@@ -76,11 +78,25 @@ function schedulePersist(): void {
   }, 900);
 }
 
-function emitUpdate(): void {
+function emitUpdate(uid?: number): void {
   versionCounter++;
+  if (uid && uid > 0) dirtyUids.add(uid);
   if (notifyTimer !== null) return;
   notifyTimer = window.setTimeout(() => {
     notifyTimer = null;
+    const flushed = Array.from(dirtyUids);
+    dirtyUids.clear();
+    for (const u of flushed) {
+      const set = uidListeners.get(u);
+      if (!set) continue;
+      set.forEach((cb) => {
+        try {
+          cb();
+        } catch {
+          // ignore
+        }
+      });
+    }
     listeners.forEach((cb) => {
       try {
         cb();
@@ -88,7 +104,7 @@ function emitUpdate(): void {
         // ignore
       }
     });
-  }, 55);
+  }, 50);
 }
 
 export function getUserBadgeVersion(): number {
@@ -101,6 +117,22 @@ export function subscribeUserBadges(cb: () => void): () => void {
   listeners.add(cb);
   return () => {
     listeners.delete(cb);
+  };
+}
+
+export function subscribeUserBadgeByUid(uid: number, cb: () => void): () => void {
+  loadStoreOnce();
+  let set = uidListeners.get(uid);
+  if (!set) {
+    set = new Set();
+    uidListeners.set(uid, set);
+  }
+  set.add(cb);
+  return () => {
+    const cur = uidListeners.get(uid);
+    if (!cur) return;
+    cur.delete(cb);
+    if (cur.size === 0) uidListeners.delete(uid);
   };
 }
 
@@ -132,7 +164,7 @@ export function seedUserBadge(info: {
   };
   badgeMap.set(info.uid, next);
   schedulePersist();
-  emitUpdate();
+  emitUpdate(info.uid);
 }
 
 export function seedFromCurrentUser(user: NsUser | null | undefined): void {
@@ -226,7 +258,7 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
         fetchedAt: Date.now(),
       });
       schedulePersist();
-      emitUpdate();
+      emitUpdate(uid);
     } else {
       cooldownUntil.set(uid, Date.now() + 30_000);
     }

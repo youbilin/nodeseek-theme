@@ -22,7 +22,7 @@ import {
   sortHotItems,
 } from '../services/nodeseek-api';
 import { requestUserBadges } from '../services/user-badges';
-import { UserInlineBadges, useUserBadgesVersion } from './UserInlineBadges';
+import { UserInlineBadges } from './UserInlineBadges';
 import { SiteFooter } from './SiteFooter';
 import {
   IconArrowUp,
@@ -141,9 +141,6 @@ export function FeedView({
   const [announceIdx, setAnnounceIdx] = useState(0);
   const [announceExpanded, setAnnounceExpanded] = useState(false);
   const [showBackTop, setShowBackTop] = useState(false);
-
-  // Subscribe to real-time user badge cache updates so author Lv & roles render as soon as hydrated
-  useUserBadgesVersion();
 
   const mainScrollRef = useRef<HTMLElement>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -353,12 +350,13 @@ export function FeedView({
       ref={mainScrollRef}
       class="ns-main-scroll"
       aria-label={isHotView ? '热门榜单' : isLotteryView ? '抽奖福利' : '讨论列表'}
-      onScroll={() => {
+        onScroll={() => {
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = requestAnimationFrame(() => {
           scrollRafRef.current = null;
           const top = mainScrollRef.current?.scrollTop || 0;
-          setShowBackTop((prev) => (top > 480 ? true : prev ? false : prev));
+          const next = top > 480;
+          setShowBackTop((prev) => (prev === next ? prev : next));
         });
       }}
     >

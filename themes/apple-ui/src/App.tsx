@@ -20,7 +20,6 @@ import type {
 } from './types/nodeseek';
 import {
   apiBlockList,
-  apiUnreadCount,
   buildFeedUrl,
   fetchFeedPage,
   fetchHotList,
@@ -50,6 +49,8 @@ import {
   type ReadRecord,
 } from './services/storage';
 import { computeLevelInfo } from './utils/level';
+import { makeFeedKey, parseCurrentRoute, resolveTheme } from './router/routes';
+import { useUnreadCounts } from './hooks/useUnreadCounts';
 import { TopBar, type AssetTab } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { CommunityView } from './components/CommunityView';
@@ -65,195 +66,6 @@ import { Lightbox } from './components/Lightbox';
 import { ToastStack } from './components/Toast';
 import { IconSparkles } from './components/Icons';
 
-interface InitialRoute {
-  tier3: boolean;
-  tier3Kind?: 'setting' | 'invite' | 'lucky' | 'other';
-  mainView: MainViewKind;
-  category: string;
-  searchQuery?: string;
-  searchCategory?: string;
-  memberQuery?: string;
-  rulingId?: number | null;
-  sort: SortMode;
-  postId: number | null;
-  targetFloor?: number;
-  spaceUid: number | null;
-  spaceTab: SpaceTab;
-  inboxOpen: boolean;
-  inboxTab: 'reply' | 'atMe' | 'message';
-  inboxPeerUid: number | null;
-  newPostOpen: boolean;
-  assetTab: AssetTab | null;
-  fansSubTab: 'follow' | 'fans';
-}
-
-const TIER3_PREFIXES = ['/setting', '/invite', '/lucky'];
-
-const SHELL_PAGE_TYPES = new Set([
-  'list',
-  'post',
-  'search',
-  'space',
-  'notification',
-  'new-discussion',
-  'progress',
-  'credit',
-  'stardust-list',
-  'fans',
-  'board',
-  'ruling',
-  'providers',
-  'friends',
-  'findUser',
-  'award',
-  'category',
-]);
-
-function parseSpaceTab(hash: string): SpaceTab {
-  if (hash.includes('comments')) return 'comments';
-  if (hash.includes('collections')) return 'collections';
-  return 'discussions';
-}
-
-function parseCurrentRoute(checkPageType = false): InitialRoute {
-  const path = location.pathname;
-  const search = new URLSearchParams(location.search);
-  const hash = location.hash || '';
-  const sort: SortMode = search.get('sortBy') === 'postTime' ? 'postTime' : 'replyTime';
-
-  const base: InitialRoute = {
-    tier3: false,
-    mainView: 'feed',
-    category: 'all',
-    sort,
-    postId: null,
-    spaceUid: null,
-    spaceTab: 'discussions',
-    inboxOpen: false,
-    inboxTab: 'reply',
-    inboxPeerUid: null,
-    newPostOpen: false,
-    assetTab: null,
-    fansSubTab: 'follow',
-  };
-
-  if (TIER3_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) {
-    const kind = path.startsWith('/setting')
-      ? 'setting'
-      : path.startsWith('/invite')
-        ? 'invite'
-        : path.startsWith('/lucky')
-          ? 'lucky'
-          : 'other';
-    return { ...base, tier3: true, tier3Kind: kind };
-  }
-
-  if (path === '/ruling' || path.startsWith('/ruling/')) {
-    const idMatch = /\/id-(\d+)/.exec(hash);
-    return {
-      ...base,
-      mainView: 'ruling',
-      rulingId: idMatch ? parseInt(idMatch[1], 10) : null,
-    };
-  }
-  if (path === '/providers' || path.startsWith('/providers/')) {
-    return { ...base, mainView: 'providers' };
-  }
-  if (path === '/friends' || path.startsWith('/friends/')) {
-    return { ...base, mainView: 'friends' };
-  }
-  if (path === '/member' || path.startsWith('/member/')) {
-    return { ...base, mainView: 'members', memberQuery: search.get('q') || '' };
-  }
-
-  const postMatch = /^\/post-(\d+)-(\d+)/.exec(path);
-  if (postMatch) {
-    const floorMatch = /^#(\d+)/.exec(hash);
-    return {
-      ...base,
-      postId: parseInt(postMatch[1], 10),
-      targetFloor: floorMatch ? parseInt(floorMatch[1], 10) : undefined,
-    };
-  }
-
-  const catMatch = /^\/categories\/([^/]+)/.exec(path);
-  if (catMatch) return { ...base, category: catMatch[1] };
-
-  if (path === '/award' || path.startsWith('/award/')) return { ...base, category: 'award' };
-
-  if (path === '/search') {
-    return {
-      ...base,
-      category: 'search',
-      searchQuery: search.get('q') || '',
-      searchCategory: search.get('category') || 'all',
-    };
-  }
-
-  const spaceMatch = /^\/space\/(\d+)/.exec(path);
-  if (spaceMatch) {
-    return { ...base, spaceUid: parseInt(spaceMatch[1], 10), spaceTab: parseSpaceTab(hash) };
-  }
-
-  if (path === '/notification') {
-    let inboxTab: 'reply' | 'atMe' | 'message' = 'reply';
-    let inboxPeerUid: number | null = null;
-    if (hash.includes('/atMe')) inboxTab = 'atMe';
-    else if (hash.includes('/message')) {
-      inboxTab = 'message';
-      const toMatch = /[?&]to=(\d+)/.exec(hash);
-      if (toMatch) inboxPeerUid = parseInt(toMatch[1], 10);
-    }
-    return { ...base, inboxOpen: true, inboxTab, inboxPeerUid };
-  }
-
-  if (path === '/new-discussion') return { ...base, newPostOpen: true };
-  if (path === '/progress') return { ...base, assetTab: 'progress' };
-  if (path === '/credit') return { ...base, assetTab: 'credit' };
-  if (path.startsWith('/stardust')) return { ...base, assetTab: 'stardust' };
-  if (path === '/fans') {
-    return {
-      ...base,
-      assetTab: 'fans',
-      fansSubTab: search.get('type') === 'fans' ? 'fans' : 'follow',
-    };
-  }
-  if (path === '/board') return { ...base, assetTab: 'board' };
-
-  if (path === '/' && hash === '#hot') {
-    return { ...base, category: 'hot' };
-  }
-  if (path === '/' && hash === '#lottery') {
-    return { ...base, category: 'lottery' };
-  }
-
-  if (path === '/' || /^\/page-\d+/.test(path)) {
-    return base;
-  }
-
-  // Safety net: any unknown NodeSeek page automatically falls back to Unified Tier 3 instead of being clobbered
-  if (checkPageType) {
-    const pt = getRuntimePageConfig().pageType;
-    if (pt && !SHELL_PAGE_TYPES.has(pt)) {
-      return { ...base, tier3: true, tier3Kind: 'other' };
-    }
-    if (!document.querySelector('ul.post-list') && path !== '/') {
-      return { ...base, tier3: true, tier3Kind: 'other' };
-    }
-  }
-
-  return base;
-}
-
-function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'light' || mode === 'dark') return mode;
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function makeFeedKey(category: string, sort: SortMode, query?: string, searchCategory?: string): string {
-  return `${category}|${sort}|${category === 'search' ? `${query || ''}|${searchCategory || 'all'}` : ''}`;
-}
-
 export function App() {
   const initial = useMemo(() => parseCurrentRoute(true), []);
   const cfg = useMemo(() => getRuntimePageConfig(), []);
@@ -262,12 +74,18 @@ export function App() {
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => resolveTheme(settings.theme));
   const [user, setUser] = useState<NsUser | null>(() => cfg.user || null);
   const [categories, setCategories] = useState<NsCategory[]>(() => cfg.allCategory || []);
-  const [unreadCounts, setUnreadCounts] = useState<NsUnreadCounts>(() => ({
-    message: cfg.user?.unViewedCount?.message || 0,
-    atMe: cfg.user?.unViewedCount?.atMe || 0,
-    reply: cfg.user?.unViewedCount?.reply || 0,
-    all: cfg.user?.unViewedCount?.all || 0,
-  }));
+  const {
+    unreadCounts,
+    refreshUnread,
+    decrementUnread,
+    clearChannelUnread,
+    syncFromConfig: syncUnreadFromConfig,
+  } = useUnreadCounts({
+    user,
+    enabled: settings.enabled,
+    pollSeconds: settings.pollUnreadSeconds,
+    initialCounts: cfg.user?.unViewedCount,
+  });
   const [readMap, setReadMap] = useState<Record<string, ReadRecord>>(() => loadReadMap());
   const [readingHistory, setReadingHistory] = useState<ReadingHistoryItem[]>(() => loadReadingHistory());
   const [officialBlockedNames, setOfficialBlockedNames] = useState<Set<string>>(() => new Set());
@@ -493,12 +311,7 @@ export function App() {
       if (fresh.user) {
         setUser((prev) => (prev ? { ...prev, ...fresh.user } : fresh.user || null));
         if (fresh.user.unViewedCount) {
-          setUnreadCounts({
-            message: fresh.user.unViewedCount.message || 0,
-            atMe: fresh.user.unViewedCount.atMe || 0,
-            reply: fresh.user.unViewedCount.reply || 0,
-            all: fresh.user.unViewedCount.all || 0,
-          });
+          syncUnreadFromConfig(fresh.user.unViewedCount);
         }
       }
       if (fresh.allCategory && fresh.allCategory.length > 0) {
@@ -524,7 +337,7 @@ export function App() {
     }
 
     return unsub;
-  }, [cfg]);
+  }, [cfg, syncUnreadFromConfig]);
 
   // Seed current logged-in user into badge cache immediately so our own posts show exact Lv & titles instantly
   useEffect(() => {
@@ -543,23 +356,6 @@ export function App() {
       setOfficialBlockedNames(names);
     });
   }, [user?.member_id]);
-
-  // Conservative unread polling (default 90s, pauses when tab hidden)
-  const refreshUnread = useCallback(async () => {
-    if (!user) return;
-    const u = await apiUnreadCount();
-    if (u) setUnreadCounts(u);
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || !settings.enabled) return;
-    void refreshUnread();
-    const intervalMs = Math.max(45, settings.pollUnreadSeconds || 90) * 1000;
-    const timer = setInterval(() => {
-      if (!document.hidden) void refreshUnread();
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [user?.member_id, settings.enabled, settings.pollUnreadSeconds, refreshUnread]);
 
   // Feed loader — synchronous cache hit (0ms), immediate abort + clean skeleton on miss (zero stale flash!)
   const loadFeed = useCallback(
@@ -1314,7 +1110,18 @@ export function App() {
           onOpenCommunity={handleOpenCommunity}
           onOpenPost={handleOpenPost}
           onOpenSpotlight={() => setSpotlightOpen(true)}
-          onOpenInbox={() => handleOpenInbox('reply', null)}
+          onOpenInbox={() => {
+            // Smart default tab: jump directly to whichever channel actually has unread items!
+            const smartTab: 'reply' | 'atMe' | 'message' =
+              unreadCounts.reply > 0
+                ? 'reply'
+                : unreadCounts.atMe > 0
+                  ? 'atMe'
+                  : unreadCounts.message > 0
+                    ? 'message'
+                    : 'reply';
+            handleOpenInbox(smartTab, null);
+          }}
           onOpenNewPost={() => {
             setEditDiscussionData(null);
             setNewPostOpen(true);
@@ -1469,7 +1276,9 @@ export function App() {
         onOpenPost={handleOpenPost}
         onOpenSpace={(uid) => handleOpenSpace(uid)}
         onOpenLightbox={(images, index) => setLightbox({ images, index })}
-        onRefreshUnread={() => void refreshUnread()}
+        onRefreshUnread={refreshUnread}
+        onDecrementUnread={decrementUnread}
+        onClearChannelUnread={clearChannelUnread}
         onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
         onToast={pushToast}
       />

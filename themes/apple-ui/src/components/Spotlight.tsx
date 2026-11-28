@@ -180,15 +180,21 @@ export function Spotlight({
     const q = query.trim();
     if (!open || q.length < 2) {
       setMembers([]);
+      setSearchingUsers(false);
       return;
     }
+    let cancelled = false;
     const t = setTimeout(async () => {
       setSearchingUsers(true);
       const list = await apiSearchMembers(q);
+      if (cancelled) return;
       setMembers(list);
       setSearchingUsers(false);
-    }, 350);
-    return () => clearTimeout(t);
+    }, 320);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open]);
 
   // Unified local fuzzy search pool: current feed + hot list + all cached pages + reading history

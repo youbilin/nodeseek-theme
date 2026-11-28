@@ -1,0 +1,321 @@
+import type { NsPageConfig } from '../../types/nodeseek';
+
+/* ── CSRF Token & Concurrency-limited Fetch Queue ─────────────────────────── */
+export function generateCsrfToken(len = 16): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+  return out;
+}
+
+const MAX_CONCURRENCY = 4;
+let activeRequests = 0;
+
+interface QueuedTask {
+  run: () => void;
+  cancel: () => void;
+  signal?: AbortSignal;
+}
+
+const waitQueue: QueuedTask[] = [];
+
+export function getActiveRequestCount(): number {
+  return activeRequests;
+}
+
+export function isAbortError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  if (err instanceof Error && (err.name === 'AbortError' || err.message === 'ABORTED')) return true;
+  return false;
+}
+
+export async function withConcurrency<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (activeRequests >= MAX_CONCURRENCY) {
+    await new Promise<void>((resolve, reject) => {
+      const task: QueuedTask = {
+        run: () => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        },
+        cancel: () => {
+          signal?.removeEventListener('abort', onAbort);
+          reject(new DOMException('Aborted', 'AbortError'));
+        },
+        signal,
+      };
+      const onAbort = () => {
+        const idx = waitQueue.indexOf(task);
+        if (idx >= 0) waitQueue.splice(idx, 1);
+        task.cancel();
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      waitQueue.push(task);
+    });
+  }
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  activeRequests++;
+  try {
+    return await fn();
+  } finally {
+    activeRequests--;
+    while (waitQueue.length > 0) {
+      const next = waitQueue.shift()!;
+      if (next.signal?.aborted) {
+        next.cancel();
+        continue;
+      }
+      next.run();
+      break;
+    }
+  }
+}
+
+/* ── True LRU TTL Cache + Request Deduplication ───────────────────────────── */
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const MAX_CACHE_ENTRIES = 80;
+const htmlCache = new Map<string, CacheEntry<unknown>>();
+const inflightMap = new Map<string, Promise<unknown>>();
+
+export function cacheGet<T>(key: string): T | null {
+  const hit = htmlCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    htmlCache.delete(key);
+    return null;
+  }
+  // Touch entry for true LRU ordering
+  htmlCache.delete(key);
+  htmlCache.set(key, hit);
+  return hit.value as T;
+}
+
+export function cacheSet<T>(key: string, value: T, ttlMs = 30_000): void {
+  if (htmlCache.has(key)) {
+    htmlCache.delete(key);
+  } else if (htmlCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = htmlCache.keys().next().value;
+    if (oldest) htmlCache.delete(oldest);
+  }
+  htmlCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+export function invalidateCache(prefix?: string): void {
+  if (!prefix) {
+    htmlCache.clear();
+    return;
+  }
+  for (const k of htmlCache.keys()) {
+    if (k.startsWith(prefix)) htmlCache.delete(k);
+  }
+}
+
+export function getCacheEntries(): IterableIterator<[string, CacheEntry<unknown>]> {
+  return htmlCache.entries();
+}
+
+/**
+ * Deduplicates concurrent identical read requests without interfering with explicit AbortSignals.
+ */
+export function dedupeInflight<T>(
+  key: string,
+  factory: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (signal) return factory();
+  const existing = inflightMap.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const p = factory().finally(() => {
+    if (inflightMap.get(key) === p) inflightMap.delete(key);
+  });
+  inflightMap.set(key, p);
+  return p;
+}
+
+/* ── Decode NodeSeek #temp-script Base64 JSON ─────────────────────────────── */
+function b64DecodeUnicode(str: string): string {
+  return decodeURIComponent(
+    atob(str.trim())
+      .split('')
+      .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+      .join('')
+  );
+}
+
+export function extractConfigFromDoc(doc: Document): NsPageConfig | null {
+  const el = doc.getElementById('temp-script');
+  if (!el || !el.textContent) return null;
+  try {
+    return JSON.parse(b64DecodeUnicode(el.textContent)) as NsPageConfig;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sandbox-safe runtime page config reader.
+ * In Tampermonkey / Violentmonkey / ScriptCat with @grant, `window.__config__` is isolated
+ * from the page global; reading `unsafeWindow.__config__` + `#temp-script` avoids losing login state.
+ */
+export function getRuntimePageConfig(): NsPageConfig {
+  let fromUnsafe: NsPageConfig | undefined;
+  try {
+    if (typeof unsafeWindow !== 'undefined' && unsafeWindow && unsafeWindow.__config__) {
+      fromUnsafe = unsafeWindow.__config__;
+    }
+  } catch {
+    // ignore restricted sandbox access
+  }
+
+  let fromWindow: NsPageConfig | undefined;
+  try {
+    if (typeof window !== 'undefined' && window.__config__) {
+      fromWindow = window.__config__;
+    }
+  } catch {
+    // ignore
+  }
+
+  const fromTemp = extractConfigFromDoc(document) || undefined;
+  if (!fromTemp && !fromWindow && !fromUnsafe) return {};
+  return {
+    ...(fromTemp || {}),
+    ...(fromWindow || {}),
+    ...(fromUnsafe || {}),
+  };
+}
+
+const freshConfigListeners = new Set<(cfg: NsPageConfig) => void>();
+
+export function subscribeFreshConfig(cb: (cfg: NsPageConfig) => void): () => void {
+  freshConfigListeners.add(cb);
+  return () => {
+    freshConfigListeners.delete(cb);
+  };
+}
+
+export function emitFreshConfig(cfg: NsPageConfig | null): void {
+  if (!cfg) return;
+  freshConfigListeners.forEach((cb) => {
+    try {
+      cb(cfg);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+let fallbackConfigPromise: Promise<NsPageConfig | null> | null = null;
+export async function fetchRuntimePageConfigFallback(): Promise<NsPageConfig | null> {
+  if (fallbackConfigPromise) return fallbackConfigPromise;
+  fallbackConfigPromise = (async () => {
+    try {
+      const targetUrl = `${location.pathname || '/'}${location.search || ''}`;
+      const { config } = await fetchDoc(targetUrl);
+      if (config) return config;
+      const home = await fetchDoc('/');
+      return home.config;
+    } catch {
+      return null;
+    } finally {
+      fallbackConfigPromise = null;
+    }
+  })();
+  return fallbackConfigPromise;
+}
+
+export async function fetchDoc(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ doc: Document; config: NsPageConfig | null; finalUrl: string }> {
+  return withConcurrency(async () => {
+    let res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      signal,
+    });
+    // Graceful automatic retry on transient HTTP 429 rate-limit (e.g. /search cooldown)
+    if (res.status === 429 && !signal?.aborted) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = window.setTimeout(resolve, 1400);
+        const onAbort = () => {
+          window.clearTimeout(timer);
+          reject(new DOMException('Aborted', 'AbortError'));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { Accept: 'text/html,application/xhtml+xml' },
+        signal,
+      });
+    }
+    if (res.status === 429) {
+      throw new Error('请求过于频繁，请稍候 2 秒后点击重试');
+    }
+    if (res.status === 403 || res.status === 503) {
+      throw new Error('CF_CHALLENGE');
+    }
+    if (!res.ok) {
+      if (res.status === 404) {
+        const errHtml = await res.text().catch(() => '');
+        if (errHtml.includes('设为私有') || errHtml.includes('没有阅读权限')) {
+          throw new Error('本帖已被作者设为私有，您没有阅读权限');
+        }
+        if (errHtml.includes('等级') || errHtml.includes('权限')) {
+          throw new Error('阅读权限不足，需要更高等级才能查看');
+        }
+      }
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const html = await res.text();
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    if (html.includes('cf-challenge') && !html.includes('nsk-head')) {
+      throw new Error('CF_CHALLENGE');
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const config = extractConfigFromDoc(doc);
+    emitFreshConfig(config);
+    return { doc, config, finalUrl: res.url };
+  }, signal);
+}
+
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  return withConcurrency(async () => {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers || {}),
+      },
+    });
+    if (res.status === 403) {
+      throw new Error('请求被拒绝或需要重新验证，请刷新页面重试');
+    }
+    if (!res.ok) {
+      throw new Error(`请求失败 (HTTP ${res.status})`);
+    }
+    const data = (await res.json()) as T;
+    return data;
+  }, init?.signal ?? undefined);
+}
+
+export function parseIntSafe(text: string | null | undefined): number {
+  if (!text) return 0;
+  const cleaned = text.replace(/[^\d]/g, '');
+  return cleaned ? parseInt(cleaned, 10) : 0;
+}

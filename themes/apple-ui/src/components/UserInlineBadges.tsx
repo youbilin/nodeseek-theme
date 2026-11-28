@@ -2,22 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import {
   getCachedUserBadge,
   getRoleTagClass,
-  getUserBadgeVersion,
-  subscribeUserBadges,
+  subscribeUserBadgeByUid,
 } from '../services/user-badges';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
-
-/**
- * Lightweight hook that subscribes a container (FeedView / PostSheet) to user badge cache updates.
- */
-export function useUserBadgesVersion(): number {
-  const [ver, setVer] = useState(() => getUserBadgeVersion());
-  useEffect(() => {
-    setVer(getUserBadgeVersion());
-    return subscribeUserBadges(() => setVer(getUserBadgeVersion()));
-  }, []);
-  return ver;
-}
 
 interface UserInlineBadgesProps {
   uid: number;
@@ -34,7 +21,16 @@ export function UserInlineBadges({
   extendedLevelEnabled = true,
   compact = false,
 }: UserInlineBadgesProps) {
-  const cached = getCachedUserBadge(uid);
+  // Per-UID fine-grained subscription: only this tiny badge re-renders when its own UID resolves!
+  const [cached, setCached] = useState(() => getCachedUserBadge(uid));
+
+  useEffect(() => {
+    setCached(getCachedUserBadge(uid));
+    if (!uid || uid <= 0) return;
+    return subscribeUserBadgeByUid(uid, () => {
+      setCached(getCachedUserBadge(uid));
+    });
+  }, [uid]);
 
   const lvInfo = cached
     ? computeLevelInfo(cached.coin, cached.rank, extendedLevelEnabled)
