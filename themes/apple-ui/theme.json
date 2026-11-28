@@ -1,7 +1,7 @@
 {
   "id": "apple-ui",
   "name": "NodeSeek Apple UI",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "youbilin",
   "license": "MIT",
   "description": "极简 Apple 风格全站丝滑重构主题（陶瓷白 / 深曜石双主题、iPadOS 悬浮抽屉、热门榜单、抽奖大类、实时等级与头衔、Spotlight 模糊搜索、一键保存 Markdown、NodeQuality 终端渲染）",

@@ -215,6 +215,7 @@ interface NsPageConfig {
 | 每日签到 / 今日进度 / 签到榜 | `POST /api/attendance?random=true\|false`<br>`GET /api/progress/today`<br>`GET /api/attendance/board?page={n}` | 每日签到支持随机或固定 +5 |
 | 鸡腿账簿 / 星辰流水 / 转账 | `GET /api/account/credit/page-{n}`<br>`GET /api/stardust/list?member_id={uid}`<br>`POST /api/stardust/payment-prepare`<br>`POST /api/stardust/send` | 转账前先 `payment-prepare` 校验收款人 |
 | 管理记录 / 查找用户 / 屏蔽列表 | `GET /api/admin/ruling/page-{n}?search=`<br>`GET /api/account/find/{keyword}`<br>`GET /api/block-list/list` | 均需注意并发与 429 退避 |
+| 退出登录 | `POST /api/account/signOut` | **必须为 `POST`** 且携带请求头 `x-csrf-challenge: simple-token`，禁止用 `<a href>` 直接 GET 跳转 |
 
 ---
 

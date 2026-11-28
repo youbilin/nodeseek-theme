@@ -245,6 +245,22 @@ export async function apiBlockList(): Promise<Array<{ block_member_name?: string
   }
 }
 
+/**
+ * Signs out the current NodeSeek account.
+ * Official NodeSeek endpoint requires POST + `x-csrf-challenge: simple-token`.
+ */
+export async function apiSignOut(): Promise<boolean> {
+  const res = await fetch('/api/account/signOut', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'x-csrf-challenge': 'simple-token',
+      'content-type': 'application/json',
+    },
+  });
+  return res.ok;
+}
+
 /* ── Community Pages: Ruling, Providers, Friends, Member Search ───────────── */
 export async function apiRulingList(
   page = 1,

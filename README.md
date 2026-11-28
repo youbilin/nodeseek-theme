@@ -33,7 +33,7 @@
 
 | 主题 | 版本 | 视觉风格与特性概览 | 在线直装（支持自动更新） | 详细文档 |
 | :--- | :---: | :--- | :---: | :---: |
-| **[Apple UI](themes/apple-ui/)** | `v1.4.0` | 极简 Apple 风格（陶瓷白 / 深曜石双主题）：`document-start` 零闪现、液态毛玻璃自定义顶栏、宽幅 iPadOS 悬浮抽屉、多时间范围热榜、抽奖福利大类、全员实时等级（Lv7+）与头衔、Spotlight 拼音搜索、一键导出 Markdown、NodeQuality 终端渲染、收件箱实时未读同步 | [**点击安装**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看说明](themes/apple-ui/README.md) |
+| **[Apple UI](themes/apple-ui/)** | `v1.4.1` | 极简 Apple 风格（陶瓷白 / 深曜石双主题）：`document-start` 零闪现、液态毛玻璃自定义顶栏、宽幅 iPadOS 悬浮抽屉、多时间范围热榜、抽奖福利大类、全员实时等级（Lv7+）与头衔、Spotlight 拼音搜索、一键导出 Markdown、NodeQuality 终端渲染、收件箱实时未读同步 | [**点击安装**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看说明](themes/apple-ui/README.md) |
 
 > **GreasyFork 同步地址**：如需发布或同步至油叉，直接填写对应主题的 Raw 安装链接即可（搭配 GitHub Webhook 实现 `git push` 自动发版）。
 

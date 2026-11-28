@@ -13,7 +13,7 @@ import {
   hasCheckedInToday,
   markCheckedInToday,
 } from '../services/storage';
-import { apiAttendance, apiTodayProgress } from '../services/nodeseek-api';
+import { apiAttendance, apiSignOut, apiTodayProgress } from '../services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import {
   IconBell,
@@ -160,6 +160,7 @@ export function TopBar({
   const [accountPos, setAccountPos] = useState<{ top: number; right: number }>({ top: 56, right: 16 });
   const [progress, setProgress] = useState<NsTodayProgress | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [checkedInToday, setCheckedInToday] = useState<boolean>(() => hasCheckedInToday(user?.member_id));
 
   useEffect(() => {
@@ -317,6 +318,24 @@ export function TopBar({
     }
     setMoreOpen(false);
     setAccountOpen((v) => !v);
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const ok = await apiSignOut();
+      if (ok) {
+        setAccountOpen(false);
+        location.href = '/';
+      } else {
+        onToast('退出登录失败，请稍后重试', 'error');
+      }
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : '退出登录失败', 'error');
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const handleCheckIn = async (random: boolean) => {
@@ -1135,9 +1154,14 @@ export function TopBar({
               <span class="ns-kbd">Alt+Shift+O</span>
             </button>
 
-            <a href="/api/account/signOut" class="ns-menu-item is-danger">
-              <span>退出登录</span>
-            </a>
+            <button
+              type="button"
+              class="ns-menu-item is-danger"
+              disabled={signingOut}
+              onClick={() => void handleSignOut()}
+            >
+              <span>{signingOut ? '正在退出登录…' : '退出登录'}</span>
+            </button>
           </div>
         </>
       )}

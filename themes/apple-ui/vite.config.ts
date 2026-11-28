@@ -16,7 +16,7 @@ export default defineConfig({
       userscript: {
         name: 'NodeSeek Apple UI — 极简丝滑重构',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
-        version: '1.4.0',
+        version: '1.4.1',
         description:
           '将 NodeSeek 全站重构为极简 Apple 风格：document-start 零原版闪现、多时间范围热门榜单（6h/24h/3天/7天/全部）、专属「抽奖」福利大类筛选、帖子列表与评论全员实时显示等级（支持 Lv7+）与社区头衔、顶部单一 Spotlight 拼音模糊搜索、一键保存帖子为精美 Markdown 文档、宽幅 iPadOS 悬浮阅读抽屉与悬停预加载、NodeQuality 多标签与 ANSI 彩色终端渲染、收件箱实时未读同步。',
         author: 'youbilin',
