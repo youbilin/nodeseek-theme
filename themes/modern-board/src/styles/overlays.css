@@ -131,253 +131,26 @@
 }
 
 /* Custom subtle scrollbars */
+
 #ns-board-root ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
+
 #ns-board-root ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 #ns-board-root ::-webkit-scrollbar-thumb {
   background: rgba(128, 128, 134, 0.28);
   border-radius: 999px;
 }
+
 #ns-board-root ::-webkit-scrollbar-thumb:hover {
   background: rgba(128, 128, 134, 0.46);
 }
 
 /* ── Spatial Backdrop Layer ───────────────────────────────────────────────── */
-.ns-canvas-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--ns-bg-canvas);
-}
-
-/* ── Sticky Liquid Glass Top Bar ──────────────────────────────────────────── */
-.ns-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  height: var(--ns-topbar-h);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 20px;
-  background: var(--ns-bg-glass);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 0.5px solid var(--ns-border-glass);
-}
-
-.ns-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.ns-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 6px 6px;
-  border-radius: var(--ns-radius-md);
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  transition: background var(--ns-dur-fast) ease;
-}
-
-.ns-brand:hover {
-  background: var(--ns-bg-hover);
-}
-
-.ns-brand-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-/* Center Nav: Scrollable primary pills + ALWAYS-VISIBLE pinned Explore/More pill */
-.ns-nav-center {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: min(820px, 60vw);
-}
-
-/* iOS Segmented Control */
-.ns-seg-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  background: var(--ns-bg-seg-track);
-  padding: 3px;
-  border-radius: var(--ns-radius-pill);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.ns-more-pill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-seg-track);
-  color: var(--ns-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
-}
-
-.ns-more-pill:hover {
-  background: var(--ns-bg-active);
-  color: var(--ns-text-primary);
-}
-
-.ns-more-pill.is-active {
-  background: var(--ns-accent-soft);
-  color: var(--ns-accent);
-  font-weight: 600;
-}
-
-.ns-newpost-btn {
-  height: 32px;
-  padding: 0 12px;
-  gap: 4px;
-  font-size: 13px;
-}
-
-/* Reusable Inline Segmented Control */
-.ns-seg-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--ns-bg-seg-track);
-  padding: 2px;
-  border-radius: var(--ns-radius-pill);
-}
-
-.ns-seg-inline-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 11px;
-  border-radius: var(--ns-radius-pill);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ns-text-secondary);
-  white-space: nowrap;
-  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease, box-shadow var(--ns-dur-fast) ease;
-}
-
-.ns-seg-inline-btn:hover {
-  color: var(--ns-text-primary);
-}
-
-.ns-seg-inline-btn.is-active {
-  background: var(--ns-bg-seg-thumb);
-  color: var(--ns-text-primary);
-  font-weight: 600;
-  box-shadow: var(--ns-shadow-pill);
-}
-
-.ns-tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--ns-danger);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.ns-seg-wrap::-webkit-scrollbar {
-  display: none;
-}
-
-.ns-seg-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-seg-thumb);
-  box-shadow: var(--ns-shadow-pill);
-  transition: transform 280ms var(--ns-ease-seg), width 280ms var(--ns-ease-seg), opacity 160ms ease;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.ns-seg-item {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--ns-radius-pill);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ns-text-secondary);
-  white-space: nowrap;
-  transition: color var(--ns-dur-fast) ease;
-}
-
-.ns-seg-item:hover {
-  color: var(--ns-text-primary);
-}
-
-.ns-seg-item.is-active {
-  color: var(--ns-text-primary);
-  font-weight: 600;
-}
-
-/* Topbar Right Actions */
-.ns-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.ns-search-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-seg-track);
-  color: var(--ns-text-secondary);
-  font-size: 13px;
-  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
-}
-
-.ns-search-pill:hover {
-  background: var(--ns-bg-active);
-  color: var(--ns-text-primary);
-}
 
 .ns-kbd {
   display: inline-flex;
@@ -424,37 +197,6 @@
   color: var(--ns-accent-text);
 }
 
-.ns-badge-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-danger);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 2px var(--ns-bg-surface);
-}
-
-.ns-avatar-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px;
-  border-radius: var(--ns-radius-pill);
-  transition: opacity var(--ns-dur-fast) ease, transform 100ms ease;
-}
-
-.ns-avatar-btn:hover {
-  opacity: 0.88;
-}
-
 .ns-avatar {
   border-radius: var(--ns-radius-pill);
   object-fit: cover;
@@ -464,6 +206,7 @@
 }
 
 /* ── Popover Menus (More Categories & Account Card) ───────────────────────── */
+
 .ns-popover-backdrop {
   position: fixed;
   inset: 0;
@@ -485,33 +228,6 @@
   padding: 6px;
   animation: nsPopIn 180ms var(--ns-ease-spring);
   transform-origin: top right;
-}
-
-.ns-mega-popover {
-  width: min(436px, calc(100vw - 24px));
-  padding: 8px;
-  transform-origin: top center;
-}
-
-.ns-mega-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.ns-mega-col {
-  min-width: 0;
-}
-
-.ns-mega-col-sep {
-  border-left: 0.5px solid var(--ns-border-hairline);
-  padding-left: 8px;
-}
-
-.ns-cat-mini-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
 }
 
 .ns-mega-section-head {
@@ -536,12 +252,6 @@
 
 .ns-mega-customize-btn:hover {
   background: var(--ns-accent-soft);
-}
-
-.ns-mega-all-pinned {
-  padding: 10px 10px 8px;
-  font-size: 12px;
-  color: var(--ns-text-tertiary);
 }
 
 @keyframes nsPopIn {
@@ -595,39 +305,6 @@
   background: var(--ns-border-hairline);
 }
 
-.ns-account-card {
-  width: min(320px, calc(100vw - 24px));
-  padding: 10px;
-}
-
-.ns-account-head {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 6px 6px 10px;
-}
-
-.ns-account-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.ns-account-sub {
-  font-size: 12px;
-  color: var(--ns-text-secondary);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ns-progress-box {
-  background: var(--ns-bg-elevated);
-  border-radius: var(--ns-radius-md);
-  padding: 10px 12px;
-  margin-bottom: 8px;
-}
-
 .ns-progress-row {
   display: flex;
   justify-content: space-between;
@@ -659,13 +336,6 @@
   margin-top: 6px;
 }
 
-.ns-mini-stats-4 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  margin-top: 6px;
-}
-
 .ns-mini-stat {
   display: flex;
   flex-direction: column;
@@ -694,13 +364,6 @@
 .ns-checkin-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 6px 0 8px;
-}
-
-.ns-checkin-row-3 {
-  display: grid;
-  grid-template-columns: 1.15fr 0.9fr 0.95fr;
   gap: 6px;
   margin: 6px 0 8px;
 }
@@ -761,6 +424,7 @@
 }
 
 /* ── Main Feed Scroll Area ────────────────────────────────────────────────── */
+
 .ns-main-scroll {
   flex: 1;
   min-height: 0;
@@ -769,65 +433,6 @@
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   padding: 20px 20px 72px;
-}
-
-.ns-feed-container {
-  max-width: var(--ns-feed-max);
-  margin: 0 auto;
-}
-
-.ns-feed-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.ns-feed-title-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
-}
-
-.ns-feed-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ns-feed-subtitle {
-  font-size: 13px;
-  color: var(--ns-text-tertiary);
-  flex-shrink: 0;
-}
-
-.ns-feed-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.ns-feed-refresh-btn {
-  width: 30px;
-  height: 30px;
-  background: var(--ns-bg-seg-track);
-}
-
-.ns-feed-refresh-btn:hover:not(:disabled) {
-  background: var(--ns-bg-active);
-}
-
-.ns-feed-refresh-btn:disabled {
-  opacity: 0.65;
-  cursor: default;
 }
 
 @keyframes nsSpin {
@@ -866,52 +471,8 @@
   box-shadow: 0 0 0 0.5px rgba(0, 113, 227, 0.28);
 }
 
-/* Compact Collapsible Announcement Bar */
-.ns-announce-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 14px;
-  margin-bottom: 12px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-surface);
-  box-shadow: var(--ns-shadow-card);
-  font-size: 13px;
-}
-
-.ns-announce-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-}
-
-.ns-announce-tag {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ns-accent);
-  background: var(--ns-accent-soft);
-  padding: 2px 7px;
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-.ns-announce-link {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ns-text-primary);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.ns-announce-link:hover {
-  color: var(--ns-accent);
-}
-
 /* Grouped Inset Feed Card (Signature Apple Mail / Settings List) */
+
 .ns-grouped-list {
   background: var(--ns-bg-surface);
   border-radius: var(--ns-radius-lg);
@@ -1027,6 +588,7 @@
 }
 
 /* SpaceSheet list rows: clean flush dividers + locked private styling */
+
 .ns-space-row {
   padding: 11px 14px;
   gap: 10px;
@@ -1100,15 +662,8 @@
   color: var(--ns-amber);
 }
 
-.ns-post-author-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
 /* Inline User Level & Official Role Badges (Feed rows + PostSheet OP & comments) */
+
 .ns-user-lv-tag {
   display: inline-flex;
   align-items: center;
@@ -1159,17 +714,6 @@
   color: var(--ns-text-tertiary);
 }
 
-.ns-meta-dot {
-  opacity: 0.48;
-  user-select: none;
-}
-
-.ns-meta-last {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .ns-post-author {
   color: var(--ns-text-secondary);
   font-weight: 500;
@@ -1177,24 +721,6 @@
 }
 
 .ns-post-author:hover {
-  color: var(--ns-accent);
-}
-
-.ns-post-cat-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--ns-bg-elevated);
-  color: var(--ns-text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
-}
-
-.ns-post-cat-pill:hover {
-  background: var(--ns-accent-soft);
   color: var(--ns-accent);
 }
 
@@ -1206,26 +732,6 @@
   flex-shrink: 0;
 }
 
-.ns-reply-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-seg-track);
-  color: var(--ns-text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.ns-reply-pill.has-unread {
-  background: var(--ns-accent);
-  color: var(--ns-accent-text);
-}
-
 .ns-post-time {
   font-size: 11.5px;
   color: var(--ns-text-tertiary);
@@ -1233,18 +739,6 @@
 }
 
 /* Muted / Filtered Banner */
-.ns-muted-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 14px;
-  margin-top: 10px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-surface);
-  box-shadow: var(--ns-shadow-card);
-  font-size: 12.5px;
-  color: var(--ns-text-secondary);
-}
 
 .ns-load-more {
   display: flex;
@@ -1253,6 +747,7 @@
 }
 
 /* Skeleton Loader */
+
 .ns-skeleton-row {
   display: flex;
   align-items: center;
@@ -1272,6 +767,7 @@
 }
 
 /* ── Signature iPadOS Floating Slide-over Sheet ───────────────────────────── */
+
 .ns-sheet-layer {
   position: fixed;
   inset: 0;
@@ -1393,6 +889,7 @@
 }
 
 /* ── Post Detail Typography & Content Rendering ───────────────────────────── */
+
 .ns-article-wrap {
   max-width: 860px;
   margin: 0 auto;
@@ -1534,6 +1031,7 @@
 }
 
 /* Rendered Markdown Prose */
+
 .ns-prose {
   font-size: 15px;
   line-height: 1.72;
@@ -1562,8 +1060,11 @@
 }
 
 .ns-prose h1 { font-size: 19px; }
+
 .ns-prose h2 { font-size: 17px; }
+
 .ns-prose h3 { font-size: 15.5px; }
+
 .ns-prose h4,
 .ns-prose h5,
 .ns-prose h6 { font-size: 14.5px; }
@@ -1632,6 +1133,7 @@
 }
 
 /* macOS Terminal Rendering for NodeQuality / Check.Place / HardwareQuality / IPQuality ANSI blocks */
+
 #ns-board-root .ns-prose pre.ns-ansi-pre {
   background: #141519 !important;
   background-color: #141519 !important;
@@ -1668,6 +1170,7 @@
 }
 
 /* Interactive Apple Segmented Tabs for NodeSeek :::: tabs / ::: tab-item */
+
 #ns-board-root .ns-prose .ns-magic-tabs,
 #ns-board-root .ns-prose .nsk-magic-tabs {
   display: block !important;
@@ -1824,272 +1327,34 @@
   color: var(--ns-accent-text);
 }
 
-/* ── Left Expand Panel (ReportDock) + Right PostSheet Harmony ─────────────── */
-#ns-board-root .ns-report-dock {
-  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  bottom: 12px;
-  width: var(--ns-dock-w);
-  background: var(--ns-bg-surface);
-  border-radius: var(--ns-radius-xl);
-  box-shadow: var(--ns-shadow-sheet), var(--ns-inner-highlight);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  contain: layout style;
-  z-index: 2;
-  transition: width 240ms var(--ns-ease-spring);
-  animation: nsDockIn var(--ns-dur-sheet-in) var(--ns-ease-spring);
-}
-
-#ns-board-root .ns-report-dock.is-width-compact {
-  --ns-dock-w: clamp(440px, calc(44vw - 18px), 700px);
-}
-
-#ns-board-root .ns-report-dock.is-width-standard {
-  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
-}
-
-#ns-board-root .ns-report-dock.is-width-wide {
-  --ns-dock-w: clamp(560px, min(calc(62vw - 18px), calc(100vw - 456px)), 1040px);
-}
-
-@keyframes nsDockIn {
-  from {
-    opacity: 0;
-    transform: translate3d(-32px, 0, 0) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right {
-  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
-  right: 12px !important;
-  width: calc(100vw - var(--ns-dock-w) - 36px) !important;
-  min-width: 420px;
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right.is-dock-width-compact {
-  --ns-dock-w: clamp(440px, calc(44vw - 18px), 700px);
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right.is-dock-width-standard {
-  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right.is-dock-width-wide {
-  --ns-dock-w: clamp(560px, min(calc(62vw - 18px), calc(100vw - 456px)), 1040px);
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-article-wrap {
-  max-width: 100%;
-}
-
-/* When the Left ReportDock is open, collapse the duplicated inline tabs inside the right sheet
-   into a sleek docked indicator pill so OP text & comments surface immediately side-by-side! */
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs {
-  padding: 8px 12px;
-  margin: 10px 0 14px;
-  background: var(--ns-accent-soft);
-  box-shadow: none;
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .ns-magic-tabbar,
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .nsk-magic-tab-body {
-  display: none !important;
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .ns-magic-meta {
-  margin-bottom: 0;
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs .ns-magic-action-btn:not(.is-primary) {
-  display: none;
-}
-
-#ns-board-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs .ns-magic-action-btn.is-primary {
-  background: var(--ns-bg-surface);
-  color: var(--ns-accent);
-}
-
-#ns-board-root .ns-report-dock-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 52px;
-  flex-shrink: 0;
-  padding: 6px 14px;
-  flex-wrap: wrap;
-  background: var(--ns-bg-glass);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 0.5px solid var(--ns-border-hairline);
-}
-
-#ns-board-root .ns-report-dock-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-#ns-board-root .ns-report-dock-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-
-#ns-board-root .ns-report-size-seg {
-  height: 26px;
-  padding: 2px;
-  border-radius: 8px;
-}
-
-#ns-board-root .ns-report-size-seg .ns-seg-inline-btn {
-  height: 22px;
-  padding: 0 7px;
-  font-size: 11px;
-}
-
-#ns-board-root .ns-report-dock-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  border-bottom: 0.5px solid var(--ns-border-hairline);
-  background: var(--ns-bg-surface);
-  flex-shrink: 0;
-}
-
-#ns-board-root .ns-report-dock-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 29px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ns-text-secondary);
-  background: var(--ns-bg-elevated);
-  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
-}
-
-#ns-board-root .ns-report-dock-tab:hover {
-  color: var(--ns-text-primary);
-  background: var(--ns-bg-hover);
-}
-
-#ns-board-root .ns-report-dock-tab.is-active {
-  background: var(--ns-accent);
-  color: var(--ns-accent-text);
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 113, 227, 0.24);
-}
-
-#ns-board-root .ns-report-dock-tab-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  background: rgba(128, 128, 136, 0.16);
-  color: inherit;
-}
-
-#ns-board-root .ns-report-dock-tab.is-active .ns-report-dock-tab-num {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-#ns-board-root .ns-report-dock-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px 16px 20px;
-}
-
-#ns-board-root .ns-report-dock-single > pre:first-child,
-#ns-board-root .ns-report-dock-section pre:first-child {
-  margin-top: 0;
-}
-
-#ns-board-root .ns-report-dock-body.is-compare-all {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-#ns-board-root .ns-report-dock-body.is-image-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-  gap: 12px;
-  align-content: start;
-}
-
-#ns-board-root .ns-report-dock-section {
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-elevated);
-  box-shadow: 0 0 0 0.5px var(--ns-border-hairline);
-  padding: 10px 12px 12px;
-}
-
-#ns-board-root .ns-report-dock-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--ns-text-primary);
-  margin-bottom: 8px;
-}
-
-#ns-board-root .ns-report-dock-body img:not(.sticker) {
-  cursor: zoom-in;
-  border-radius: 10px;
-  margin: 0 auto;
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  max-height: none;
-}
-
 /* ── Configurable Content Render Size (applies to Left Dock & Inline Tabs) ──
    Note: Report images (especially tall NodeQuality 回程路由 & TcpQuality charts)
    scale by container width and scroll vertically so text stays razor-sharp instead
    of being squished by viewport max-height! */
+
 #ns-board-root [data-report-size="compact"] {
   font-size: 12.5px;
   line-height: 1.5;
 }
+
 #ns-board-root [data-report-size="compact"] pre.ns-ansi-pre {
   padding: 10px 12px !important;
   line-height: 1.36 !important;
 }
+
 #ns-board-root [data-report-size="compact"] pre:not(.ns-ansi-pre) {
   font-size: 11.5px;
   line-height: 1.42;
   padding: 10px 12px;
 }
+
 #ns-board-root [data-report-size="compact"] img:not(.sticker) {
   width: 84%;
   max-width: 100%;
   height: auto;
   max-height: none;
 }
+
 #ns-board-root [data-report-size="compact"] img.is-tall-report-img {
   width: 92%;
 }
@@ -2098,6 +1363,7 @@
   padding: 13px 15px !important;
   line-height: 1.46 !important;
 }
+
 #ns-board-root [data-report-size="auto"] img:not(.sticker) {
   width: 100%;
   max-width: 100%;
@@ -2109,14 +1375,17 @@
   font-size: 14px;
   line-height: 1.62;
 }
+
 #ns-board-root [data-report-size="standard"] pre.ns-ansi-pre {
   padding: 14px 16px !important;
   line-height: 1.48 !important;
 }
+
 #ns-board-root [data-report-size="standard"] pre:not(.ns-ansi-pre) {
   font-size: 13px;
   line-height: 1.52;
 }
+
 #ns-board-root [data-report-size="standard"] img:not(.sticker) {
   width: 100%;
   max-width: 100%;
@@ -2128,14 +1397,17 @@
   font-size: 15.5px;
   line-height: 1.68;
 }
+
 #ns-board-root [data-report-size="large"] pre.ns-ansi-pre {
   padding: 16px 18px !important;
   line-height: 1.54 !important;
 }
+
 #ns-board-root [data-report-size="large"] pre:not(.ns-ansi-pre) {
   font-size: 14.5px;
   line-height: 1.58;
 }
+
 #ns-board-root [data-report-size="large"] img:not(.sticker) {
   width: 100%;
   max-width: 100%;
@@ -2147,14 +1419,17 @@
   font-size: 17px;
   line-height: 1.72;
 }
+
 #ns-board-root [data-report-size="xlarge"] pre.ns-ansi-pre {
   padding: 18px 20px !important;
   line-height: 1.58 !important;
 }
+
 #ns-board-root [data-report-size="xlarge"] pre:not(.ns-ansi-pre) {
   font-size: 16px;
   line-height: 1.62;
 }
+
 #ns-board-root [data-report-size="xlarge"] img:not(.sticker) {
   width: 100%;
   max-width: 100%;
@@ -2163,6 +1438,7 @@
 }
 
 /* Inline .ns-magic-tabs images inside PostSheet should also stay full-width & sharp */
+
 #ns-board-root .ns-prose .ns-magic-tabs img:not(.sticker) {
   display: block;
   margin: 4px auto;
@@ -2172,56 +1448,18 @@
   max-height: none;
 }
 
-#ns-board-root .ns-report-dock-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 36px;
-  flex-shrink: 0;
-  padding: 0 14px;
-  border-top: 0.5px solid var(--ns-border-hairline);
-  background: var(--ns-bg-elevated);
-  font-size: 11.5px;
-  color: var(--ns-text-tertiary);
-}
-
-#ns-board-root .ns-report-dock-links {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-#ns-board-root .ns-report-dock-ext {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--ns-accent);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-#ns-board-root .ns-report-dock-ext:hover {
-  text-decoration: underline;
-}
-
-#ns-board-root .ns-report-dock-hint {
-  white-space: nowrap;
-}
-
 @media (max-width: 1120px) {
-  #ns-board-root .ns-report-dock,
-  #ns-board-root .ns-report-dock.is-width-compact,
-  #ns-board-root .ns-report-dock.is-width-standard,
-  #ns-board-root .ns-report-dock.is-width-wide {
+#ns-board-root .ns-report-dock,
+#ns-board-root .ns-report-dock.is-width-compact,
+#ns-board-root .ns-report-dock.is-width-standard,
+#ns-board-root .ns-report-dock.is-width-wide {
     left: 12px;
     right: 12px;
     width: auto;
     z-index: 6;
   }
-  #ns-board-root .ns-sheet-panel.is-docked-right {
+
+#ns-board-root .ns-sheet-panel.is-docked-right {
     width: min(980px, calc(100vw - 24px)) !important;
     min-width: 0;
   }
@@ -2232,6 +1470,7 @@
 }
 
 /* Collapsible <details> / <summary> spoiler blocks */
+
 .ns-prose details {
   margin: 12px 0;
   padding: 10px 14px;
@@ -2340,6 +1579,7 @@
 }
 
 /* Reactions Bar */
+
 .ns-reaction-bar {
   display: flex;
   align-items: center;
@@ -2395,6 +1635,7 @@
 }
 
 /* ── Comments Timeline Section ────────────────────────────────────────────── */
+
 .ns-comments-head {
   display: flex;
   align-items: center;
@@ -2460,6 +1701,7 @@
 }
 
 /* ── Elastic Bottom Reply Composer ────────────────────────────────────────── */
+
 .ns-composer-dock {
   flex-shrink: 0;
   padding: 10px 20px 14px;
@@ -2529,6 +1771,7 @@
 }
 
 /* Sticker Picker Popover */
+
 .ns-sticker-panel {
   margin-top: 8px;
   border-radius: var(--ns-radius-md);
@@ -2576,6 +1819,7 @@
 }
 
 /* ── Centered Modals (Spotlight, New Post, Settings) ──────────────────────── */
+
 .ns-modal-layer {
   position: fixed;
   inset: 0;
@@ -2643,6 +1887,7 @@
 }
 
 /* Spotlight Category Scope Selector Bar */
+
 .ns-spotlight-scope-bar {
   display: flex;
   align-items: flex-start;
@@ -2703,6 +1948,7 @@
 }
 
 /* ── Inbox iMessage-style Direct Messages ─────────────────────────────────── */
+
 .ns-dm-layout {
   display: flex;
   height: 100%;
@@ -2803,6 +2049,7 @@
 }
 
 /* ── Apple Grouped Settings Controls ──────────────────────────────────────── */
+
 .ns-settings-body {
   overflow-y: auto;
   padding: 16px 20px 24px;
@@ -2836,6 +2083,7 @@
 }
 
 /* TopBar Customizer in SettingsModal */
+
 .ns-nav-pinned-list {
   display: flex;
   flex-wrap: wrap;
@@ -2973,6 +2221,7 @@
 }
 
 /* iOS Switch */
+
 .ns-switch {
   position: relative;
   width: 44px;
@@ -3020,33 +2269,29 @@
 }
 
 /* ── Low-Memory / Performance Mode (Disables GPU backdrop blur layers) ─────── */
-#ns-board-root.is-low-memory .ns-topbar,
+
 #ns-board-root.is-low-memory .ns-popover,
 #ns-board-root.is-low-memory .ns-sheet-header,
-#ns-board-root.is-low-memory .ns-report-dock-head,
 #ns-board-root.is-low-memory .ns-composer-dock,
 #ns-board-root.is-low-memory .ns-modal-layer,
 #ns-board-root.is-low-memory .ns-modal-card,
 #ns-board-root.is-low-memory .ns-lightbox,
 #ns-board-root.is-low-memory .ns-toast,
-#ns-board-root.is-low-memory .ns-back-top-btn,
 #ns-board-root.is-low-memory .ns-sheet-quickjump {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-#ns-board-root.is-low-memory .ns-topbar,
 #ns-board-root.is-low-memory .ns-sheet-header,
-#ns-board-root.is-low-memory .ns-report-dock-head,
 #ns-board-root.is-low-memory .ns-composer-dock,
 #ns-board-root.is-low-memory .ns-popover,
 #ns-board-root.is-low-memory .ns-modal-card,
-#ns-board-root.is-low-memory .ns-back-top-btn,
 #ns-board-root.is-low-memory .ns-sheet-quickjump {
   background: var(--ns-bg-surface) !important;
 }
 
 /* ── Lightbox ─────────────────────────────────────────────────────────────── */
+
 .ns-lightbox {
   position: fixed;
   inset: 0;
@@ -3178,6 +2423,7 @@
 }
 
 /* ── Toast Pills ──────────────────────────────────────────────────────────── */
+
 .ns-toast-stack {
   position: fixed;
   bottom: 24px;
@@ -3223,6 +2469,7 @@
 }
 
 /* ── Empty / Error States ─────────────────────────────────────────────────── */
+
 .ns-empty {
   padding: 48px 20px;
   text-align: center;
@@ -3234,6 +2481,7 @@
 }
 
 /* ── Unified Community Views (Ruling, Providers, Friends, Members) & Footer ─ */
+
 .ns-pager-bar {
   display: flex;
   justify-content: center;
@@ -3257,6 +2505,7 @@
 }
 
 /* Ruling Cards */
+
 .ns-ruling-row {
   position: relative;
   display: flex;
@@ -3339,6 +2588,7 @@
 }
 
 /* Providers Card Grid */
+
 .ns-provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
@@ -3397,6 +2647,7 @@
 }
 
 /* Friends Card Grid */
+
 .ns-friend-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -3472,6 +2723,7 @@
 }
 
 /* Member Search Cards */
+
 .ns-member-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
@@ -3514,6 +2766,7 @@
 }
 
 /* Inline Post Poll Card */
+
 .ns-vote-card {
   padding: 16px;
   border-radius: var(--ns-radius-lg);
@@ -3614,6 +2867,7 @@
 }
 
 /* Minimalist Apple Site Footer */
+
 #ns-board-root .ns-site-footer {
   margin-top: 28px;
   padding: 18px 8px 12px;
@@ -3623,11 +2877,6 @@
   min-height: auto;
   height: auto;
   text-align: center;
-}
-
-.ns-mega-mobile-primary,
-.ns-more-label-mobile {
-  display: none;
 }
 
 .ns-footer-links {
@@ -3652,104 +2901,16 @@
   color: var(--ns-accent);
 }
 
-.ns-footer-sep {
-  opacity: 0.45;
-}
-
-.ns-footer-copy {
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--ns-text-tertiary);
-  opacity: 0.7;
-}
-
 /* ── v1.2.0 Humane Features: Live Level Pill, Hot List, Fuzzy Search, MD Export, Quick-Jump ── */
 
 /* TopBar Real-Time Level & Drumsticks Capsule */
-.ns-level-pill {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-seg-track);
-  color: var(--ns-text-primary);
-  font-size: 12px;
-  transition: background var(--ns-dur-fast) ease, transform 100ms ease, box-shadow var(--ns-dur-fast) ease;
-  overflow: hidden;
-}
 
-.ns-level-pill:hover {
-  background: var(--ns-bg-active);
-}
-
-.ns-level-pill:active {
-  transform: scale(0.96);
-}
-
-.ns-level-pill.is-extended {
-  background: var(--ns-amber-soft);
-  color: var(--ns-amber);
-  box-shadow: 0 0 0 0.5px rgba(255, 159, 10, 0.34);
-}
-
-.ns-level-pill.is-extended:hover {
-  box-shadow: 0 0 0 1px rgba(255, 159, 10, 0.52);
-}
-
-.ns-level-pill-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  line-height: 1.1;
-}
-
-.ns-level-pill-lv {
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.ns-level-pill-coin {
-  font-size: 11px;
-  color: var(--ns-text-secondary);
-  font-weight: 500;
-}
-
-.ns-level-pill.is-extended .ns-level-pill-coin {
-  color: inherit;
-  opacity: 0.85;
-}
-
-.ns-level-mini-track {
-  width: 100%;
-  height: 2.5px;
-  border-radius: 999px;
-  background: rgba(128, 128, 136, 0.22);
-  overflow: hidden;
-}
-
-.ns-level-mini-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--ns-accent);
-  transition: width 320ms var(--ns-ease-spring);
-}
-
-.ns-level-pill.is-extended .ns-level-mini-fill,
 .ns-progress-fill.is-extended {
   background: var(--ns-amber);
 }
 
-.ns-level-badge.is-extended {
-  color: var(--ns-amber);
-  font-weight: 600;
-}
-
 /* AssetsSheet Hero Level & Milestones */
+
 .ns-level-hero {
   font-size: 26px;
   font-weight: 750;
@@ -3831,6 +2992,7 @@
 }
 
 /* SpaceSheet Mini Level Progress */
+
 .ns-space-level-bar {
   max-width: 280px;
   margin: 10px auto 0;
@@ -3844,6 +3006,7 @@
 }
 
 /* Inline Filter Pill (FeedView & CommunityView) */
+
 .ns-inline-filter {
   display: inline-flex;
   align-items: center;
@@ -3877,6 +3040,7 @@
 }
 
 /* Fuzzy Match Highlighting */
+
 .ns-hl {
   background: rgba(255, 196, 0, 0.34);
   color: inherit;
@@ -3890,128 +3054,13 @@
 }
 
 /* Hot / Trending List Controls & Rank Medallions */
-.ns-hot-heading-icon {
-  color: var(--ns-amber);
-}
-
-.ns-lottery-heading-icon {
-  color: var(--ns-amber);
-}
-
-.ns-hot-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 12px;
-  margin-bottom: 12px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-surface);
-  box-shadow: var(--ns-shadow-card);
-}
-
-.ns-hot-range-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.ns-hot-range-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.ns-hot-range-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ns-text-tertiary);
-}
-
-.ns-hot-subbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.ns-hot-cats {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.ns-hot-rank {
-  width: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ns-text-tertiary);
-  background: transparent;
-  flex-shrink: 0;
-  user-select: none;
-}
-
-.ns-hot-rank.is-top1 {
-  font-size: 15px;
-  font-weight: 700;
-  color: #d9480f;
-}
-
-.ns-hot-rank.is-top2 {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #e67700;
-}
-
-.ns-hot-rank.is-top3 {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #b07419;
-}
-
-#ns-board-root[data-theme="dark"] .ns-hot-rank.is-top1 {
-  color: #ff6b35;
-}
-
-#ns-board-root[data-theme="dark"] .ns-hot-rank.is-top2 {
-  color: #ff9f0a;
-}
-
-#ns-board-root[data-theme="dark"] .ns-hot-rank.is-top3 {
-  color: #d4a348;
-}
 
 .ns-post-row.is-hot-row + .ns-post-row.is-hot-row::before {
   left: 100px;
 }
 
-.ns-heat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: var(--ns-radius-pill);
-  background: var(--ns-bg-elevated);
-  color: var(--ns-text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.ns-heat-pill svg {
-  color: var(--ns-amber);
-}
-
 /* PostSheet 2px Reading Progress Bar */
+
 .ns-read-progress-track {
   position: absolute;
   left: 0;
@@ -4030,6 +3079,7 @@
 }
 
 /* PostSheet One-Click Markdown Export Split-Button */
+
 .ns-split-btn {
   display: inline-flex;
   align-items: center;
@@ -4084,6 +3134,7 @@
 }
 
 /* PostSheet In-Post Fuzzy Search Bar */
+
 .ns-post-search-bar {
   display: flex;
   align-items: center;
@@ -4106,6 +3157,7 @@
 }
 
 /* PostSheet Floating Quick-Jump Capsule */
+
 .ns-sheet-quickjump {
   position: absolute;
   right: 18px;
@@ -4140,32 +3192,9 @@
 }
 
 /* FeedView Floating Back-to-Top Glass Pill */
-.ns-fab-top {
-  position: fixed;
-  right: 22px;
-  bottom: 24px;
-  z-index: 50;
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ns-bg-glass-strong);
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  color: var(--ns-text-primary);
-  box-shadow: var(--ns-shadow-popover), var(--ns-inner-highlight);
-  transition: transform 140ms ease, color var(--ns-dur-fast) ease;
-  animation: nsToastIn 180ms var(--ns-ease-spring);
-}
-
-.ns-fab-top:hover {
-  transform: translateY(-2px);
-  color: var(--ns-accent);
-}
 
 /* Spotlight Post & History Rows */
+
 .ns-spot-post-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4183,51 +3212,29 @@
 }
 
 /* ── Responsive Adaptation (Tablet & Mobile) ──────────────────────────────── */
-@media (max-width: 1160px) {
-  .ns-level-pill-coin {
-    display: none;
-  }
-}
-
-@media (max-width: 1060px) {
-  .ns-newpost-text,
-  .ns-register-btn {
-    display: none;
-  }
-  .ns-newpost-btn {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-  }
-}
 
 @media (max-width: 900px) {
-  .ns-topbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-  .ns-brand-text,
-  .ns-search-text,
-  .ns-kbd {
+.ns-kbd {
     display: none;
   }
-  .ns-nav-center {
-    max-width: 56vw;
-  }
-  .ns-sheet-panel {
+
+.ns-sheet-panel {
     top: 8px;
     right: 8px;
     bottom: 8px;
     width: calc(100vw - 16px);
     border-radius: 18px;
   }
-  .ns-sheet-scroll {
+
+.ns-sheet-scroll {
     padding: 18px 18px 28px;
   }
-  .ns-dm-layout {
+
+.ns-dm-layout {
     flex-direction: column;
   }
-  .ns-dm-list {
+
+.ns-dm-list {
     width: 100%;
     max-height: 180px;
     border-right: none;
@@ -4236,70 +3243,51 @@
 }
 
 @media (max-width: 640px) {
-  .ns-seg-wrap,
-  .ns-more-label-desktop,
-  .ns-mega-customize-desktop,
-  .ns-topbar-gear-logged,
-  .ns-md-btn-label {
+.ns-md-btn-label {
     display: none;
   }
-  .ns-feed-header {
+
+.ns-feed-header {
     flex-wrap: wrap;
   }
-  .ns-feed-controls {
+
+.ns-feed-controls {
     width: 100%;
     justify-content: space-between;
     flex-wrap: wrap;
   }
-  .ns-level-pill {
-    padding: 0 8px;
-    height: 28px;
-  }
-  .ns-more-label-mobile {
-    display: inline;
-  }
-  .ns-mega-mobile-primary {
-    display: block;
-  }
-  .ns-nav-center {
-    max-width: none;
-  }
-  .ns-main-scroll {
+
+.ns-main-scroll {
     padding: 12px 10px 64px;
   }
-  .ns-feed-title {
+
+.ns-feed-title {
     font-size: 20px;
   }
-  .ns-feed-subtitle {
+
+.ns-feed-subtitle {
     font-size: 12px;
   }
-  .ns-meta-last {
-    display: none;
-  }
-  .ns-mega-grid {
-    grid-template-columns: 1fr;
-  }
-  .ns-mega-col-sep {
-    border-left: none;
-    border-top: 0.5px solid var(--ns-border-hairline);
-    padding-left: 0;
-    padding-top: 8px;
-  }
-  .ns-post-row {
+
+.ns-post-row {
     padding: 12px;
     gap: 10px;
   }
-  .ns-post-row + .ns-post-row::before {
+
+.ns-post-row + .ns-post-row::before {
     left: 56px;
   }
-  .ns-post-row.is-hot-row + .ns-post-row.is-hot-row::before {
+
+.ns-post-row.is-hot-row + .ns-post-row.is-hot-row::before {
     left: 84px;
   }
-  .ns-comment-body {
+
+.ns-comment-body {
     padding-left: 0;
     margin-top: 6px;
   }
-  .ns-sheet-quickjump {
+
+.ns-sheet-quickjump {
     right: 10px;
     bottom: 76px;
   }

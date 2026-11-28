@@ -8,7 +8,7 @@ import type {
 } from '@ns-shared/types/nodeseek';
 import { DEFAULT_PRIMARY_NAV_KEYS, DEFAULT_SETTINGS } from '@ns-shared/services/storage';
 import { fetchNodeImageApiKey } from '@ns-shared/services/nodeimage';
-import { REPORT_DOCK_WIDTH_OPTIONS, REPORT_RENDER_SIZE_OPTIONS } from '@ns-shared/utils/report-tabs';
+import { REPORT_RENDER_SIZE_OPTIONS } from '@ns-shared/utils/report-tabs';
 import { getAllNavCategoryOptions } from '@ns-shared/utils/categories';
 import {
   IconChevronLeft,
@@ -819,29 +819,15 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 5.5 多标签与 NodeQuality 报告展示 */}
+          {/* 5.5 帖内多标签与终端报告文字大小 */}
           <section ref={reportSectionRef} class={highlightReport ? 'ns-section-flash' : undefined}>
-            <h3 class="ns-settings-section-title">多标签与 NodeQuality 报告</h3>
+            <h3 class="ns-settings-section-title">帖内多标签与终端报告</h3>
             <div class="ns-settings-group">
-              <div class="ns-setting-row">
-                <div>
-                  <div class="ns-setting-label">自动在左侧展开多标签 / NodeQuality 报告</div>
-                  <div class="ns-setting-desc">
-                    宽屏下打开含多标签或 NodeQuality 报告的帖子时，自动在左侧展开对照，边看内容边刷评论（快捷键 T）
-                  </div>
-                </div>
-                <Switch
-                  on={settings.autoSplitReportTabs}
-                  label="自动在左侧展开多标签报告"
-                  onToggle={() => onUpdateSettings({ autoSplitReportTabs: !settings.autoSplitReportTabs })}
-                />
-              </div>
-
               <div class="ns-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
                 <div>
                   <div class="ns-setting-label">内容渲染大小</div>
                   <div class="ns-setting-desc">
-                    控制多标签与终端报告的文字、行距及图片高度，解决太大要频繁下滑或太小看不清的问题（同步应用于左侧展开与帖内卡片）
+                    控制帖内多标签与终端报告的文字、行距及图片高度，适配不同屏幕宽度
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -861,26 +847,6 @@ export function SettingsModal({
                   当前：
                   {REPORT_RENDER_SIZE_OPTIONS.find((o) => o.id === settings.reportRenderSize)?.desc ||
                     '按面板宽度自动缩放'}
-                </div>
-              </div>
-
-              <div class="ns-setting-row" style={{ flexWrap: 'wrap', gap: '8px' }}>
-                <div>
-                  <div class="ns-setting-label">左侧展开面板宽度</div>
-                  <div class="ns-setting-desc">调整宽屏下左侧报告面板与右侧评论区的占比</div>
-                </div>
-                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                  {REPORT_DOCK_WIDTH_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      class={`ns-chip-btn${settings.reportDockWidth === opt.id ? ' is-active' : ''}`}
-                      onClick={() => onUpdateSettings({ reportDockWidth: opt.id })}
-                      title={opt.desc}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
                 </div>
               </div>
             </div>

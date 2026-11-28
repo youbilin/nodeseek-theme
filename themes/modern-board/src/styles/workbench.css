@@ -84,6 +84,7 @@
   border-right: 1px solid var(--wb-border);
   display: flex;
   flex-direction: column;
+  contain: layout style;
   transition: width 160ms var(--ns-ease-spring);
   z-index: 30;
 }
@@ -127,41 +128,21 @@
   color: var(--wb-ink);
 }
 
-#ns-board-root .wb-brand-mark {
+#ns-board-root .wb-brand-logo {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
-  background: var(--wb-ink);
-  color: var(--wb-pane);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  border-radius: 5px;
+  object-fit: contain;
+  display: block;
   flex-shrink: 0;
 }
 
-#ns-board-root .wb-brand-text {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-#ns-board-root .wb-brand-text strong {
-  font-size: 14px;
+#ns-board-root .wb-brand-name {
+  font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   color: var(--wb-ink);
-}
-
-#ns-board-root .wb-brand-text em {
-  font-style: normal;
-  font-family: var(--ns-font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--wb-accent);
-  background: var(--wb-accent-soft);
-  padding: 1px 5px;
-  border-radius: 4px;
+  white-space: nowrap;
 }
 
 #ns-board-root .wb-rail-toggle {
@@ -652,6 +633,7 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
+  contain: layout style;
 }
 
 #ns-board-root .wb-stream-pane.is-hidden {
@@ -1662,37 +1644,6 @@
   color: var(--wb-ink-3);
 }
 
-#ns-board-root .wb-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--wb-border);
-}
-
-#ns-board-root .wb-quick-cell {
-  height: 38px;
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--wb-ink-2);
-  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease;
-}
-
-#ns-board-root .wb-quick-cell:nth-child(odd) {
-  border-right: 1px solid var(--wb-border);
-}
-
-#ns-board-root .wb-quick-cell:nth-child(-n+2) {
-  border-bottom: 1px solid var(--wb-border);
-}
-
-#ns-board-root .wb-quick-cell:hover {
-  background: var(--wb-hover);
-  color: var(--wb-accent);
-}
-
 #ns-board-root .wb-shortcut-grid {
   padding: 10px 13px;
   display: grid;
@@ -1809,24 +1760,6 @@
 #ns-board-root .ns-sheet-layer.is-inline .ns-sheet-body-inner {
   max-width: 780px;
   padding: 20px 26px 40px;
-}
-
-/* Inline ReportDock embedded cleanly side-by-side inside the Stage Pane */
-#ns-board-root .ns-sheet-layer.is-inline.has-report-dock .ns-report-dock {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  bottom: auto !important;
-  width: 48% !important;
-  max-width: 640px !important;
-  min-width: 360px;
-  height: 100% !important;
-  border-radius: 0 !important;
-  border: none !important;
-  border-right: 1px solid var(--wb-border) !important;
-  box-shadow: none !important;
-  background: var(--wb-list);
-  transform: none !important;
 }
 
 /* 2. Re-skin ALL Docked Inspector Sheets (Inbox / Space / Assets) -> Flush Right Dock */
@@ -1968,18 +1901,5 @@
 
   #ns-board-root .ns-sheet-layer.is-inline .ns-sheet-body-inner {
     padding: 14px 16px 32px;
-  }
-
-  #ns-board-root .ns-sheet-layer.is-inline.has-report-dock {
-    flex-direction: column;
-  }
-
-  #ns-board-root .ns-sheet-layer.is-inline.has-report-dock .ns-report-dock {
-    width: 100% !important;
-    max-width: none !important;
-    min-width: 0;
-    height: 45% !important;
-    border-right: none !important;
-    border-bottom: 1px solid var(--wb-border) !important;
   }
 }

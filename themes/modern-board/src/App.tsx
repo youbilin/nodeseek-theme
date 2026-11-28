@@ -116,10 +116,12 @@ export function App() {
   // Workbench shell layout preferences
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadRailCollapsed());
   const [streamWidth, setStreamWidth] = useState<number>(() => loadStreamWidth());
-  const [resizing, setResizing] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const rootElRef = useRef<HTMLDivElement>(null);
+  const streamWidthRef = useRef(streamWidth);
+  streamWidthRef.current = streamWidth;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
@@ -278,22 +280,38 @@ export function App() {
     });
   }, []);
 
-  // Drag-resize handler between StreamPane and StagePane
+  // Zero-rerender rAF drag-resize handler between StreamPane and StagePane
   const handleStartResize = useCallback((e: MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = streamWidth;
-    setResizing(true);
+    const startW = streamWidthRef.current;
+    const rootEl = rootElRef.current;
+    const streamEl = rootEl?.querySelector<HTMLElement>('.wb-stream-pane');
+    const resizerEl = e.currentTarget as HTMLElement | null;
+
+    rootEl?.classList.add('is-resizing');
+    resizerEl?.classList.add('is-dragging');
+
+    let latestW = startW;
+    let rafId: number | null = null;
 
     const onMove = (ev: MouseEvent) => {
-      const next = Math.min(560, Math.max(320, Math.round(startW + (ev.clientX - startX))));
-      setStreamWidth(next);
+      latestW = Math.min(560, Math.max(320, Math.round(startW + (ev.clientX - startX))));
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        streamEl?.style.setProperty('--wb-stream-w', `${latestW}px`);
+      });
     };
-    const onUp = (ev: MouseEvent) => {
-      setResizing(false);
-      const finalW = Math.min(560, Math.max(320, Math.round(startW + (ev.clientX - startX))));
+    const onUp = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rootEl?.classList.remove('is-resizing');
+      resizerEl?.classList.remove('is-dragging');
+      streamEl?.style.setProperty('--wb-stream-w', `${latestW}px`);
+      streamWidthRef.current = latestW;
+      setStreamWidth(latestW);
       try {
-        localStorage.setItem(STREAM_WIDTH_KEY, String(finalW));
+        localStorage.setItem(STREAM_WIDTH_KEY, String(latestW));
       } catch {
         // ignore
       }
@@ -302,7 +320,7 @@ export function App() {
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
-  }, [streamWidth]);
+  }, []);
 
   const handleResetStreamWidth = useCallback(() => {
     setStreamWidth(404);
@@ -1226,12 +1244,12 @@ export function App() {
 
   return (
     <div
+      ref={rootElRef}
       id="ns-board-root"
       data-theme={resolvedTheme}
       class={[
         initial.tier3 ? 'is-tier3-bar' : '',
         settings.lowMemoryMode ? 'is-low-memory' : '',
-        resizing ? 'is-resizing' : '',
         activePost ? 'has-active-post' : '',
         activeView !== 'feed' ? 'has-community-view' : '',
       ]
@@ -1349,7 +1367,7 @@ export function App() {
           {/* Interactive Drag Split Resizer */}
           {!hideStream && (
             <div
-              class={`wb-resizer${resizing ? ' is-dragging' : ''}`}
+              class="wb-resizer"
               role="separator"
               aria-orientation="vertical"
               aria-label="拖动调整讨论列表宽度"
@@ -1458,61 +1476,67 @@ export function App() {
         </div>
       )}
 
-      {/* Docked Inspector Sheets & Modals (styled in Linear/Studio language via workbench.css) */}
-      <InboxSheet
-        open={inboxState.open}
-        initialTab={inboxState.tab}
-        initialPeerUid={inboxState.peerUid}
-        unreadCounts={unreadCounts}
-        user={user}
-        settings={settings}
-        onClose={handleCloseInbox}
-        onOpenPost={handleOpenPost}
-        onOpenSpace={(uid) => handleOpenSpace(uid)}
-        onOpenLightbox={(images, index) => setLightbox({ images, index })}
-        onRefreshUnread={refreshUnread}
-        onDecrementUnread={decrementUnread}
-        onClearChannelUnread={clearChannelUnread}
-        onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
-        onToast={pushToast}
-      />
+      {/* Docked Inspector Sheets (conditionally mounted only while open for zero idle overhead) */}
+      {inboxState.open && (
+        <InboxSheet
+          open={inboxState.open}
+          initialTab={inboxState.tab}
+          initialPeerUid={inboxState.peerUid}
+          unreadCounts={unreadCounts}
+          user={user}
+          settings={settings}
+          onClose={handleCloseInbox}
+          onOpenPost={handleOpenPost}
+          onOpenSpace={(uid) => handleOpenSpace(uid)}
+          onOpenLightbox={(images, index) => setLightbox({ images, index })}
+          onRefreshUnread={refreshUnread}
+          onDecrementUnread={decrementUnread}
+          onClearChannelUnread={clearChannelUnread}
+          onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
+          onToast={pushToast}
+        />
+      )}
 
-      <SpaceSheet
-        uid={spaceState.uid}
-        initialTab={spaceState.tab}
-        me={user}
-        extendedLevelEnabled={settings.extendedLevelEnabled}
-        onClose={handleCloseSpace}
-        onOpenPost={handleOpenPost}
-        onOpenLightbox={(images, index) => setLightbox({ images, index })}
-        onMessageUser={(uid) => {
-          setSpaceState((s) => ({ ...s, uid: null }));
-          handleOpenInbox('message', uid);
-        }}
-        onTransferUser={(uid, name) => handleOpenTransfer(uid, name)}
-        onOpenAssets={(tab) => {
-          setSpaceState((s) => ({ ...s, uid: null }));
-          handleOpenAssets(tab);
-        }}
-        onToast={pushToast}
-      />
+      {spaceState.uid !== null && (
+        <SpaceSheet
+          uid={spaceState.uid}
+          initialTab={spaceState.tab}
+          me={user}
+          extendedLevelEnabled={settings.extendedLevelEnabled}
+          onClose={handleCloseSpace}
+          onOpenPost={handleOpenPost}
+          onOpenLightbox={(images, index) => setLightbox({ images, index })}
+          onMessageUser={(uid) => {
+            setSpaceState((s) => ({ ...s, uid: null }));
+            handleOpenInbox('message', uid);
+          }}
+          onTransferUser={(uid, name) => handleOpenTransfer(uid, name)}
+          onOpenAssets={(tab) => {
+            setSpaceState((s) => ({ ...s, uid: null }));
+            handleOpenAssets(tab);
+          }}
+          onToast={pushToast}
+        />
+      )}
 
-      <AssetsSheet
-        tab={assetTab}
-        initialFansType={fansSubTab}
-        user={user}
-        extendedLevelEnabled={settings.extendedLevelEnabled}
-        onChangeTab={(tab) => handleOpenAssets(tab)}
-        onClose={handleCloseAssets}
-        onOpenSpace={(uid) => handleOpenSpace(uid)}
-        onMessageUser={(uid) => {
-          setAssetTab(null);
-          handleOpenInbox('message', uid);
-        }}
-        onOpenTransfer={handleOpenTransfer}
-        onUpdateUser={updateUser}
-        onToast={pushToast}
-      />
+      {assetTab !== null && (
+        <AssetsSheet
+          tab={assetTab}
+          initialFansType={fansSubTab}
+          user={user}
+          extendedLevelEnabled={settings.extendedLevelEnabled}
+          onChangeTab={(tab) => handleOpenAssets(tab)}
+          onClose={handleCloseAssets}
+          onOpenSpace={(uid) => handleOpenSpace(uid)}
+          onMessageUser={(uid) => {
+            setAssetTab(null);
+            handleOpenInbox('message', uid);
+          }}
+          onOpenTransfer={handleOpenTransfer}
+          onUpdateUser={updateUser}
+          onToast={pushToast}
+        />
+      )}
 
       {newPostOpen && (
         <NewPostModal

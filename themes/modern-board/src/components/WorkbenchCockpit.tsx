@@ -21,18 +21,13 @@ import {
   subscribeCheckinStatus,
 } from '@ns-shared/services/storage';
 import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
-import { SiteFooter } from './SiteFooter';
 import {
   IconCheck,
   IconDrumstick,
   IconExchange,
-  IconExternal,
   IconFlame,
-  IconGift,
   IconHistory,
-  IconPlus,
   IconSearch,
-  IconTrophy,
 } from './Icons';
 
 interface WorkbenchCockpitProps {
@@ -373,39 +368,18 @@ export function WorkbenchCockpit({
               <section class="wb-panel-block">
                 <div class="wb-block-head">
                   <div class="wb-block-title">
-                    <IconTrophy size={14} />
-                    <span>常用入口 & 快捷键</span>
+                    <span>快捷键</span>
                   </div>
                 </div>
-                <div class="wb-quick-grid">
-                  <button type="button" class="wb-quick-cell" onClick={() => onSelectCategory('lottery')}>
-                    <IconGift size={13} /> 抽奖聚合
-                  </button>
-                  <button type="button" class="wb-quick-cell" onClick={() => onOpenAssets('board')}>
-                    <IconTrophy size={13} /> 签到榜
-                  </button>
-                  <a href="/lucky" class="wb-quick-cell">
-                    官方开奖 <IconExternal size={11} />
-                  </a>
-                  <a href="/invite" class="wb-quick-cell">
-                    邀请好友 <IconExternal size={11} />
-                  </a>
-                </div>
                 <div class="wb-shortcut-grid">
-                  <div><kbd class="wb-kbd">J</kbd> <kbd class="wb-kbd">K</kbd> <span>上下选帖</span></div>
+                  <div><kbd class="wb-kbd">J</kbd> <kbd class="wb-kbd">K</kbd> <span>切换讨论</span></div>
                   <div><kbd class="wb-kbd">W</kbd> <span>专注全屏</span></div>
-                  <div><kbd class="wb-kbd">T</kbd> <span>测评对照</span></div>
-                  <div><kbd class="wb-kbd">⌘K</kbd> <span>全局搜索</span></div>
+                  <div><kbd class="wb-kbd">S</kbd> <span>导出 MD</span></div>
+                  <div><kbd class="wb-kbd">⌘K</kbd> <span>命令搜索</span></div>
                 </div>
               </section>
             </div>
           </div>
-
-          <SiteFooter
-            onOpenCommunity={onOpenCommunity}
-            onOpenPost={onOpenPost}
-            onOpenAssets={onOpenAssets}
-          />
         </div>
       </div>
     </div>

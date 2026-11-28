@@ -30,12 +30,11 @@ import {
   seedPostCache,
 } from '@ns-shared/services/nodeseek-api';
 import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
-import { ReportDock } from './ReportDock';
 import { VoteCard } from './VoteCard';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '@ns-shared/services/user-badges';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
-import { applyReportAnsiSizing, extractTabGroupsFromHtml } from '@ns-shared/utils/report-tabs';
+import { applyReportAnsiSizing } from '@ns-shared/utils/report-tabs';
 import {
   buildPostMarkdown,
   buildSafeMdFilename,
@@ -65,7 +64,6 @@ import {
   IconRefresh,
   IconReply,
   IconSearch,
-  IconSplitLeft,
   IconThumbDown,
   IconThumbUp,
 } from './Icons';
@@ -202,11 +200,6 @@ export function PostSheet({
   const [postSearchQuery, setPostSearchQuery] = useState('');
   const [postSearchMatchIdx, setPostSearchMatchIdx] = useState(0);
   const postSearchInputRef = useRef<HTMLInputElement>(null);
-
-  // Left Split-Workbench (ReportDock) for :::: tabs (NodeQuality / TcpQuality / multi-tab posts)
-  const [reportDockOpen, setReportDockOpen] = useState(false);
-  const [reportDockGroupIdx, setReportDockGroupIdx] = useState(0);
-  const reportDockAutoInitPostRef = useRef<number | null>(null);
 
   const expanded = Boolean(settings.postSheetExpanded);
 
@@ -558,51 +551,6 @@ export function PostSheet({
     [activePost?.postId, loadedPages, activeComments.length]
   );
 
-  // Extract structured :::: tabs (or standalone ANSI reports) from OP / comments for Left Expand Panel
-  const reportTabGroups = useMemo(() => {
-    if (!activePost || activeComments.length === 0) return [];
-    const opHtml = opComment?.html || '';
-    const opGroups = extractTabGroupsFromHtml(opHtml);
-    if (opGroups.length > 0) return opGroups;
-    const mergedHtml = activeComments
-      .filter(
-        (c) =>
-          c.html &&
-          (c.html.includes('nsk-magic-tabs') ||
-            c.html.includes('ns-magic-tabs') ||
-            c.html.includes('language-ansi') ||
-            c.html.includes('data-ansicode') ||
-            c.html.includes('ns-ansi-pre') ||
-            // eslint-disable-next-line no-control-regex
-            /\x1b\[[0-9;]*m/.test(c.html))
-      )
-      .map((c) => c.html)
-      .join('\n');
-    return mergedHtml ? extractTabGroupsFromHtml(mergedHtml) : [];
-  }, [commentsDomSig, opComment?.html]);
-
-  const hasReportTabs = reportTabGroups.length > 0;
-  const splitWorkbenchActive = Boolean(postId !== null && hasReportTabs && reportDockOpen);
-
-  // Auto-open left ReportDock on wide viewports when opening a post containing :::: tabs
-  useEffect(() => {
-    if (!postId) {
-      setReportDockOpen(false);
-      setReportDockGroupIdx(0);
-      reportDockAutoInitPostRef.current = null;
-      return;
-    }
-    if (!activePost) return;
-    if (reportDockAutoInitPostRef.current === activePost.postId) return;
-    reportDockAutoInitPostRef.current = activePost.postId;
-    setReportDockGroupIdx(0);
-    if (reportTabGroups.length > 0 && settings.autoSplitReportTabs && window.innerWidth >= 1220) {
-      setReportDockOpen(true);
-    } else {
-      setReportDockOpen(false);
-    }
-  }, [postId, activePost, reportTabGroups.length, settings.autoSplitReportTabs]);
-
   // Enhance rich prose: interactive .nsk-magic-tabs, ANSI colored terminal reports, and code copy/fold toolbars
   useEffect(() => {
     const root = scrollRef.current;
@@ -611,10 +559,6 @@ export function PostSheet({
       autoFoldLongCode: settings.autoFoldLongCode,
       reportRenderSize: settings.reportRenderSize,
       onToast,
-      onDockTabs: (groupIdx) => {
-        setReportDockGroupIdx(groupIdx);
-        setReportDockOpen(true);
-      },
     });
     const raf = requestAnimationFrame(() => applyReportAnsiSizing(root, settings.reportRenderSize));
 
@@ -1233,9 +1177,6 @@ export function PostSheet({
       } else if ((e.key === 'f' || e.key === 'F') && activePost) {
         e.preventDefault();
         setPostSearchOpen(true);
-      } else if ((e.key === 't' || e.key === 'T') && hasReportTabs) {
-        e.preventDefault();
-        setReportDockOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1248,8 +1189,9 @@ export function PostSheet({
     onNextPost,
     expanded,
     onToggleExpanded,
+    inline,
+    onToggleFocus,
     activePost,
-    hasReportTabs,
     settings.defaultMdExportMode,
     handleExportMarkdown,
   ]);
@@ -1265,29 +1207,13 @@ export function PostSheet({
 
   return (
     <div
-      class={`ns-sheet-layer${inline ? ' is-inline' : ''}${isOpen ? ' is-open' : ''}${splitWorkbenchActive ? ' has-report-dock' : ''}`}
+      class={`ns-sheet-layer${inline ? ' is-inline' : ''}${isOpen ? ' is-open' : ''}`}
       aria-hidden={!isOpen}
     >
       {!inline && <div class="ns-sheet-scrim" onClick={onClose} />}
 
-      {/* Left Expand Panel for :::: tabs / NodeQuality / ANSI reports */}
-      <ReportDock
-        open={splitWorkbenchActive}
-        postId={activePost?.postId ?? null}
-        groups={reportTabGroups}
-        activeGroupIdx={reportDockGroupIdx}
-        renderSize={settings.reportRenderSize}
-        dockWidth={settings.reportDockWidth}
-        onChangeGroup={setReportDockGroupIdx}
-        onChangeRenderSize={(size) => onUpdateSettings({ reportRenderSize: size })}
-        onOpenSettings={() => onOpenSettings('report')}
-        onClose={() => setReportDockOpen(false)}
-        onOpenLightbox={onOpenLightbox}
-        onToast={onToast}
-      />
-
       <section
-        class={`ns-sheet-panel${inline ? ' is-inline-panel' : ''}${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ` is-docked-right is-dock-width-${settings.reportDockWidth}` : ''}`}
+        class={`ns-sheet-panel${inline ? ' is-inline-panel' : ''}${expanded ? ' is-expanded' : ''}`}
         role={inline ? 'region' : 'dialog'}
         aria-modal={inline ? undefined : 'true'}
         aria-label={activePost?.title || initialTitle || '帖子详情'}
@@ -1327,19 +1253,6 @@ export function PostSheet({
           <div class="ns-sheet-header-right">
             {activePost && (
               <>
-                {hasReportTabs && (
-                  <button
-                    type="button"
-                    class={`ns-chip-btn${splitWorkbenchActive ? ' is-active' : ''}`}
-                    style={{ height: '28px', fontSize: '12px', gap: '5px' }}
-                    onClick={() => setReportDockOpen((v) => !v)}
-                    title={splitWorkbenchActive ? '收起左侧展开面板 (快捷键 T)' : '在左侧展开多标签与报告内容 (快捷键 T)'}
-                  >
-                    <IconSplitLeft size={13} />
-                    <span>{splitWorkbenchActive ? '收起左侧' : '左侧展开'}</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   class={`ns-chip-btn${onlyOp ? ' is-active' : ''}`}

@@ -27,16 +27,13 @@ import {
   IconGift,
   IconGlobe,
   IconKey,
-  IconLink,
   IconMoon,
   IconPlus,
   IconScale,
   IconSearch,
   IconSettings,
   IconSparkles,
-  IconStore,
   IconSun,
-  IconTrending,
   IconTrophy,
   IconUser,
   IconUsers,
@@ -208,7 +205,7 @@ export function AppRail({
           <a
             href="/"
             class="wb-brand"
-            title="NodeSeek 工作台（点击回首页刷新）"
+            title="NodeSeek（点击回首页刷新）"
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();
@@ -216,18 +213,12 @@ export function AppRail({
               onCloseMobile();
             }}
           >
-            <span class="wb-brand-mark" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="7" height="18" rx="1.5" fill="currentColor" opacity="0.45" />
-                <rect x="12" y="3" width="9" height="18" rx="1.5" fill="currentColor" />
-              </svg>
-            </span>
-            {!isCompact && (
-              <span class="wb-brand-text">
-                <strong>NodeSeek</strong>
-                <em>Studio</em>
-              </span>
-            )}
+            <img
+              class="wb-brand-logo"
+              src="/static/image/favicon/android-chrome-192x192.png"
+              alt="NodeSeek"
+            />
+            {!isCompact && <span class="wb-brand-name">NodeSeek</span>}
           </a>
 
           {isMobileDrawer ? (
@@ -365,76 +356,18 @@ export function AppRail({
           <div class="wb-rail-sep" />
 
           <div class="wb-rail-group">
-            {!isCompact && <div class="wb-rail-group-title">广场</div>}
             <button
               type="button"
-              class={`wb-rail-item${activeView === 'ruling' ? ' is-active' : ''}`}
-              title="管理记录"
+              class={`wb-rail-item${activeView !== 'feed' ? ' is-active' : ''}`}
+              title="社区广场（管理记录 / 商家 / 友站 / 找人）"
               onClick={() => {
                 onOpenCommunity('ruling');
                 onCloseMobile();
               }}
             >
               <IconScale size={15} class="wb-rail-ico" />
-              {!isCompact && <span class="wb-rail-label">管理记录</span>}
+              {!isCompact && <span class="wb-rail-label">社区广场</span>}
             </button>
-            <button
-              type="button"
-              class={`wb-rail-item${activeView === 'providers' ? ' is-active' : ''}`}
-              title="合作商家"
-              onClick={() => {
-                onOpenCommunity('providers');
-                onCloseMobile();
-              }}
-            >
-              <IconStore size={15} class="wb-rail-ico" />
-              {!isCompact && <span class="wb-rail-label">合作商家</span>}
-            </button>
-            <button
-              type="button"
-              class={`wb-rail-item${activeView === 'friends' ? ' is-active' : ''}`}
-              title="友站链接"
-              onClick={() => {
-                onOpenCommunity('friends');
-                onCloseMobile();
-              }}
-            >
-              <IconLink size={15} class="wb-rail-ico" />
-              {!isCompact && <span class="wb-rail-label">友站链接</span>}
-            </button>
-            <button
-              type="button"
-              class={`wb-rail-item${activeView === 'members' ? ' is-active' : ''}`}
-              title="查找用户"
-              onClick={() => {
-                onOpenCommunity('members');
-                onCloseMobile();
-              }}
-            >
-              <IconUsers size={15} class="wb-rail-ico" />
-              {!isCompact && <span class="wb-rail-label">查找用户</span>}
-            </button>
-            <button
-              type="button"
-              class="wb-rail-item"
-              title="今日签到榜"
-              onClick={() => {
-                onOpenAssets('board');
-                onCloseMobile();
-              }}
-            >
-              <IconTrophy size={15} class="wb-rail-ico" />
-              {!isCompact && <span class="wb-rail-label">今日签到榜</span>}
-            </button>
-            <a href="/lucky" class="wb-rail-item" title="幸运抽奖工具">
-              <IconTrending size={15} class="wb-rail-ico" />
-              {!isCompact && (
-                <>
-                  <span class="wb-rail-label">抽奖工具</span>
-                  <IconExternal size={11} class="wb-rail-ext" />
-                </>
-              )}
-            </a>
           </div>
         </div>
 
@@ -607,10 +540,6 @@ export function AppRail({
                     <IconKey size={14} /> 官方账号设置
                     <IconExternal size={11} class="wb-rail-ext" />
                   </a>
-                  <a href="/invite" class="wb-pop-item" onClick={() => setUserMenuOpen(false)}>
-                    <IconGift size={14} /> 邀请好友
-                    <IconExternal size={11} class="wb-rail-ext" />
-                  </a>
                   <button
                     type="button"
                     class="wb-pop-item"
@@ -691,16 +620,12 @@ export function Tier3WorkbenchBar({
     <header class="wb-tier3-bar" role="banner">
       <div class="wb-tier3-left">
         <a href="/" class="wb-brand">
-          <span class="wb-brand-mark" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="3" width="7" height="18" rx="1.5" fill="currentColor" opacity="0.45" />
-              <rect x="12" y="3" width="9" height="18" rx="1.5" fill="currentColor" />
-            </svg>
-          </span>
-          <span class="wb-brand-text">
-            <strong>NodeSeek</strong>
-            <em>Studio</em>
-          </span>
+          <img
+            class="wb-brand-logo"
+            src="/static/image/favicon/android-chrome-192x192.png"
+            alt="NodeSeek"
+          />
+          <span class="wb-brand-name">NodeSeek</span>
         </a>
         {tier3Label && (
           <span class="wb-tier3-crumb">
