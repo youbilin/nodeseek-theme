@@ -1807,6 +1807,68 @@
   border-radius: 6px !important;
 }
 
+/* Crisp Studio Segmented Tabs (Inbox / Space / Assets / CommunityView) */
+#ns-board-root .ns-seg-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--ns-bg-seg-track);
+  border: 1px solid var(--wb-border);
+}
+
+#ns-board-root .ns-seg-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--wb-ink-2);
+  white-space: nowrap;
+  transition: background var(--ns-dur-fast) ease, color var(--ns-dur-fast) ease, border-color var(--ns-dur-fast) ease;
+}
+
+#ns-board-root .ns-seg-inline-btn:hover {
+  color: var(--wb-ink);
+  background: var(--wb-hover);
+}
+
+#ns-board-root .ns-seg-inline-btn.is-active {
+  background: var(--ns-bg-seg-thumb);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-ink);
+  font-weight: 600;
+  box-shadow: var(--ns-shadow-pill);
+}
+
+#ns-board-root .ns-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4.5px;
+  border-radius: 4px;
+  background: var(--wb-hot);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#ns-board-root .ns-feed-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
 #ns-board-root .ns-card,
 #ns-board-root .ns-comment-card,
 #ns-board-root .ns-op-card {
