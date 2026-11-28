@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   extendedLevelEnabled: true,
   defaultMdExportMode: 'op-replies',
   postSheetExpanded: false,
+  lowMemoryMode: false,
   autoSplitReportTabs: true,
   reportRenderSize: 'auto',
   reportDockWidth: 'standard',

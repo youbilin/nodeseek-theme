@@ -16,7 +16,7 @@ export default defineConfig({
       userscript: {
         name: 'nodeseek-apple-ui',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
-        version: '1.5.2',
+        version: '1.5.3',
         description:
           'Apple-inspired minimalist UI theme for NodeSeek: document-start zero-FOUC, Ceramic Light & Obsidian Dark, customizable liquid-glass topbar, wide iPadOS floating reading sheet, multi-window hot trends, lottery hub, real-time Lv7+ badges, Spotlight fuzzy search, Markdown export, ANSI/tabs rendering & real-time inbox sync.',
         author: 'youbilin',

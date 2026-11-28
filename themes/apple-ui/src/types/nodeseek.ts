@@ -401,6 +401,8 @@ export interface AppleUiSettings {
   extendedLevelEnabled: boolean;
   defaultMdExportMode: ExportMdMode;
   postSheetExpanded: boolean;
+  /** Reduce GPU/VRAM & RAM usage by disabling backdrop blur and shrinking in-memory cache */
+  lowMemoryMode: boolean;
   /** Automatically open left ReportDock on wide viewports when a post contains :::: tabs or ANSI reports */
   autoSplitReportTabs: boolean;
   /** Content render scale for tabs / NodeQuality / ANSI reports (both inline and in left ReportDock) */

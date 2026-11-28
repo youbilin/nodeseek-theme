@@ -80,7 +80,7 @@ function renderInlineMarkdown(input: string): string {
       const title = title1 || title2 || title3;
       const titleAttr = title ? ` title="${title}"` : '';
       const idx = imgTokens.length;
-      imgTokens.push(`<img src="${src}" alt="${alt || 'image'}"${titleAttr} loading="lazy" class="ns-md-img" />`);
+      imgTokens.push(`<img src="${src}" alt="${alt || 'image'}"${titleAttr} loading="lazy" decoding="async" class="ns-md-img" />`);
       return `@@MDIMG_${idx}@@`;
     }
   );

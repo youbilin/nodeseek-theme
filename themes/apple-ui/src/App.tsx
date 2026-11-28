@@ -20,6 +20,7 @@ import type {
 import {
   apiBlockList,
   buildFeedUrl,
+  configureCacheMode,
   fetchFeedPage,
   fetchHotList,
   fetchLotteryFeedPage,
@@ -296,6 +297,11 @@ export function App() {
     }
     applyNativeAdBlock(settings.adBlockEnabled);
   }, [settings.enabled, settings.adBlockEnabled, initial.tier3, initial.tier3Kind]);
+
+  // Sync low-memory / performance mode to cache limits
+  useEffect(() => {
+    configureCacheMode(Boolean(settings.lowMemoryMode));
+  }, [settings.lowMemoryMode]);
 
   // Listen to system dark mode + sync dark-layout on Tier 3 pages so native Vue widgets match!
   useEffect(() => {
@@ -1117,7 +1123,12 @@ export function App() {
     <div
       id="ns-apple-root"
       data-theme={resolvedTheme}
-      class={initial.tier3 ? 'is-tier3-bar' : undefined}
+      class={[
+        initial.tier3 ? 'is-tier3-bar' : '',
+        settings.lowMemoryMode ? 'is-low-memory' : '',
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined}
     >
       {/* Main Canvas Stage (no expensive full-page scale transform during sheet open = 60fps smooth) */}
       <div class="ns-canvas-stage">

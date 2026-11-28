@@ -90,7 +90,15 @@ export function InboxSheet({
       didOpenRef.current = false;
       tabReqIdRef.current++;
       threadReqIdRef.current++;
-      return;
+      // Release rendered notifications & DM threads after close slide-out completes to keep idle memory low
+      const t = window.setTimeout(() => {
+        setReplies([]);
+        setMentions([]);
+        setConversations([]);
+        setThreadMsgs([]);
+        setLoadedThreadUid(null);
+      }, 280);
+      return () => window.clearTimeout(t);
     }
     if (initialPeerUid) {
       setTab('message');

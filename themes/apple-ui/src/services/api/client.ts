@@ -85,21 +85,93 @@ export async function withConcurrency<T>(fn: () => Promise<T>, signal?: AbortSig
   }
 }
 
-/* ── True LRU TTL Cache + Request Deduplication ───────────────────────────── */
+/* ── Byte-Budgeted True LRU TTL Cache + Request Deduplication ─────────────── */
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
+  sizeBytes: number;
 }
 
-const MAX_CACHE_ENTRIES = 80;
+const DEFAULT_MAX_CACHE_ENTRIES = 56;
+const DEFAULT_MAX_CACHE_BYTES = 6 * 1024 * 1024; // 6 MB soft heap cap
+const LOW_MEM_MAX_CACHE_ENTRIES = 20;
+const LOW_MEM_MAX_CACHE_BYTES = 2 * 1024 * 1024; // 2 MB in low-memory mode
+
+let maxCacheEntries = DEFAULT_MAX_CACHE_ENTRIES;
+let maxCacheBytes = DEFAULT_MAX_CACHE_BYTES;
+let lowMemoryCacheMode = false;
+let totalCacheBytes = 0;
+
 const htmlCache = new Map<string, CacheEntry<unknown>>();
 const inflightMap = new Map<string, Promise<unknown>>();
+
+function estimateValueBytes(value: unknown): number {
+  if (!value || typeof value !== 'object') return 256;
+  const obj = value as Record<string, unknown>;
+  // Fast estimator for NsPostDetail (biggest payload: comments[].html + markdown)
+  if (Array.isArray(obj.comments)) {
+    let bytes = 1024;
+    for (let i = 0; i < obj.comments.length; i++) {
+      const c = obj.comments[i] as { html?: string; markdown?: string; signature?: string } | null;
+      if (!c) continue;
+      bytes += ((c.html?.length || 0) + (c.markdown?.length || 0) + (c.signature?.length || 0)) * 2 + 512;
+    }
+    return bytes;
+  }
+  // FeedPageResult / HotListResult
+  if (Array.isArray(obj.items)) {
+    return Math.max(2048, obj.items.length * 700);
+  }
+  if (Array.isArray(value)) {
+    return Math.max(1024, value.length * 480);
+  }
+  // Space profile (may contain readme)
+  if (typeof obj.readme === 'string') {
+    return obj.readme.length * 2 + 2048;
+  }
+  return 4096;
+}
+
+function deleteCacheKey(key: string): void {
+  const existing = htmlCache.get(key);
+  if (!existing) return;
+  totalCacheBytes = Math.max(0, totalCacheBytes - existing.sizeBytes);
+  htmlCache.delete(key);
+}
+
+function pruneExpiredCache(now = Date.now()): void {
+  for (const [k, entry] of htmlCache) {
+    if (now > entry.expiresAt) {
+      totalCacheBytes = Math.max(0, totalCacheBytes - entry.sizeBytes);
+      htmlCache.delete(k);
+    }
+  }
+}
+
+function enforceCacheBudget(): void {
+  while (htmlCache.size > maxCacheEntries || totalCacheBytes > maxCacheBytes) {
+    const oldest = htmlCache.keys().next().value;
+    if (oldest === undefined) break;
+    deleteCacheKey(oldest);
+  }
+}
+
+/**
+ * Configures cache limits for normal vs low-memory/performance mode.
+ */
+export function configureCacheMode(lowMemory: boolean): void {
+  lowMemoryCacheMode = lowMemory;
+  maxCacheEntries = lowMemory ? LOW_MEM_MAX_CACHE_ENTRIES : DEFAULT_MAX_CACHE_ENTRIES;
+  maxCacheBytes = lowMemory ? LOW_MEM_MAX_CACHE_BYTES : DEFAULT_MAX_CACHE_BYTES;
+  pruneExpiredCache();
+  enforceCacheBudget();
+}
 
 export function cacheGet<T>(key: string): T | null {
   const hit = htmlCache.get(key);
   if (!hit) return null;
   if (Date.now() > hit.expiresAt) {
-    htmlCache.delete(key);
+    deleteCacheKey(key);
     return null;
   }
   // Touch entry for true LRU ordering
@@ -109,26 +181,37 @@ export function cacheGet<T>(key: string): T | null {
 }
 
 export function cacheSet<T>(key: string, value: T, ttlMs = 30_000): void {
-  if (htmlCache.has(key)) {
-    htmlCache.delete(key);
-  } else if (htmlCache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = htmlCache.keys().next().value;
-    if (oldest) htmlCache.delete(oldest);
+  const now = Date.now();
+  const effectiveTtl = lowMemoryCacheMode ? Math.min(ttlMs, 20_000) : ttlMs;
+  const sizeBytes = estimateValueBytes(value);
+
+  // Skip caching single gigantic payloads that alone exceed half the budget
+  if (sizeBytes > maxCacheBytes * 0.65) {
+    deleteCacheKey(key);
+    return;
   }
-  htmlCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+
+  deleteCacheKey(key);
+  pruneExpiredCache(now);
+
+  htmlCache.set(key, { value, expiresAt: now + effectiveTtl, sizeBytes });
+  totalCacheBytes += sizeBytes;
+  enforceCacheBudget();
 }
 
 export function invalidateCache(prefix?: string): void {
   if (!prefix) {
     htmlCache.clear();
+    totalCacheBytes = 0;
     return;
   }
-  for (const k of htmlCache.keys()) {
-    if (k.startsWith(prefix)) htmlCache.delete(k);
+  for (const k of Array.from(htmlCache.keys())) {
+    if (k.startsWith(prefix)) deleteCacheKey(k);
   }
 }
 
 export function getCacheEntries(): IterableIterator<[string, CacheEntry<unknown>]> {
+  pruneExpiredCache();
   return htmlCache.entries();
 }
 

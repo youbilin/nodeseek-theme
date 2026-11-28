@@ -788,6 +788,19 @@ export function SettingsModal({
               </div>
               <div class="ns-setting-row">
                 <div>
+                  <div class="ns-setting-label">低内存与省电性能模式</div>
+                  <div class="ns-setting-desc">
+                    关闭多层毛玻璃模糊（backdrop-filter）并将页面缓存上限降至 2MB，显著降低核显/4K 屏显存与长时间挂机内存占用
+                  </div>
+                </div>
+                <Switch
+                  on={settings.lowMemoryMode}
+                  label="低内存与省电性能模式"
+                  onToggle={() => onUpdateSettings({ lowMemoryMode: !settings.lowMemoryMode })}
+                />
+              </div>
+              <div class="ns-setting-row">
+                <div>
                   <div class="ns-setting-label">最近阅读历史（已记录 {readingHistoryCount} 篇）</div>
                   <div class="ns-setting-desc">可在 Spotlight (⌘K) 中快速回看或模糊搜索刚读过的帖子</div>
                 </div>

@@ -1502,6 +1502,7 @@ export function PostSheet({
                         alt={opComment.poster.name}
                         width={38}
                         height={38}
+                        decoding="async"
                       />
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1747,6 +1748,7 @@ export function PostSheet({
                             width={28}
                             height={28}
                             loading="lazy"
+                            decoding="async"
                           />
                           <span class="ns-author-name" style={{ fontSize: '13.5px' }}>
                             {c.poster.name}

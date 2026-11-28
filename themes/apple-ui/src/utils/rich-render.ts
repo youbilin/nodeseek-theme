@@ -513,6 +513,13 @@ export function enhanceRichProse(
     wrap.setAttribute('data-report-size', renderSize);
   });
 
+  // Ensure prose images decode asynchronously and lazy-load to keep memory & main-thread peaks low
+  root.querySelectorAll<HTMLImageElement>('.ns-prose img:not([data-ns-img-opt])').forEach((img) => {
+    img.setAttribute('data-ns-img-opt', '1');
+    if (!img.getAttribute('decoding')) img.decoding = 'async';
+    if (!img.getAttribute('loading')) img.loading = 'lazy';
+  });
+
   // 2. Enhance ANSI Terminal Blocks & Regular Code Blocks
   const hasAnyMagicTabs = root.querySelector('.ns-magic-tabs, .nsk-magic-tabs') !== null;
   root.querySelectorAll<HTMLPreElement>('pre:not([data-ns-enhanced])').forEach((pre) => {

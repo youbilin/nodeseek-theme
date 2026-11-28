@@ -1324,7 +1324,6 @@
 .ns-sheet-layer.is-open .ns-sheet-panel {
   transform: translate3d(0, 0, 0);
   opacity: 1;
-  will-change: transform, opacity;
 }
 
 .ns-sheet-panel.is-expanded {
@@ -2994,6 +2993,33 @@
 
 .ns-input:focus {
   border-color: var(--ns-accent);
+}
+
+/* ── Low-Memory / Performance Mode (Disables GPU backdrop blur layers) ─────── */
+#ns-apple-root.is-low-memory .ns-topbar,
+#ns-apple-root.is-low-memory .ns-popover,
+#ns-apple-root.is-low-memory .ns-sheet-header,
+#ns-apple-root.is-low-memory .ns-report-dock-head,
+#ns-apple-root.is-low-memory .ns-composer-dock,
+#ns-apple-root.is-low-memory .ns-modal-layer,
+#ns-apple-root.is-low-memory .ns-modal-card,
+#ns-apple-root.is-low-memory .ns-lightbox,
+#ns-apple-root.is-low-memory .ns-toast,
+#ns-apple-root.is-low-memory .ns-back-top-btn,
+#ns-apple-root.is-low-memory .ns-sheet-quickjump {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#ns-apple-root.is-low-memory .ns-topbar,
+#ns-apple-root.is-low-memory .ns-sheet-header,
+#ns-apple-root.is-low-memory .ns-report-dock-head,
+#ns-apple-root.is-low-memory .ns-composer-dock,
+#ns-apple-root.is-low-memory .ns-popover,
+#ns-apple-root.is-low-memory .ns-modal-card,
+#ns-apple-root.is-low-memory .ns-back-top-btn,
+#ns-apple-root.is-low-memory .ns-sheet-quickjump {
+  background: var(--ns-bg-surface) !important;
 }
 
 /* ── Lightbox ─────────────────────────────────────────────────────────────── */

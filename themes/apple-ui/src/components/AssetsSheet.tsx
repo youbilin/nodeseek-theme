@@ -150,7 +150,15 @@ export function AssetsSheet({
   useEffect(() => {
     if (!tab) {
       reqIdRef.current++;
-      return;
+      // Release fetched asset rows after slide-out animation completes to keep idle memory low
+      const t = window.setTimeout(() => {
+        setCredits([]);
+        setStardusts([]);
+        setFans([]);
+        setBoard([]);
+        setLoadedKey('');
+      }, 280);
+      return () => window.clearTimeout(t);
     }
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     void loadData();
