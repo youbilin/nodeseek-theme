@@ -21,6 +21,7 @@ import {
   subscribeCheckinStatus,
 } from '@ns-shared/services/storage';
 import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
+import { SiteFooter } from './SiteFooter';
 import {
   IconCheck,
   IconDrumstick,
@@ -380,6 +381,12 @@ export function WorkbenchCockpit({
               </section>
             </div>
           </div>
+
+          <SiteFooter
+            onOpenCommunity={onOpenCommunity}
+            onOpenPost={onOpenPost}
+            onOpenAssets={onOpenAssets}
+          />
         </div>
       </div>
     </div>

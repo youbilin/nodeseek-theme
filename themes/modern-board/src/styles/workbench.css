@@ -790,15 +790,16 @@
   flex-wrap: wrap;
 }
 
-#ns-board-root .wb-toolbar-row.is-scroll {
-  flex-wrap: nowrap;
+#ns-board-root .wb-toolbar-row.is-wrap {
+  flex-wrap: wrap;
   justify-content: flex-start;
-  overflow-x: auto;
-  scrollbar-width: none;
+  gap: 4px;
 }
 
-#ns-board-root .wb-toolbar-row.is-scroll::-webkit-scrollbar {
-  display: none;
+#ns-board-root .wb-toolbar-meta-line {
+  font-size: 11px;
+  color: var(--wb-ink-3);
+  line-height: 1.3;
 }
 
 #ns-board-root .wb-chip-row {
@@ -1841,10 +1842,33 @@
   max-width: 960px;
 }
 
-#ns-board-root .ns-site-footer {
-  margin-top: 8px;
+#ns-board-root .wb-cockpit-footer {
+  margin-top: 4px;
+  padding-top: 14px;
+  background: transparent;
   border-top: 1px solid var(--wb-border);
-  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#ns-board-root .wb-footer-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--wb-ink-2);
+}
+
+#ns-board-root .wb-footer-row.is-muted {
+  font-size: 11.5px;
+  color: var(--wb-ink-3);
+}
+
+#ns-board-root .wb-footer-row button:hover,
+#ns-board-root .wb-footer-row a:hover {
+  color: var(--wb-accent);
 }
 
 /* ── Responsive Master-Detail Breakpoints ─────────────────────────────────── */

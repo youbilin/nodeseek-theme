@@ -4,7 +4,7 @@
 
 **面向 [NodeSeek](https://www.nodeseek.com/) 的全屏左右分屏工作台油猴主题（Linear / Studio 桌面应用架构）**
 
-[![Version](https://img.shields.io/badge/Version-v2.0.0-2F5BEA?style=flat-square)](../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.1-2F5BEA?style=flat-square)](../../CHANGELOG.md)
 [![Zero FOUC](https://img.shields.io/badge/Paint-Zero--FOUC-189852?style=flat-square)](#核心特性)
 [![Dual Theme](https://img.shields.io/badge/Theme-Studio_Paper_%7C_Linear_Graphite-111318?style=flat-square)](#效果预览)
 [![License](https://img.shields.io/badge/License-MIT-646B7D?style=flat-square)](../../LICENSE)

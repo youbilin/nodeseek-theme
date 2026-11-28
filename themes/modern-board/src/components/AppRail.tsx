@@ -540,6 +540,10 @@ export function AppRail({
                     <IconKey size={14} /> 官方账号设置
                     <IconExternal size={11} class="wb-rail-ext" />
                   </a>
+                  <a href="/invite" class="wb-pop-item" onClick={() => setUserMenuOpen(false)}>
+                    <IconGift size={14} /> 邀请好友
+                    <IconExternal size={11} class="wb-rail-ext" />
+                  </a>
                   <button
                     type="button"
                     class="wb-pop-item"

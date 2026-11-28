@@ -20,7 +20,6 @@ import {
   parseFriendsFromDoc,
   parseProvidersFromDoc,
 } from '@ns-shared/services/nodeseek-api';
-import { SiteFooter } from './SiteFooter';
 import { fuzzyMatch } from '@ns-shared/utils/fuzzy';
 import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
 import {
@@ -784,11 +783,6 @@ export function CommunityView({
           )
         )}
 
-        <SiteFooter
-          onOpenCommunity={(v) => onChangeView(v)}
-          onOpenPost={onOpenPost}
-          onOpenAssets={onOpenAssets}
-        />
       </div>
     </main>
   );

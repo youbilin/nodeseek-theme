@@ -72,18 +72,6 @@ interface StreamPaneProps {
   onOpenSettings: () => void;
 }
 
-const HOT_FILTER_CATS = [
-  { key: 'all', label: '全站' },
-  { key: 'daily', label: '日常' },
-  { key: 'tech', label: '技术' },
-  { key: 'info', label: '情报' },
-  { key: 'review', label: '测评' },
-  { key: 'trade', label: '交易' },
-  { key: 'carpool', label: '拼车' },
-  { key: 'dev', label: 'Dev' },
-  { key: 'life', label: '生活' },
-];
-
 const HOT_TIME_RANGES: Array<{ id: HotTimeRange; label: string }> = [
   { id: '6h', label: '6h' },
   { id: '24h', label: '24h' },
@@ -159,6 +147,14 @@ export function StreamPane({
     for (const c of DEFAULT_CATEGORIES) m.set(c.key, c.cn_text);
     for (const c of categories) m.set(c.key, c.cn_text);
     return m;
+  }, [categories]);
+
+  const filterCategoryOptions = useMemo(() => {
+    const base = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    return [
+      { key: 'all', label: '全站' },
+      ...base.filter((c) => c.key && !c.adminOnly).map((c) => ({ key: c.key, label: c.cn_text })),
+    ];
   }, [categories]);
 
   const streamTitle = useMemo(() => {
@@ -357,8 +353,8 @@ export function StreamPane({
                 ))}
               </div>
             </div>
-            <div class="wb-toolbar-row is-scroll">
-              {HOT_FILTER_CATS.map((c) => (
+            <div class="wb-toolbar-row is-wrap">
+              {filterCategoryOptions.map((c) => (
                 <button
                   key={c.key}
                   type="button"
@@ -368,13 +364,13 @@ export function StreamPane({
                   {c.label}
                 </button>
               ))}
-              {hotSampledCount > 0 && (
-                <span class="wb-toolbar-meta ns-num">
-                  采样 {hotSampledCount}
-                  {hotFetchedAt ? ` · ${formatRelativeTime(new Date(hotFetchedAt).toISOString())}` : ''}
-                </span>
-              )}
             </div>
+            {hotSampledCount > 0 && (
+              <div class="wb-toolbar-meta-line ns-num">
+                采样 {hotSampledCount} 帖
+                {hotFetchedAt ? ` · ${formatRelativeTime(new Date(hotFetchedAt).toISOString())}更新` : ''}
+              </div>
+            )}
           </div>
         ) : isLotteryView ? (
           <div class="wb-toolbar-row">
@@ -406,8 +402,8 @@ export function StreamPane({
             </a>
           </div>
         ) : isSearchView ? (
-          <div class="wb-toolbar-row is-scroll">
-            {HOT_FILTER_CATS.map((c) => (
+          <div class="wb-toolbar-row is-wrap">
+            {filterCategoryOptions.map((c) => (
               <button
                 key={c.key}
                 type="button"
