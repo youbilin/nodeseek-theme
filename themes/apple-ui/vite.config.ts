@@ -1,11 +1,9 @@
 import { resolve } from 'node:path';
-import { copyFileSync, mkdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import monkey from 'vite-plugin-monkey';
 
 const THEME_ROOT = __dirname;
-const REPO_ROOT = resolve(THEME_ROOT, '../..');
 const SCRIPT_FILENAME = 'nodeseek-apple-ui.user.js';
 const RAW_BASE = 'https://raw.githubusercontent.com/youbilin/nodeseek-theme/main';
 
@@ -79,16 +77,6 @@ export default defineConfig({
         },
       },
     }),
-    // Mirror built artifact to repo-level /dist/nodeseek-apple-ui.user.js so legacy v1.x auto-update URLs keep working seamlessly
-    {
-      name: 'mirror-legacy-dist',
-      closeBundle() {
-        const srcFile = resolve(THEME_ROOT, 'dist', SCRIPT_FILENAME);
-        const legacyDir = resolve(REPO_ROOT, 'dist');
-        mkdirSync(legacyDir, { recursive: true });
-        copyFileSync(srcFile, resolve(legacyDir, SCRIPT_FILENAME));
-      },
-    },
   ],
   build: {
     outDir: resolve(THEME_ROOT, 'dist'),
