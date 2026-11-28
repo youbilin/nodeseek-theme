@@ -1,21 +1,16 @@
 /* ==========================================================================
-   NodeSeek Forum Benchmark & Multi-Tabs Engine
+   NodeSeek Forum Tabs & NodeQuality Report Engine
    - Parses NodeSeek `:::: tabs` / `.nsk-magic-tabs` blocks (NodeQuality,
      TcpQuality, HardwareQuality, IPQuality, NetQuality, generic tabs)
-   - Extracts high-signal summary metrics from ANSI terminal reports
-   - Powers both inline enhanced tabs and the Left Split-Workbench (ReportDock)
+   - Also detects standalone long ANSI reports (e.g. NodeQuality / YABS pastes)
+   - Provides unified content render size & dock width presets for both
+     inline tabs and the Left Expand Panel (ReportDock)
    ========================================================================== */
 
+import type { ReportDockWidth, ReportRenderSize } from '../types/nodeseek';
 import { extractRawAnsiFromCodeEl, stripAnsi } from './rich-render';
 
 export type ReportKind = 'nodequality' | 'tcpquality' | 'hardware' | 'ipquality' | 'netquality' | 'generic';
-
-export interface ReportMetricBadge {
-  label: string;
-  value: string;
-  tone?: 'default' | 'accent' | 'green' | 'amber' | 'danger';
-  title?: string;
-}
 
 export interface ReportTabItem {
   index: number;
@@ -32,11 +27,40 @@ export interface ReportTabGroup {
   kind: ReportKind;
   kindLabel: string;
   tabs: ReportTabItem[];
-  metrics: ReportMetricBadge[];
   allImages: boolean;
   hasAnsi: boolean;
   externalLinks: Array<{ label: string; url: string }>;
 }
+
+export const REPORT_RENDER_SIZE_OPTIONS: Array<{
+  id: ReportRenderSize;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}> = [
+  { id: 'compact', label: '紧凑', shortLabel: '紧凑', desc: '字号与图片更紧凑，减少上下滑动' },
+  { id: 'auto', label: '自适应', shortLabel: '自适应', desc: '按面板宽度自动缩放终端与图片' },
+  { id: 'standard', label: '标准', shortLabel: '标准', desc: '均衡字号与行高，日常浏览舒适' },
+  { id: 'large', label: '偏大', shortLabel: '偏大', desc: '放大文字与图片，细节更清晰' },
+  { id: 'xlarge', label: '超大', shortLabel: '超大', desc: '大字号高清晰度，远看也不费力' },
+];
+
+export const REPORT_DOCK_WIDTH_OPTIONS: Array<{
+  id: ReportDockWidth;
+  label: string;
+  desc: string;
+}> = [
+  { id: 'compact', label: '紧凑 (44%)', desc: '给右侧评论区留出更多空间' },
+  { id: 'standard', label: '标准 (52%)', desc: '左右均衡对照' },
+  { id: 'wide', label: '宽敞 (62%)', desc: '大屏完整展示宽表格与大图' },
+];
+
+const FIXED_ANSI_FONT_PX: Record<Exclude<ReportRenderSize, 'auto'>, number> = {
+  compact: 10.5,
+  standard: 12.5,
+  large: 14,
+  xlarge: 15.5,
+};
 
 /**
  * Estimates monospace column width of a line (CJK / fullwidth chars count as 2 columns).
@@ -47,7 +71,6 @@ export function estimateTerminalCols(plainText: string): number {
     let cols = 0;
     for (const ch of line) {
       const cp = ch.codePointAt(0) || 0;
-      // CJK unified, fullwidth forms, common emoji ranges
       if (
         (cp >= 0x2e80 && cp <= 0x9fff) ||
         (cp >= 0xac00 && cp <= 0xd7af) ||
@@ -68,127 +91,69 @@ export function estimateTerminalCols(plainText: string): number {
 }
 
 /**
- * Extracts crisp summary chips from HardwareQuality / IPQuality / NetQuality plain text.
+ * Computes optimal monospace font-size (px) so a terminal block of `cols` columns
+ * fits cleanly inside `containerWidthPx` without awkward horizontal scrolling.
  */
-export function extractMetricsFromPlainText(plain: string): ReportMetricBadge[] {
-  if (!plain) return [];
-  const metrics: ReportMetricBadge[] = [];
-  const seen = new Set<string>();
-  const push = (m: ReportMetricBadge) => {
-    const key = `${m.label}:${m.value}`;
-    if (!m.value || seen.has(key)) return;
-    seen.add(key);
-    metrics.push(m);
-  };
+export function computeAutoFitFontSize(cols: number, containerWidthPx: number): number {
+  if (!cols || cols <= 0 || !containerWidthPx || containerWidthPx <= 0) return 12.5;
+  const usable = Math.max(240, containerWidthPx - 36);
+  const ideal = usable / (cols * 0.61);
+  return Math.max(9.5, Math.min(13.5, Math.round(ideal * 10) / 10));
+}
 
-  // ── HardwareQuality ──────────────────────────────────────────────────────
-  if (/硬件质量体检报告|HardwareQuality|HQ硬件加权评分/i.test(plain)) {
-    const virt = /容器\/虚拟化[：:]\s*([^\n]+)/.exec(plain)?.[1]?.trim();
-    if (virt) {
-      const shortVirt = virt.replace(/\s*虚拟机$/, '').trim();
-      push({ label: '虚拟化', value: shortVirt.slice(0, 18), tone: 'default' });
+/**
+ * Resolves the exact monospace font-size (px) for an ANSI terminal block
+ * given the user's preferred render size mode and current container width.
+ */
+export function resolveReportAnsiFontSize(
+  size: ReportRenderSize,
+  cols: number,
+  containerWidthPx: number
+): number {
+  if (size === 'auto') {
+    if (cols >= 56) {
+      return computeAutoFitFontSize(cols, containerWidthPx);
     }
+    return 12.5;
+  }
+  return FIXED_ANSI_FONT_PX[size] ?? 12.5;
+}
 
-    const coreMatch = /(\d+)\s*核心.*?(\d+(?:\.\d+)?)\s*MHz/i.exec(plain);
-    if (coreMatch) {
-      const ghz = (parseFloat(coreMatch[2]) / 1000).toFixed(2);
-      push({ label: 'CPU', value: `${coreMatch[1]}C · ${ghz}GHz`, tone: 'accent' });
-    }
+/**
+ * Applies the selected report render size to all rendered ANSI terminal blocks within `root`.
+ * Batches layout reads before style writes to avoid forced synchronous layout thrashing.
+ */
+export function applyReportAnsiSizing(root: HTMLElement, size: ReportRenderSize): void {
+  const pres = Array.from(root.querySelectorAll<HTMLPreElement>('pre.ns-ansi-pre'));
+  if (pres.length === 0) return;
 
-    const gb5Single = /GB5单核[：:].*?\|(\d+)/.exec(plain)?.[1];
-    const gb5Multi = /GB5多核[：:].*?\|(\d+)/.exec(plain)?.[1];
-    if (gb5Single && gb5Multi) {
-      push({ label: 'GB5', value: `${gb5Single} / ${gb5Multi}`, tone: 'default', title: 'Geekbench 5 单核 / 多核' });
-    } else if (gb5Single) {
-      push({ label: 'GB5单核', value: gb5Single, tone: 'default' });
+  if (size !== 'auto') {
+    const px = resolveReportAnsiFontSize(size, 0, 0);
+    for (let i = 0; i < pres.length; i++) {
+      const pre = pres[i];
+      pre.style.setProperty('font-size', `${px}px`, 'important');
+      pre.classList.remove('is-auto-fit');
     }
-
-    const mem = /内存[：:].*?总容量\s*([\d.]+\s*[GMK]i?B)/i.exec(plain)?.[1]?.replace(/\s+/g, '');
-    if (mem) {
-      push({ label: '内存', value: mem, tone: 'default' });
-    }
-
-    const disk = /硬盘[：:].*?总容量\s*([\d.]+\s*[TGMK]i?B?)/i.exec(plain)?.[1]?.replace(/\s+/g, '');
-    if (disk) {
-      push({ label: '硬盘', value: disk, tone: 'default' });
-    }
-
-    const hqScore = /分数[：:]\s*(\d{3,7})\s*=/.exec(plain)?.[1];
-    const hqRank = /排名[：:]\s*([\d.]+%)/.exec(plain)?.[1];
-    if (hqScore) {
-      push({
-        label: 'HQ评分',
-        value: hqRank ? `${hqScore} (${hqRank})` : hqScore,
-        tone: 'green',
-        title: 'HardwareQuality 硬件加权评分与排名',
-      });
-    }
+    return;
   }
 
-  // ── IPQuality ────────────────────────────────────────────────────────────
-  if (/IP质量体检报告|IPQuality|流媒体及AI服务解锁/i.test(plain)) {
-    const asn = /自治系统号[：:]\s*(AS\d+)/i.exec(plain)?.[1];
-    const org = /组织[：:]\s*([^\n]+)/.exec(plain)?.[1]?.trim();
-    if (asn || org) {
-      const val = [asn, org && org !== 'N/A' ? org.slice(0, 18) : ''].filter(Boolean).join(' · ');
-      push({ label: 'ASN', value: val, tone: 'default', title: `${asn || ''} ${org || ''}`.trim() });
-    }
-
-    const loc = /使用地[：:]\s*([^\n,，]+)/.exec(plain)?.[1]?.trim();
-    if (loc && loc !== 'N/A') {
-      push({ label: '地区', value: loc.slice(0, 16), tone: 'default' });
-    }
-
-    const ipType = /IP类型[：:]\s*([^\n]+)/.exec(plain)?.[1]?.trim();
-    if (ipType) {
-      const isNative = /原生/.test(ipType);
-      push({
-        label: 'IP',
-        value: ipType.slice(0, 14),
-        tone: isNative ? 'green' : 'amber',
-      });
-    }
-
-    // Risk level summary (prefer Scamalytics or IP2Location)
-    const scam = /Scamalytics[：:].*?(极低风险|低风险|中风险|高风险|极高风险)/.exec(plain)?.[1];
-    const ip2l = /IP2Location[：:].*?(极低风险|低风险|中风险|高风险|极高风险)/.exec(plain)?.[1];
-    const risk = scam || ip2l;
-    if (risk) {
-      const tone = /极低|低风险/.test(risk) ? 'green' : /中风险/.test(risk) ? 'amber' : 'danger';
-      push({ label: '风控', value: risk, tone });
-    }
-
-    // Streaming & AI unlock summary
-    const svcLine = /服务商[：:]\s*([^\n]+)/.exec(plain)?.[1];
-    const statusLine = /状态[：:]\s*([^\n]+)/.exec(plain)?.[1];
-    if (svcLine && statusLine) {
-      const services = svcLine.trim().split(/\s+/).filter(Boolean);
-      const statuses = statusLine.trim().split(/\s+/).filter(Boolean);
-      const unlocked: string[] = [];
-      for (let i = 0; i < Math.min(services.length, statuses.length); i++) {
-        if (/解锁|原生|可用/.test(statuses[i])) {
-          unlocked.push(services[i]);
-        }
-      }
-      if (services.length > 0) {
-        const preview = unlocked.slice(0, 3).join('/');
-        push({
-          label: '解锁',
-          value: unlocked.length > 0 ? `${unlocked.length}/${services.length} (${preview}${unlocked.length > 3 ? '…' : ''})` : `0/${services.length}`,
-          tone: unlocked.length >= Math.ceil(services.length / 2) ? 'green' : unlocked.length > 0 ? 'amber' : 'danger',
-          title: unlocked.length > 0 ? `已解锁：${unlocked.join('、')}` : '流媒体与 AI 服务暂未解锁',
-        });
-      }
-    }
-
-    const port25 = /本地25端口出站[：:]\s*([^\n]+)/.exec(plain)?.[1]?.trim();
-    if (port25) {
-      const ok = /可用|开放|允许/.test(port25) && !/不可用|阻断/.test(port25);
-      push({ label: '25端口', value: ok ? '可用' : '受限', tone: ok ? 'green' : 'default' });
-    }
+  // Phase 1: Batch all layout reads (clientWidth) before any DOM writes
+  const containerWidth = root.clientWidth || 540;
+  const targets: Array<{ pre: HTMLPreElement; px: number; autoFit: boolean }> = new Array(pres.length);
+  for (let i = 0; i < pres.length; i++) {
+    const pre = pres[i];
+    const cols = Number(pre.dataset.ansiCols || 0);
+    const width = pre.parentElement?.clientWidth || containerWidth;
+    const px = resolveReportAnsiFontSize('auto', cols, Math.max(260, width - 8));
+    targets[i] = { pre, px, autoFit: cols >= 56 };
   }
 
-  return metrics.slice(0, 10);
+  // Phase 2: Batch all style writes
+  for (let i = 0; i < targets.length; i++) {
+    const { pre, px, autoFit } = targets[i];
+    pre.style.setProperty('font-size', `${px}px`, 'important');
+    pre.classList.toggle('is-auto-fit', autoFit);
+  }
 }
 
 function detectReportKind(
@@ -199,18 +164,26 @@ function detectReportKind(
   const allPlain = tabs.map((t) => t.plainText).join('\n');
   const allImgUrls = tabs.flatMap((t) => t.images.map((i) => i.src)).join(' ');
 
-  if (/tcpquality\./i.test(allImgUrls) || /tcpquality\./i.test(postHtml) || (/IPv4回程/.test(allTitles) && /UDP回程|国际互联|单线程测速/.test(allTitles))) {
-    return { kind: 'tcpquality', kindLabel: 'TcpQuality 评测' };
+  if (
+    /tcpquality\./i.test(allImgUrls) ||
+    /tcpquality\./i.test(postHtml) ||
+    (/IPv4回程/.test(allTitles) && /UDP回程|国际互联|单线程测速/.test(allTitles))
+  ) {
+    return { kind: 'tcpquality', kindLabel: 'TcpQuality' };
   }
   const hasHw = /硬件质量体检报告|HardwareQuality/i.test(allPlain);
   const hasIp = /IP质量体检报告|IPQuality/i.test(allPlain);
-  if ((hasHw && hasIp) || /nodequality\.com/i.test(postHtml) || (/基本信息/.test(allTitles) && /IP质量/.test(allTitles) && /回程路由/.test(allTitles))) {
-    return { kind: 'nodequality', kindLabel: 'NodeQuality 评测' };
+  if (
+    (hasHw && hasIp) ||
+    /nodequality\.com/i.test(postHtml) ||
+    (/基本信息/.test(allTitles) && /IP质量/.test(allTitles) && /回程路由/.test(allTitles))
+  ) {
+    return { kind: 'nodequality', kindLabel: 'NodeQuality' };
   }
   if (hasHw) return { kind: 'hardware', kindLabel: 'HardwareQuality' };
   if (hasIp) return { kind: 'ipquality', kindLabel: 'IPQuality' };
   if (/网络质量体检报告|NetQuality/i.test(allPlain)) {
-    return { kind: 'netquality', kindLabel: 'NetQuality 评测' };
+    return { kind: 'netquality', kindLabel: 'NetQuality' };
   }
   return { kind: 'generic', kindLabel: '多标签内容' };
 }
@@ -238,23 +211,51 @@ function extractExternalReportLinks(doc: Document): Array<{ label: string; url: 
   return links.slice(0, 4);
 }
 
+export function isAnsiPreElement(pre: HTMLPreElement): boolean {
+  const codeEl = pre.querySelector<HTMLElement>('code');
+  return Boolean(
+    pre.classList.contains('ns-ansi-pre') ||
+      codeEl?.classList.contains('language-ansi') ||
+      pre.querySelector('[data-ansicode="27"]') ||
+      // eslint-disable-next-line no-control-regex
+      /\x1b\[[0-9;]*m/.test(pre.textContent || '')
+  );
+}
+
+export function getAnsiPlainFromPre(pre: HTMLPreElement): string {
+  const codeEl = pre.querySelector<HTMLElement>('code');
+  const raw = pre.classList.contains('ns-ansi-rendered')
+    ? pre.textContent || ''
+    : codeEl
+      ? extractRawAnsiFromCodeEl(codeEl)
+      : pre.textContent || '';
+  return stripAnsi(raw);
+}
+
 /**
- * Extracts all structured `:::: tabs` groups from rendered post HTML.
+ * Extracts all structured `:::: tabs` groups (and, if none exist, standalone
+ * long ANSI terminal reports) from rendered post HTML.
  * Pure client-side DOMParser call — safe, deterministic, zero side effects.
  */
 export function extractTabGroupsFromHtml(html: string): ReportTabGroup[] {
-  if (!html || (!html.includes('nsk-magic-tabs') && !html.includes('ns-magic-tabs'))) {
-    return [];
-  }
+  if (!html) return [];
+  const maybeTabs = html.includes('nsk-magic-tabs') || html.includes('ns-magic-tabs');
+  const maybeAnsi =
+    html.includes('language-ansi') ||
+    html.includes('data-ansicode') ||
+    html.includes('ns-ansi-pre') ||
+    // eslint-disable-next-line no-control-regex
+    /\x1b\[[0-9;]*m/.test(html);
+
+  if (!maybeTabs && !maybeAnsi) return [];
+
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const wraps = Array.from(doc.querySelectorAll<HTMLElement>('.nsk-magic-tabs, .ns-magic-tabs'));
-    if (wraps.length === 0) return [];
-
     const externalLinks = extractExternalReportLinks(doc);
     const groups: ReportTabGroup[] = [];
 
-    wraps.forEach((wrap, groupIndex) => {
+    const wraps = Array.from(doc.querySelectorAll<HTMLElement>('.nsk-magic-tabs, .ns-magic-tabs'));
+    wraps.forEach((wrap) => {
       const children = Array.from(wrap.children) as HTMLElement[];
       const tabs: ReportTabItem[] = [];
 
@@ -268,34 +269,22 @@ export function extractTabGroupsFromHtml(html: string): ReportTabGroup[] {
         const title = (el.textContent || `标签 ${tabs.length + 1}`).trim();
         const bodyHtml = next.innerHTML;
 
-        // Detect ANSI blocks & extract plain text
         const preEls = Array.from(next.querySelectorAll<HTMLPreElement>('pre'));
         let ansiPlain = '';
         let hasAnsiBlock = false;
         for (const pre of preEls) {
-          const codeEl = pre.querySelector<HTMLElement>('code');
-          const isAnsi = Boolean(
-            pre.classList.contains('ns-ansi-pre') ||
-              codeEl?.classList.contains('language-ansi') ||
-              pre.querySelector('[data-ansicode="27"]') ||
-              // eslint-disable-next-line no-control-regex
-              /\x1b\[[0-9;]*m/.test(pre.textContent || '')
-          );
-          if (isAnsi) {
+          if (isAnsiPreElement(pre)) {
             hasAnsiBlock = true;
-            const raw = pre.classList.contains('ns-ansi-rendered')
-              ? pre.textContent || ''
-              : codeEl
-                ? extractRawAnsiFromCodeEl(codeEl)
-                : pre.textContent || '';
-            ansiPlain += (ansiPlain ? '\n' : '') + stripAnsi(raw);
+            ansiPlain += (ansiPlain ? '\n' : '') + getAnsiPlainFromPre(pre);
           }
         }
 
-        const imgs = Array.from(next.querySelectorAll<HTMLImageElement>('img:not(.sticker)')).map((img) => ({
-          src: img.getAttribute('src') || '',
-          alt: img.getAttribute('alt') || title,
-        })).filter((img) => Boolean(img.src));
+        const imgs = Array.from(next.querySelectorAll<HTMLImageElement>('img:not(.sticker)'))
+          .map((img) => ({
+            src: img.getAttribute('src') || '',
+            alt: img.getAttribute('alt') || title,
+          }))
+          .filter((img) => Boolean(img.src));
 
         const textOnly = (next.textContent || '').trim();
         const kind: ReportTabItem['kind'] =
@@ -314,39 +303,60 @@ export function extractTabGroupsFromHtml(html: string): ReportTabGroup[] {
 
       if (tabs.length === 0) return;
 
-      const combinedPlain = tabs
-        .filter((t) => t.kind === 'ansi')
-        .map((t) => t.plainText)
-        .join('\n\n');
-      const metrics = extractMetricsFromPlainText(combinedPlain);
       const { kind, kindLabel } = detectReportKind(tabs, html);
-
       groups.push({
-        groupIndex,
+        groupIndex: groups.length,
         kind,
         kindLabel,
         tabs,
-        metrics,
         allImages: tabs.every((t) => t.kind === 'image'),
         hasAnsi: tabs.some((t) => t.kind === 'ansi'),
         externalLinks,
       });
     });
 
+    // Fallback: standalone long ANSI terminal reports outside `:::: tabs`
+    if (groups.length === 0 && maybeAnsi) {
+      const standaloneTabs: ReportTabItem[] = [];
+      doc.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
+        if (pre.closest('.nsk-magic-tabs, .ns-magic-tabs')) return;
+        if (!isAnsiPreElement(pre)) return;
+        const plain = getAnsiPlainFromPre(pre);
+        if (plain.split('\n').length < 12) return;
+
+        let title = `终端报告 ${standaloneTabs.length + 1}`;
+        if (/硬件质量体检报告|HardwareQuality/i.test(plain)) title = '硬件质量';
+        else if (/IP质量体检报告|IPQuality/i.test(plain)) title = 'IP质量';
+        else if (/网络质量体检报告|NetQuality/i.test(plain)) title = '网络质量';
+        else if (/NodeQuality/i.test(plain)) title = 'NodeQuality';
+
+        standaloneTabs.push({
+          index: standaloneTabs.length,
+          title,
+          html: pre.outerHTML,
+          kind: 'ansi',
+          plainText: plain,
+          maxLineCols: estimateTerminalCols(plain),
+          images: [],
+        });
+      });
+
+      if (standaloneTabs.length > 0) {
+        const { kind, kindLabel } = detectReportKind(standaloneTabs, html);
+        groups.push({
+          groupIndex: 0,
+          kind,
+          kindLabel: kind === 'generic' ? '终端报告' : kindLabel,
+          tabs: standaloneTabs,
+          allImages: false,
+          hasAnsi: true,
+          externalLinks,
+        });
+      }
+    }
+
     return groups;
   } catch {
     return [];
   }
-}
-
-/**
- * Computes optimal monospace font-size (px) so a terminal block of `cols` columns
- * fits cleanly inside `containerWidthPx` without awkward horizontal scrolling.
- */
-export function computeAutoFitFontSize(cols: number, containerWidthPx: number): number {
-  if (!cols || cols <= 0 || !containerWidthPx || containerWidthPx <= 0) return 13;
-  // Horizontal padding inside .ns-ansi-pre is 18px * 2 = 36px; monospace char advance ~ 0.605 * fontSize
-  const usable = Math.max(240, containerWidthPx - 40);
-  const ideal = usable / (cols * 0.61);
-  return Math.max(10, Math.min(13.5, Math.round(ideal * 10) / 10));
 }

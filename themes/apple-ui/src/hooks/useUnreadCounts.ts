@@ -69,21 +69,30 @@ export function useUnreadCounts({
     });
   }, []);
 
+  const isLoggedIn = Boolean(user?.member_id);
+
   const refreshUnread = useCallback(async () => {
-    if (!user) return;
+    if (!isLoggedIn) return;
     if (refreshInFlightRef.current) return refreshInFlightRef.current;
+    const startedAt = Date.now();
     const p = (async () => {
       const u = await apiUnreadCount();
-      if (u) setUnreadCounts(normalizeCounts(u));
+      // Do not overwrite newer optimistic decrements/clears with a stale in-flight response
+      if (u && lastMutationTsRef.current <= startedAt) {
+        setUnreadCounts(normalizeCounts(u));
+      }
     })().finally(() => {
       refreshInFlightRef.current = null;
     });
     refreshInFlightRef.current = p;
     return p;
-  }, [user]);
+  }, [isLoggedIn]);
 
   useEffect(() => {
-    if (!user || !enabled) return;
+    if (!isLoggedIn || !enabled) {
+      if (!isLoggedIn) setUnreadCounts(EMPTY_COUNTS);
+      return;
+    }
     void refreshUnread();
     const intervalMs = Math.max(45, pollSeconds || 90) * 1000;
     const timer = window.setInterval(() => {
@@ -100,7 +109,7 @@ export function useUnreadCounts({
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisChange);
     };
-  }, [user?.member_id, enabled, pollSeconds, refreshUnread]);
+  }, [user?.member_id, isLoggedIn, enabled, pollSeconds, refreshUnread]);
 
   return {
     unreadCounts,

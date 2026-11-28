@@ -120,10 +120,10 @@ export function buildLevelMilestones(
     list.push({
       level: lv,
       requiredCoin: req,
-      reached: coin >= req,
+      reached: info.coin >= req,
       isCurrent: lv === info.displayLevel,
       isExtended: lv > OFFICIAL_MAX_LEVEL,
-      remaining: Math.max(0, req - coin),
+      remaining: Math.max(0, req - info.coin),
     });
   }
   return list;

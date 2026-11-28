@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  AssetTab,
   MainViewKind,
   NsCategory,
   NsTodayProgress,
@@ -96,7 +97,7 @@ export function getCategoryHref(key: string): string {
   return `/categories/${key}`;
 }
 
-export type AssetTab = 'progress' | 'credit' | 'stardust' | 'fans' | 'board';
+export type { AssetTab } from '../types/nodeseek';
 
 interface TopBarProps {
   activeView: MainViewKind;
@@ -249,11 +250,13 @@ export function TopBar({
       setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
-    setIndicator({
-      left: activeEl.offsetLeft,
-      width: activeEl.offsetWidth,
-      visible: true,
-    });
+    const nextLeft = activeEl.offsetLeft;
+    const nextWidth = activeEl.offsetWidth;
+    setIndicator((prev) =>
+      prev.visible && prev.left === nextLeft && prev.width === nextWidth
+        ? prev
+        : { left: nextLeft, width: nextWidth, visible: true }
+    );
     // Gently keep active pill inside horizontal scroll viewport when user pins many categories
     const pad = 16;
     const itemLeft = activeEl.offsetLeft;
@@ -276,9 +279,15 @@ export function TopBar({
 
   useEffect(() => {
     if (!accountOpen || !user) return;
-    apiTodayProgress().then((p) => {
-      if (p) setProgress(p);
-    });
+    let cancelled = false;
+    apiTodayProgress()
+      .then((p) => {
+        if (!cancelled && p) setProgress(p);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [accountOpen, user?.member_id]);
 
   // Close popovers on Escape

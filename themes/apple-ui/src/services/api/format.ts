@@ -1,5 +1,5 @@
 import type { StickerGroup } from '../../types/nodeseek';
-import { ansiToHtml } from '../../utils/rich-render';
+import { ansiToHtml, escapeHtml } from '../../utils/rich-render';
 
 /* ── Official NodeSeek Stickers ───────────────────────────────────────────── */
 export const STICKER_GROUPS: StickerGroup[] = [
@@ -57,13 +57,7 @@ for (const g of STICKER_GROUPS) {
 }
 
 /* ── Safe Lightweight Markdown Renderer (for previews, DMs, Space readme) ── */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+const SAFE_URL_RX = /^(?:https?:\/\/|\/)/i;
 
 function renderInlineMarkdown(input: string): string {
   if (!input) return '';
@@ -79,11 +73,11 @@ function renderInlineMarkdown(input: string): string {
   // 2. Markdown images: ![alt](url) or ![alt](url "title") — supports URLs with balanced parens or <url>
   const imgTokens: string[] = [];
   text = text.replace(
-    /!\[([^\]]*)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\s*\)/g,
-    (_, alt, angleUrl, normalUrl, title1, title2) => {
+    /!\[([^\]]*)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|&#39;([^&]*)&#39;|'([^']*)'))?\s*\)/g,
+    (_, alt, angleUrl, normalUrl, title1, title2, title3) => {
       const src = (angleUrl || normalUrl || '').trim();
-      if (!src) return _;
-      const title = title1 || title2;
+      if (!src || !SAFE_URL_RX.test(src)) return _;
+      const title = title1 || title2 || title3;
       const titleAttr = title ? ` title="${title}"` : '';
       const idx = imgTokens.length;
       imgTokens.push(`<img src="${src}" alt="${alt || 'image'}"${titleAttr} loading="lazy" class="ns-md-img" />`);
@@ -94,38 +88,37 @@ function renderInlineMarkdown(input: string): string {
   // 3. Markdown links: [label](url) or [label](url "title") — supports nested images like [![alt](img)](href)
   const linkTokens: string[] = [];
   text = text.replace(
-    /\[([^\]]+)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\s*\)/g,
-    (_, label, angleHref, normalHref, title1, title2) => {
+    /\[([^\]]+)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|&#39;([^&]*)&#39;|'([^']*)'))?\s*\)/g,
+    (_, label: string, angleHref, normalHref, title1, title2, title3) => {
       const href = (angleHref || normalHref || '').trim();
-      if (!href) return _;
+      if (!href || !SAFE_URL_RX.test(href)) return _;
       const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
       const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
-      const title = title1 || title2;
+      const title = title1 || title2 || title3;
       const titleAttr = title ? ` title="${title}"` : '';
+      // Style label text BEFORE assembling <a> so URLs containing ** or ~~ are never corrupted
+      const styledLabel = label
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
       const idx = linkTokens.length;
-      linkTokens.push(`<a href="${href}"${target}${titleAttr}>${label}</a>`);
+      linkTokens.push(`<a href="${href}"${target}${titleAttr}>${styledLabel}</a>`);
       return `@@MDLINK_${idx}@@`;
     }
   );
 
   // 4. Autolink bare URLs (safe because images and markdown links are already tokenized)
   text = text.replace(
-    /(^|[\s(>：:])(https?:\/\/[^\s<)"]+)/g,
+    /(^|[\s(>：:])(https?:\/\/[^\s<)"']+)/g,
     '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>'
   );
 
-  // 5. Bold / Strikethrough / Italic (restore link tokens before styling? No, style text first, then restore links & images)
+  // 5. Bold / Strikethrough / Italic
   text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
   text = text.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
 
-  // Restore links, images, and inline code (links may contain @@MDIMG_ or @@INLINECODE_ or **bold**)
-  text = text.replace(/@@MDLINK_(\d+)@@/g, (_, idx) => {
-    let html = linkTokens[Number(idx)] || '';
-    html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
-    return html;
-  });
+  // Restore links, images, and inline code
+  text = text.replace(/@@MDLINK_(\d+)@@/g, (_, idx) => linkTokens[Number(idx)] || '');
   text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
   text = text.replace(/@@INLINECODE_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)] || '');
 
@@ -314,19 +307,29 @@ function renderMarkdownSegment(md: string): string {
 export function renderBasicMarkdown(md: string): string {
   if (!md) return '';
   const normalized = md.replace(/\r\n/g, '\n');
+
+  // Protect top-level fenced code blocks before parsing :::: tabs so examples inside ``` fences stay intact
+  const protectedFences: string[] = [];
+  const withFenceGuards = normalized.replace(/```[\w-]*[ \t]*\n[\s\S]*?```/g, (block) => {
+    const idx = protectedFences.length;
+    protectedFences.push(block);
+    return `@@RAWFENCE_${idx}@@`;
+  });
+
   const tabBlocks: string[] = [];
 
   // Support NodeSeek's `:::: tabs` / `::: tab-item Title` ... `:::` ... `::::` syntax (used by NodeQuality!)
-  const withTabPlaceholders = normalized.replace(
+  const withTabPlaceholders = withFenceGuards.replace(
     /^::::\s*tabs[ \t]*\n([\s\S]*?)^::::[ \t]*$/gm,
     (_, inner: string) => {
+      const restoredInner = inner.replace(/@@RAWFENCE_(\d+)@@/g, (__, i) => protectedFences[Number(i)] || '');
       const items: Array<{ title: string; body: string }> = [];
       const itemRx = /^:::\s*tab-item[ \t]+([^\n]+)\n([\s\S]*?)^:::[ \t]*$/gm;
       let m: RegExpExecArray | null;
-      while ((m = itemRx.exec(inner)) !== null) {
+      while ((m = itemRx.exec(restoredInner)) !== null) {
         items.push({ title: m[1].trim(), body: m[2].trim() });
       }
-      if (items.length === 0) return inner;
+      if (items.length === 0) return restoredInner;
       const idx = tabBlocks.length;
       const html = `<div class="nsk-magic-tabs">${items
         .map(
@@ -339,7 +342,12 @@ export function renderBasicMarkdown(md: string): string {
     }
   );
 
-  let rendered = renderMarkdownSegment(withTabPlaceholders);
+  const restoredFences = withTabPlaceholders.replace(
+    /@@RAWFENCE_(\d+)@@/g,
+    (_, idx) => protectedFences[Number(idx)] || ''
+  );
+
+  let rendered = renderMarkdownSegment(restoredFences);
   rendered = rendered.replace(/@@TABBLOCK_(\d+)@@/g, (_, idx) => tabBlocks[Number(idx)] || '');
   return rendered;
 }

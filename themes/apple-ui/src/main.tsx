@@ -40,6 +40,8 @@ const SHELL_PATH_PREFIXES = [
 
 const PREPAINT_STYLE_ID = 'ns-apple-prepaint-css';
 let prepaintFailsafeTimer: number | null = null;
+let prepaintObserver: MutationObserver | null = null;
+let revealRafId: number | null = null;
 let detectedTier3Kind: 'setting' | 'invite' | 'lucky' | 'other' | null = null;
 
 function resolveThemeSync(mode: 'auto' | 'light' | 'dark'): 'light' | 'dark' {
@@ -75,6 +77,14 @@ function clearPrePaint(stripAllClasses = false): void {
   if (prepaintFailsafeTimer !== null) {
     window.clearTimeout(prepaintFailsafeTimer);
     prepaintFailsafeTimer = null;
+  }
+  if (prepaintObserver !== null) {
+    prepaintObserver.disconnect();
+    prepaintObserver = null;
+  }
+  if (revealRafId !== null) {
+    cancelAnimationFrame(revealRafId);
+    revealRafId = null;
   }
   const html = document.documentElement;
   html.classList.remove('ns-apple-prepaint');
@@ -173,8 +183,12 @@ function installPrePaintGuard(): void {
 
   if (!applyToHtml()) {
     const mo = new MutationObserver(() => {
-      if (applyToHtml()) mo.disconnect();
+      if (applyToHtml()) {
+        mo.disconnect();
+        if (prepaintObserver === mo) prepaintObserver = null;
+      }
     });
+    prepaintObserver = mo;
     mo.observe(document, { childList: true });
   }
 }
@@ -215,7 +229,10 @@ function revealWhenReady(): void {
   if (!html.classList.contains('ns-apple-prepaint')) return;
 
   if (!html.classList.contains('ns-apple-tier3')) {
-    requestAnimationFrame(() => clearPrePaint(false));
+    revealRafId = requestAnimationFrame(() => {
+      revealRafId = null;
+      clearPrePaint(false);
+    });
     return;
   }
 
@@ -229,12 +246,15 @@ function revealWhenReady(): void {
   const start = performance.now();
   const poll = () => {
     if (isTier3ContentReady() || performance.now() - start >= 240) {
-      requestAnimationFrame(() => clearPrePaint(false));
+      revealRafId = requestAnimationFrame(() => {
+        revealRafId = null;
+        clearPrePaint(false);
+      });
       return;
     }
-    requestAnimationFrame(poll);
+    revealRafId = requestAnimationFrame(poll);
   };
-  requestAnimationFrame(poll);
+  revealRafId = requestAnimationFrame(poll);
 }
 
 function bootstrap(): void {

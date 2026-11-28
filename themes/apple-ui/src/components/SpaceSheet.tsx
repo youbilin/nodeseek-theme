@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
+  AssetTab,
   NsSpaceCollectionItem,
   NsSpaceCommentItem,
   NsSpaceDiscussionItem,
@@ -7,7 +8,6 @@ import type {
   NsUser,
   SpaceTab,
 } from '../types/nodeseek';
-import type { AssetTab } from './TopBar';
 import {
   apiToggleFollow,
   apiUserCollections,
@@ -155,6 +155,7 @@ export function SpaceSheet({
 
   useEffect(() => {
     if (!uid) return;
+    if (tab === 'collections' && !isMe) return;
     const key = `${uid}:${tab}:${page}`;
     const reqId = ++listReqIdRef.current;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -267,9 +268,12 @@ export function SpaceSheet({
     }
   };
 
-  const joinDays = activeProfile?.created_at
-    ? Math.max(1, Math.ceil((Date.now() - Date.parse(activeProfile.created_at)) / 86_400_000))
-    : null;
+  const joinDays = useMemo(() => {
+    if (!activeProfile?.created_at) return null;
+    const ts = Date.parse(activeProfile.created_at);
+    if (!Number.isFinite(ts)) return null;
+    return Math.max(1, Math.ceil((Date.now() - ts) / 86_400_000));
+  }, [activeProfile?.created_at]);
 
   const profileLevel = useMemo(
     () =>
@@ -315,6 +319,7 @@ export function SpaceSheet({
               rel="noopener noreferrer"
               class="ns-icon-btn"
               title="在新标签打开原主页"
+              aria-label="在新标签打开原主页"
             >
               <IconExternal size={15} />
             </a>

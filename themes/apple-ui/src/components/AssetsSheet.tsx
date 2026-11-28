@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
+  AssetTab,
   NsAttendanceBoardRow,
   NsCreditRow,
   NsFanMember,
@@ -7,7 +8,6 @@ import type {
   NsTodayProgress,
   NsUser,
 } from '../types/nodeseek';
-import type { AssetTab } from './TopBar';
 import {
   apiAttendance,
   apiAttendanceBoard,
@@ -63,10 +63,31 @@ export function AssetsSheet({
   const [fans, setFans] = useState<NsFanMember[]>([]);
   const [board, setBoard] = useState<NsAttendanceBoardRow[]>([]);
   const [boardPage, setBoardPage] = useState(1);
+  const [boardPageSize, setBoardPageSize] = useState(20);
+  const [checkingIn, setCheckingIn] = useState(false);
   const [checkedInToday, setCheckedInToday] = useState(() => hasCheckedInToday(user?.member_id));
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
+
+  const handleCheckIn = async (random: boolean) => {
+    if (!user || checkingIn) return;
+    setCheckingIn(true);
+    try {
+      const res = await apiAttendance(random);
+      onToast(res.message || '签到完成', res.success ? 'success' : 'default');
+      if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
+        markCheckedInToday(user.member_id);
+        setCheckedInToday(true);
+      }
+      if (typeof res.current === 'number') onUpdateUser({ coin: res.current });
+      else if (res.success && typeof res.gain === 'number') onUpdateUser({ coin: user.coin + res.gain });
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : '签到失败', 'error');
+    } finally {
+      setCheckingIn(false);
+    }
+  };
 
   useEffect(() => {
     setCheckedInToday(hasCheckedInToday(user?.member_id));
@@ -115,6 +136,7 @@ export function AssetsSheet({
         const data = await apiAttendanceBoard(boardPage);
         if (reqId !== reqIdRef.current) return;
         setBoard(data);
+        if (boardPage === 1 && data.length > 0) setBoardPageSize(data.length);
       }
       if (reqId === reqIdRef.current) setLoadedKey(key);
     } catch (e) {
@@ -251,33 +273,17 @@ export function AssetsSheet({
                   <button
                     type="button"
                     class={`ns-btn ${checkedInToday ? 'ns-btn-secondary' : 'ns-btn-primary'} ns-btn-sm`}
-                    onClick={async () => {
-                      const res = await apiAttendance(true);
-                      onToast(res.message || '签到完成', res.success ? 'success' : 'default');
-                      if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
-                        markCheckedInToday(user.member_id);
-                        setCheckedInToday(true);
-                      }
-                      if (typeof res.current === 'number') onUpdateUser({ coin: res.current });
-                      else if (res.success && typeof res.gain === 'number') onUpdateUser({ coin: user.coin + res.gain });
-                    }}
+                    disabled={checkingIn}
+                    onClick={() => void handleCheckIn(true)}
                   >
                     {checkedInToday ? <IconCheck size={14} /> : <IconFlame size={14} />}
-                    <span>{checkedInToday ? '今日已签 · 再次确认' : '随机签到'}</span>
+                    <span>{checkingIn ? '签到中…' : checkedInToday ? '今日已签 · 再次确认' : '随机签到'}</span>
                   </button>
                   <button
                     type="button"
                     class="ns-btn ns-btn-secondary ns-btn-sm"
-                    onClick={async () => {
-                      const res = await apiAttendance(false);
-                      onToast(res.message || '签到完成', res.success ? 'success' : 'default');
-                      if (res.success || (res.message && /已.*签|重复|completed|already/i.test(res.message))) {
-                        markCheckedInToday(user.member_id);
-                        setCheckedInToday(true);
-                      }
-                      if (typeof res.current === 'number') onUpdateUser({ coin: res.current });
-                      else if (res.success && typeof res.gain === 'number') onUpdateUser({ coin: user.coin + res.gain });
-                    }}
+                    disabled={checkingIn}
+                    onClick={() => void handleCheckIn(false)}
                   >
                     <span>固定 +5 鸡腿</span>
                   </button>
@@ -528,7 +534,7 @@ export function AssetsSheet({
                   <div class="ns-empty">暂无签到排行数据</div>
                 ) : (
                   board.map((row, idx) => {
-                    const rankNo = (boardPage - 1) * board.length + idx + 1;
+                    const rankNo = (boardPage - 1) * boardPageSize + idx + 1;
                     return (
                       <div
                         key={row.id || idx}

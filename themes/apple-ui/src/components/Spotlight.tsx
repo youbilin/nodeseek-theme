@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type {
   AppleUiSettings,
+  AssetTab,
   MainViewKind,
   NsCategory,
   NsHotPostItem,
@@ -11,7 +12,7 @@ import type {
   SpaceTab,
   ThemeMode,
 } from '../types/nodeseek';
-import type { AssetTab } from './TopBar';
+import { DEFAULT_CATEGORIES, getCategoryHref } from './TopBar';
 import {
   apiAttendance,
   apiSearchMembers,
@@ -134,24 +135,7 @@ export function Spotlight({
   const backdropMouseDownRef = useRef(false);
 
   const searchableCats = useMemo(() => {
-    const base =
-      categories.length > 0
-        ? categories
-        : [
-            { key: 'daily', cn_text: '日常' },
-            { key: 'tech', cn_text: '技术' },
-            { key: 'info', cn_text: '情报' },
-            { key: 'review', cn_text: '测评' },
-            { key: 'trade', cn_text: '交易' },
-            { key: 'carpool', cn_text: '拼车' },
-            { key: 'promotion', cn_text: '推广' },
-            { key: 'life', cn_text: '生活' },
-            { key: 'dev', cn_text: 'Dev' },
-            { key: 'photo-share', cn_text: '贴图' },
-            { key: 'expose', cn_text: '曝光' },
-            { key: 'inside', cn_text: '内版' },
-            { key: 'sandbox', cn_text: '沙盒' },
-          ];
+    const base = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
     const visible = base.filter((c) => !c.adminOnly || user?.isAdmin);
     return [{ key: 'all', cn_text: '全站' }, ...visible];
   }, [categories, user?.isAdmin]);
@@ -174,7 +158,8 @@ export function Spotlight({
     setScopeCat(validInit);
     setMembers([]);
     setActiveIdx(0);
-    setTimeout(() => inputRef.current?.focus(), 20);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(t);
   }, [open, initialSearchCategory]);
 
   useEffect(() => {
@@ -187,10 +172,14 @@ export function Spotlight({
     let cancelled = false;
     const t = setTimeout(async () => {
       setSearchingUsers(true);
-      const list = await apiSearchMembers(q);
-      if (cancelled) return;
-      setMembers(list);
-      setSearchingUsers(false);
+      try {
+        const list = await apiSearchMembers(q);
+        if (!cancelled) setMembers(list);
+      } catch {
+        if (!cancelled) setMembers([]);
+      } finally {
+        if (!cancelled) setSearchingUsers(false);
+      }
     }, 320);
     return () => {
       cancelled = true;
@@ -239,8 +228,11 @@ export function Spotlight({
     if (!trimmed) return [] as Array<{ post: SearchablePost; ranges: HighlightRange[]; score: number }>;
     const hits: Array<{ post: SearchablePost; ranges: HighlightRange[]; score: number }> = [];
     for (const post of localPostPool) {
-      if (scopeCat !== 'all' && post.categoryKey && post.categoryKey !== scopeCat) {
-        continue;
+      if (scopeCat !== 'all') {
+        const matchesScope = post.categoryKey
+          ? post.categoryKey === scopeCat
+          : post.categoryName === scopeCatLabel;
+        if (!matchesScope) continue;
       }
       const m = fuzzyMatchMultiField(
         [
@@ -645,6 +637,14 @@ export function Spotlight({
     onOpenSpace,
   ]);
 
+  const actionIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < flatActions.length; i++) {
+      map.set(flatActions[i].key, i);
+    }
+    return map;
+  }, [flatActions]);
+
   useEffect(() => {
     setActiveIdx(0);
   }, [trimmed, open]);
@@ -662,16 +662,7 @@ export function Spotlight({
   const handleCatClick = (key: string) => {
     onClose();
     if (isTier3) {
-      location.href =
-        key === 'all'
-          ? '/'
-          : key === 'hot'
-            ? '/#hot'
-            : key === 'lottery'
-              ? '/#lottery'
-              : key === 'award'
-                ? '/award'
-                : `/categories/${key}`;
+      location.href = getCategoryHref(key);
     } else {
       onSelectCategory(key);
     }
@@ -756,7 +747,7 @@ export function Spotlight({
               </div>
               {fuzzyPostHits.map(({ post, ranges }) => {
                 const key = `post:${post.postId}`;
-                const idx = flatActions.findIndex((a) => a.key === key);
+                const idx = actionIndexMap.get(key) ?? -1;
                 return (
                   <button
                     key={key}
@@ -796,7 +787,7 @@ export function Spotlight({
                 data-spot-key="search:posts"
                 class={`ns-menu-item${activeKey === 'search:posts' ? ' is-active' : ''}`}
                 onMouseEnter={() => {
-                  const idx = flatActions.findIndex((a) => a.key === 'search:posts');
+                  const idx = actionIndexMap.get('search:posts') ?? -1;
                   if (idx >= 0) setActiveIdx(idx);
                 }}
                 onClick={() => {
@@ -819,7 +810,7 @@ export function Spotlight({
                 data-spot-key="search:members"
                 class={`ns-menu-item${activeKey === 'search:members' ? ' is-active' : ''}`}
                 onMouseEnter={() => {
-                  const idx = flatActions.findIndex((a) => a.key === 'search:members');
+                  const idx = actionIndexMap.get('search:members') ?? -1;
                   if (idx >= 0) setActiveIdx(idx);
                 }}
                 onClick={() => {
@@ -844,7 +835,7 @@ export function Spotlight({
                 rel="noopener noreferrer"
                 class={`ns-menu-item${activeKey === 'search:google' ? ' is-active' : ''}`}
                 onMouseEnter={() => {
-                  const idx = flatActions.findIndex((a) => a.key === 'search:google');
+                  const idx = actionIndexMap.get('search:google') ?? -1;
                   if (idx >= 0) setActiveIdx(idx);
                 }}
                 onClick={onClose}
@@ -874,7 +865,7 @@ export function Spotlight({
               </div>
               {recentHistory.map((h) => {
                 const key = `hist:${h.postId}`;
-                const idx = flatActions.findIndex((a) => a.key === key);
+                const idx = actionIndexMap.get(key) ?? -1;
                 return (
                   <button
                     key={key}
@@ -909,7 +900,7 @@ export function Spotlight({
               </div>
               {members.map((m) => {
                 const key = `member:${m.uid}`;
-                const idx = flatActions.findIndex((a) => a.key === key);
+                const idx = actionIndexMap.get(key) ?? -1;
                 return (
                   <button
                     key={key}
@@ -960,7 +951,7 @@ export function Spotlight({
               <div class="ns-spotlight-group-label">功能入口与快捷命令</div>
               {commands.map((cmd) => {
                 const key = `cmd:${cmd.id}`;
-                const idx = flatActions.findIndex((a) => a.key === key);
+                const idx = actionIndexMap.get(key) ?? -1;
                 return (
                   <button
                     key={key}

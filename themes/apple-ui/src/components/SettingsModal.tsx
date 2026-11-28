@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AppleUiSettings, ExportMdMode, KeywordFilterRule, NsCategory, ThemeMode } from '../types/nodeseek';
+import type {
+  AppleUiSettings,
+  ExportMdMode,
+  KeywordFilterRule,
+  NsCategory,
+  ThemeMode,
+} from '../types/nodeseek';
 import { DEFAULT_PRIMARY_NAV_KEYS, DEFAULT_SETTINGS } from '../services/storage';
 import { fetchNodeImageApiKey } from '../services/nodeimage';
+import { REPORT_DOCK_WIDTH_OPTIONS, REPORT_RENDER_SIZE_OPTIONS } from '../utils/report-tabs';
 import { getAllNavCategoryOptions } from './TopBar';
 import {
   IconChevronLeft,
@@ -14,7 +21,7 @@ import {
 
 interface SettingsModalProps {
   open: boolean;
-  initialSection?: 'general' | 'nav';
+  initialSection?: 'general' | 'nav' | 'report';
   categories: NsCategory[];
   isAdmin?: boolean;
   settings: AppleUiSettings;
@@ -61,8 +68,10 @@ export function SettingsModal({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [highlightNav, setHighlightNav] = useState(false);
+  const [highlightReport, setHighlightReport] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const navSectionRef = useRef<HTMLElement>(null);
+  const reportSectionRef = useRef<HTMLElement>(null);
   const backdropMouseDownRef = useRef(false);
 
   const allNavOptions = useMemo(
@@ -95,15 +104,33 @@ export function SettingsModal({
   }, [pinnedKeys]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHighlightNav(false);
+      setHighlightReport(false);
+      return;
+    }
     if (initialSection === 'nav') {
-      setTimeout(() => {
+      const scrollTimer = window.setTimeout(() => {
         if (bodyRef.current) bodyRef.current.scrollTop = 0;
         navSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 20);
       setHighlightNav(true);
-      const t = setTimeout(() => setHighlightNav(false), 1100);
-      return () => clearTimeout(t);
+      const t = window.setTimeout(() => setHighlightNav(false), 1100);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(t);
+      };
+    }
+    if (initialSection === 'report') {
+      const scrollTimer = window.setTimeout(() => {
+        reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 20);
+      setHighlightReport(true);
+      const t = window.setTimeout(() => setHighlightReport(false), 1100);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(t);
+      };
     }
   }, [open, initialSection]);
 
@@ -728,17 +755,6 @@ export function SettingsModal({
               </div>
               <div class="ns-setting-row">
                 <div>
-                  <div class="ns-setting-label">测评多标签自动左侧分屏对照</div>
-                  <div class="ns-setting-desc">打开含 NodeQuality / TcpQuality 等多标签帖子时，宽屏下自动在左侧展开报告工作台，边看测评边刷评论（快捷键 T）</div>
-                </div>
-                <Switch
-                  on={settings.autoSplitReportTabs}
-                  label="测评多标签自动左侧分屏对照"
-                  onToggle={() => onUpdateSettings({ autoSplitReportTabs: !settings.autoSplitReportTabs })}
-                />
-              </div>
-              <div class="ns-setting-row">
-                <div>
                   <div class="ns-setting-label">自动折叠超长代码块</div>
                   <div class="ns-setting-desc">对超过 18 行的 YABS / 融合怪等测速报告默认折叠，点击展开</div>
                 </div>
@@ -786,6 +802,73 @@ export function SettingsModal({
                 >
                   清空历史
                 </button>
+              </div>
+            </div>
+          </section>
+
+          {/* 5.5 多标签与 NodeQuality 报告展示 */}
+          <section ref={reportSectionRef} class={highlightReport ? 'ns-section-flash' : undefined}>
+            <h3 class="ns-settings-section-title">多标签与 NodeQuality 报告</h3>
+            <div class="ns-settings-group">
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">自动在左侧展开多标签 / NodeQuality 报告</div>
+                  <div class="ns-setting-desc">
+                    宽屏下打开含多标签或 NodeQuality 报告的帖子时，自动在左侧展开对照，边看内容边刷评论（快捷键 T）
+                  </div>
+                </div>
+                <Switch
+                  on={settings.autoSplitReportTabs}
+                  label="自动在左侧展开多标签报告"
+                  onToggle={() => onUpdateSettings({ autoSplitReportTabs: !settings.autoSplitReportTabs })}
+                />
+              </div>
+
+              <div class="ns-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
+                <div>
+                  <div class="ns-setting-label">内容渲染大小</div>
+                  <div class="ns-setting-desc">
+                    控制多标签与终端报告的文字、行距及图片高度，解决太大要频繁下滑或太小看不清的问题（同步应用于左侧展开与帖内卡片）
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {REPORT_RENDER_SIZE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      class={`ns-chip-btn${settings.reportRenderSize === opt.id ? ' is-active' : ''}`}
+                      onClick={() => onUpdateSettings({ reportRenderSize: opt.id })}
+                      title={opt.desc}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div class="ns-setting-desc">
+                  当前：
+                  {REPORT_RENDER_SIZE_OPTIONS.find((o) => o.id === settings.reportRenderSize)?.desc ||
+                    '按面板宽度自动缩放'}
+                </div>
+              </div>
+
+              <div class="ns-setting-row" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <div class="ns-setting-label">左侧展开面板宽度</div>
+                  <div class="ns-setting-desc">调整宽屏下左侧报告面板与右侧评论区的占比</div>
+                </div>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {REPORT_DOCK_WIDTH_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      class={`ns-chip-btn${settings.reportDockWidth === opt.id ? ' is-active' : ''}`}
+                      onClick={() => onUpdateSettings({ reportDockWidth: opt.id })}
+                      title={opt.desc}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>
@@ -838,6 +921,7 @@ export function SettingsModal({
               <div><span class="ns-kbd">[</span> / <span class="ns-kbd">]</span> 抽屉内切换上 / 下一篇</div>
               <div><span class="ns-kbd">S</span> 帖子内一键保存为 .md</div>
               <div><span class="ns-kbd">W</span> 切换抽屉宽屏阅读模式</div>
+              <div><span class="ns-kbd">T</span> / <span class="ns-kbd">1–9</span> 左侧展开多标签 / 切标签</div>
               <div><span class="ns-kbd">Enter</span> 打开选中帖子抽屉</div>
               <div><span class="ns-kbd">Esc</span> 关闭当前抽屉 / 浮窗</div>
               <div><span class="ns-kbd">Alt+Shift+O</span> 一键切换原版 / 新版</div>

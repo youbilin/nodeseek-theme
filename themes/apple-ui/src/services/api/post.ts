@@ -29,6 +29,8 @@ export function extractVoteIdsFromHtml(html: string): number[] {
   return ids;
 }
 
+const MD_VOTE_RX = /nsapp:\/\/vote\?[^\s)"']*id=(\d+)/gi;
+
 export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | null): NsPostDetail | null {
   const pd = config?.postData;
   if (!pd) return null;
@@ -58,27 +60,19 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
     }
   });
 
-  for (const c of pd.comments || []) {
-    const mdRx = /nsapp:\/\/vote\?[^\s)"']*id=(\d+)/gi;
+  const rawComments = pd.comments || [];
+  const comments: NsCommentItem[] = new Array(rawComments.length);
+  for (let i = 0; i < rawComments.length; i++) {
+    const c = rawComments[i];
+    MD_VOTE_RX.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = mdRx.exec(c.markdown || '')) !== null) {
+    while ((m = MD_VOTE_RX.exec(c.markdown || '')) !== null) {
       const id = parseInt(m[1], 10);
       if (id && !seenVotes.has(id)) {
         seenVotes.add(id);
         voteIds.push(id);
       }
     }
-  }
-
-  const comments: NsCommentItem[] = (pd.comments || []).map((c) => ({
-    ...c,
-    html:
-      htmlByCommentId.get(c.commentId) ??
-      htmlByFloor.get(c.floorIndex) ??
-      renderBasicMarkdown(c.markdown || ''),
-  }));
-
-  for (const c of pd.comments || []) {
     if (c.poster?.uid && c.poster.roles && c.poster.roles.length > 0) {
       seedUserBadge({
         uid: c.poster.uid,
@@ -86,6 +80,13 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
         roles: c.poster.roles,
       });
     }
+    comments[i] = {
+      ...c,
+      html:
+        htmlByCommentId.get(c.commentId) ??
+        htmlByFloor.get(c.floorIndex) ??
+        renderBasicMarkdown(c.markdown || ''),
+    };
   }
 
   const hasVote = voteIds.length > 0 || Boolean(doc.querySelector('.vote-wrapper, [data-vote-id], .nsk-vote'));
@@ -155,7 +156,7 @@ export async function fetchPostPage(
       cacheSet(cacheKey, parsed, 45_000);
       return parsed;
     },
-    force ? signal || new AbortController().signal : signal
+    { signal, bypass: force }
   );
 }
 
@@ -239,11 +240,19 @@ export async function apiToggleCollection(
   postId: number,
   collected: boolean
 ): Promise<{ success: boolean; message?: string; postCollectionCount?: number }> {
-  return fetchJson('/api/statistics/collection', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ postId, action: collected ? 'remove' : 'add' }),
-  });
+  const res = await fetchJson<{ success: boolean; message?: string; postCollectionCount?: number }>(
+    '/api/statistics/collection',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ postId, action: collected ? 'remove' : 'add' }),
+    }
+  );
+  if (res.success) {
+    invalidateCache(`post:${postId}:`);
+    invalidateCache('space:col:');
+  }
+  return res;
 }
 
 export async function apiPinComment(
@@ -251,26 +260,32 @@ export async function apiPinComment(
   commentId: number,
   pined: boolean
 ): Promise<{ success: boolean; message?: string }> {
-  return fetchJson('/api/content/pin-comment', {
+  const res = await fetchJson<{ success: boolean; message?: string }>('/api/content/pin-comment', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ postId, commentId, action: pined ? 'remove' : 'add' }),
   });
+  if (res.success) invalidateCache(`post:${postId}:`);
+  return res;
 }
 
 export async function apiNewComment(
   postId: number,
   content: string
 ): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
-  invalidateCache(`post:${postId}:`);
-  return fetchJson('/api/content/new-comment', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'csrf-token': generateCsrfToken(16),
-    },
-    body: JSON.stringify({ content, mode: 'new-comment', postId }),
-  });
+  const res = await fetchJson<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }>(
+    '/api/content/new-comment',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'csrf-token': generateCsrfToken(16),
+      },
+      body: JSON.stringify({ content, mode: 'new-comment', postId }),
+    }
+  );
+  if (res.success) invalidateCache(`post:${postId}:`);
+  return res;
 }
 
 export async function apiNewDiscussion(payload: {
@@ -279,15 +294,19 @@ export async function apiNewDiscussion(payload: {
   category: string;
   rank: number;
 }): Promise<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }> {
-  invalidateCache('feed:');
-  return fetchJson('/api/content/new-discussion', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'csrf-token': generateCsrfToken(16),
-    },
-    body: JSON.stringify({ ...payload, mode: 'new-discussion' }),
-  });
+  const res = await fetchJson<{ success: boolean; message?: string; redirect?: string; redirectHash?: string }>(
+    '/api/content/new-discussion',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'csrf-token': generateCsrfToken(16),
+      },
+      body: JSON.stringify({ ...payload, mode: 'new-discussion' }),
+    }
+  );
+  if (res.success) invalidateCache('feed:');
+  return res;
 }
 
 export async function apiEditDiscussion(payload: {
@@ -296,8 +315,7 @@ export async function apiEditDiscussion(payload: {
   content: string;
   rank: number;
 }): Promise<{ success: boolean; message?: string }> {
-  invalidateCache(`post:${payload.postId}:`);
-  return fetchJson('/api/content/edit-discussion', {
+  const res = await fetchJson<{ success: boolean; message?: string }>('/api/content/edit-discussion', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -305,6 +323,8 @@ export async function apiEditDiscussion(payload: {
     },
     body: JSON.stringify({ ...payload, mode: 'edit-discussion' }),
   });
+  if (res.success) invalidateCache(`post:${payload.postId}:`);
+  return res;
 }
 
 export async function apiEditComment(payload: {
@@ -312,8 +332,7 @@ export async function apiEditComment(payload: {
   content: string;
   postId: number;
 }): Promise<{ success: boolean; message?: string }> {
-  invalidateCache(`post:${payload.postId}:`);
-  return fetchJson('/api/content/edit-comment', {
+  const res = await fetchJson<{ success: boolean; message?: string }>('/api/content/edit-comment', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -321,4 +340,6 @@ export async function apiEditComment(payload: {
     },
     body: JSON.stringify({ commentId: payload.commentId, content: payload.content, mode: 'edit-comment' }),
   });
+  if (res.success) invalidateCache(`post:${payload.postId}:`);
+  return res;
 }

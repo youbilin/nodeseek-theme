@@ -15,7 +15,19 @@ import type {
   NsTodayProgress,
 } from '../../types/nodeseek';
 import { seedFromSpaceProfile, seedUserBadge } from '../user-badges';
-import { cacheGet, cacheSet, dedupeInflight, fetchDoc, fetchJson } from './client';
+import { cacheGet, cacheSet, dedupeInflight, fetchDoc, fetchJson, invalidateCache } from './client';
+
+function toFiniteNumber(val: unknown): number | undefined {
+  if (val === undefined || val === null || val === '') return undefined;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+// Capture the initial SSR member search query once so SPA searches never return stale SSR DOM cards
+const INITIAL_SSR_MEMBER_QUERY =
+  typeof location !== 'undefined' && location.pathname.startsWith('/member')
+    ? (new URLSearchParams(location.search).get('q') || '').trim().toLowerCase()
+    : '';
 
 /* ── User Space, Profile & Content Lists ──────────────────────────────────── */
 export function peekCachedUserInfo(uid: number): NsSpaceProfile | null {
@@ -41,7 +53,7 @@ export async function apiUserInfo(uid: number, force = false): Promise<NsSpacePr
       }
       return p || null;
     },
-    force ? new AbortController().signal : undefined
+    { bypass: force }
   );
 }
 
@@ -59,12 +71,18 @@ export async function apiUserDiscussions(
     const cached = cacheGet<NsSpaceDiscussionItem[]>(key);
     if (cached) return cached;
   }
-  const res = await fetchJson<{ success: boolean; discussions?: NsSpaceDiscussionItem[] }>(
-    `/api/content/list-discussions?uid=${uid}&page=${page}`
+  return dedupeInflight(
+    key,
+    async () => {
+      const res = await fetchJson<{ success: boolean; discussions?: NsSpaceDiscussionItem[] }>(
+        `/api/content/list-discussions?uid=${uid}&page=${page}`
+      );
+      const list = res.discussions || [];
+      cacheSet(key, list, 60_000);
+      return list;
+    },
+    { bypass: force }
   );
-  const list = res.discussions || [];
-  cacheSet(key, list, 60_000);
-  return list;
 }
 
 export function peekCachedUserComments(uid: number, page = 1): NsSpaceCommentItem[] | null {
@@ -81,12 +99,18 @@ export async function apiUserComments(
     const cached = cacheGet<NsSpaceCommentItem[]>(key);
     if (cached) return cached;
   }
-  const res = await fetchJson<{ success: boolean; comments?: NsSpaceCommentItem[] }>(
-    `/api/content/list-comments?uid=${uid}&page=${page}`
+  return dedupeInflight(
+    key,
+    async () => {
+      const res = await fetchJson<{ success: boolean; comments?: NsSpaceCommentItem[] }>(
+        `/api/content/list-comments?uid=${uid}&page=${page}`
+      );
+      const list = res.comments || [];
+      cacheSet(key, list, 60_000);
+      return list;
+    },
+    { bypass: force }
   );
-  const list = res.comments || [];
-  cacheSet(key, list, 60_000);
-  return list;
 }
 
 export function peekCachedUserCollections(page = 1): NsSpaceCollectionItem[] | null {
@@ -99,12 +123,18 @@ export async function apiUserCollections(page = 1, force = false): Promise<NsSpa
     const cached = cacheGet<NsSpaceCollectionItem[]>(key);
     if (cached) return cached;
   }
-  const res = await fetchJson<{ success: boolean; collections?: NsSpaceCollectionItem[] }>(
-    `/api/statistics/list-collection?page=${page}`
+  return dedupeInflight(
+    key,
+    async () => {
+      const res = await fetchJson<{ success: boolean; collections?: NsSpaceCollectionItem[] }>(
+        `/api/statistics/list-collection?page=${page}`
+      );
+      const list = res.collections || [];
+      cacheSet(key, list, 60_000);
+      return list;
+    },
+    { bypass: force }
   );
-  const list = res.collections || [];
-  cacheSet(key, list, 60_000);
-  return list;
 }
 
 /* ── Follow, Progress, Attendance, Credit, Stardust, Blocklist ────────────── */
@@ -112,11 +142,16 @@ export async function apiToggleFollow(
   uid: number,
   currentlyFollowed: boolean
 ): Promise<{ success: boolean; message?: string }> {
-  return fetchJson(currentlyFollowed ? '/api/fans/del' : '/api/fans/add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ followed_member_id: uid }),
-  });
+  const res = await fetchJson<{ success: boolean; message?: string }>(
+    currentlyFollowed ? '/api/fans/del' : '/api/fans/add',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ followed_member_id: uid }),
+    }
+  );
+  if (res.success) invalidateCache(`space:profile:${uid}`);
+  return res;
 }
 
 export async function apiTodayProgress(): Promise<NsTodayProgress | null> {
@@ -177,20 +212,19 @@ export async function apiStardustList(memberId: number): Promise<NsStardustRow[]
   const arr = res.records || res.data || res.list || [];
   return arr.map((r, i) => {
     const type = typeof r.type === 'string' ? r.type : '';
-    const amount = Number(r.diff ?? r.amount ?? r.change ?? r.delta ?? 0);
-    const balance =
-      r.result !== undefined ? Number(r.result) : r.balance !== undefined ? Number(r.balance) : undefined;
+    const amount = toFiniteNumber(r.diff ?? r.amount ?? r.change ?? r.delta) ?? 0;
+    const balance = toFiniteNumber(r.result ?? r.balance);
     const typeLabel = STARDUST_TYPE_LABELS[type] || (type ? type : '星辰变动');
     const reason = String(r.reason ?? r.memo ?? r.desc ?? typeLabel);
     return {
-      id: Number(r.id ?? i),
+      id: toFiniteNumber(r.id) ?? i,
       amount,
       balance,
       reason,
       type,
-      peerId: r.peer_id ? Number(r.peer_id) : undefined,
-      refId: r.ref_id ? Number(r.ref_id) : undefined,
-      commentId: r.comment_id ? Number(r.comment_id) : undefined,
+      peerId: toFiniteNumber(r.peer_id),
+      refId: toFiniteNumber(r.ref_id),
+      commentId: toFiniteNumber(r.comment_id),
       createdAt: String(r.created_at ?? r.time ?? ''),
       raw: r,
     };
@@ -372,10 +406,16 @@ export async function fetchProvidersPage(force = false): Promise<NsProviderItem[
     const cached = cacheGet<NsProviderItem[]>(key);
     if (cached) return cached;
   }
-  const { doc } = await fetchDoc('/providers');
-  const items = parseProvidersFromDoc(doc);
-  cacheSet(key, items, 120_000);
-  return items;
+  return dedupeInflight(
+    key,
+    async () => {
+      const { doc } = await fetchDoc('/providers');
+      const items = parseProvidersFromDoc(doc);
+      cacheSet(key, items, 120_000);
+      return items;
+    },
+    { bypass: force }
+  );
 }
 
 export function parseFriendsFromDoc(doc: Document): NsFriendItem[] {
@@ -397,10 +437,16 @@ export async function fetchFriendsPage(force = false): Promise<NsFriendItem[]> {
     const cached = cacheGet<NsFriendItem[]>(key);
     if (cached) return cached;
   }
-  const { doc } = await fetchDoc('/friends');
-  const items = parseFriendsFromDoc(doc);
-  cacheSet(key, items, 120_000);
-  return items;
+  return dedupeInflight(
+    key,
+    async () => {
+      const { doc } = await fetchDoc('/friends');
+      const items = parseFriendsFromDoc(doc);
+      cacheSet(key, items, 120_000);
+      return items;
+    },
+    { bypass: force }
+  );
 }
 
 export function parseMemberCardsFromDoc(doc: Document): NsMemberCardItem[] {
@@ -491,7 +537,10 @@ export async function apiSearchMemberCards(query: string, force = false): Promis
       };
     });
 
-  if (location.pathname.startsWith('/member') && !force) {
+  const matchesInitialSsrQuery =
+    Boolean(INITIAL_SSR_MEMBER_QUERY) && INITIAL_SSR_MEMBER_QUERY === trimmed.toLowerCase();
+
+  if (matchesInitialSsrQuery && !force) {
     const mount = document.getElementById('findUser-mount');
     if (mount) {
       const domCards = parseMemberCardsFromDoc(document);
@@ -521,7 +570,7 @@ export async function apiSearchMemberCards(query: string, force = false): Promis
     const msg = err instanceof Error ? err.message : '';
     if (msg.includes('429')) {
       await new Promise((r) => setTimeout(r, 1400));
-      if (location.pathname.startsWith('/member')) {
+      if (matchesInitialSsrQuery) {
         const domCards = parseMemberCardsFromDoc(document);
         if (domCards.length > 0) {
           cacheSet(cacheKey, domCards, 60_000);

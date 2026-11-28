@@ -14,7 +14,6 @@ const BASE_CONCURRENCY = 3;
 const BASE_INTERVAL_MS = 85;
 
 const badgeMap = new Map<number, NsUserBadgeInfo>();
-const listeners = new Set<() => void>();
 const uidListeners = new Map<number, Set<() => void>>();
 const dirtyUids = new Set<number>();
 const inFlight = new Set<number>();
@@ -31,7 +30,16 @@ let notifyTimer: number | null = null;
 let retryPumpTimer: number | null = null;
 let activeWorkers = 0;
 let globalBackoffUntil = 0;
-let versionCounter = 0;
+
+function setBadgeEntry(uid: number, info: NsUserBadgeInfo): void {
+  if (badgeMap.has(uid)) {
+    badgeMap.delete(uid);
+  } else if (badgeMap.size >= MAX_CACHED_USERS) {
+    const oldest = badgeMap.keys().next().value;
+    if (oldest !== undefined) badgeMap.delete(oldest);
+  }
+  badgeMap.set(uid, info);
+}
 
 function loadStoreOnce(): void {
   if (storeLoaded) return;
@@ -79,7 +87,6 @@ function schedulePersist(): void {
 }
 
 function emitUpdate(uid?: number): void {
-  versionCounter++;
   if (uid && uid > 0) dirtyUids.add(uid);
   if (notifyTimer !== null) return;
   notifyTimer = window.setTimeout(() => {
@@ -97,27 +104,7 @@ function emitUpdate(uid?: number): void {
         }
       });
     }
-    listeners.forEach((cb) => {
-      try {
-        cb();
-      } catch {
-        // ignore
-      }
-    });
   }, 50);
-}
-
-export function getUserBadgeVersion(): number {
-  loadStoreOnce();
-  return versionCounter;
-}
-
-export function subscribeUserBadges(cb: () => void): () => void {
-  loadStoreOnce();
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
-  };
 }
 
 export function subscribeUserBadgeByUid(uid: number, cb: () => void): () => void {
@@ -162,7 +149,7 @@ export function seedUserBadge(info: {
       : prev?.roles ?? [],
     fetchedAt: Date.now(),
   };
-  badgeMap.set(info.uid, next);
+  setBadgeEntry(info.uid, next);
   schedulePersist();
   emitUpdate(info.uid);
 }
@@ -230,11 +217,13 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
         }
         scheduleRetryPump(backoffMs + 60);
       } else {
+        retryCount.delete(uid);
         cooldownUntil.set(uid, Date.now() + 12_000);
       }
       return;
     }
     if (!res.ok) {
+      retryCount.delete(uid);
       cooldownUntil.set(uid, Date.now() + 30_000);
       return;
     }
@@ -247,7 +236,7 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
     if (p && p.member_id) {
       retryCount.delete(uid);
       cooldownUntil.delete(uid);
-      badgeMap.set(uid, {
+      setBadgeEntry(uid, {
         uid: p.member_id,
         name: p.member_name,
         rank: Number(p.rank || 0),
@@ -260,9 +249,11 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
       schedulePersist();
       emitUpdate(uid);
     } else {
+      retryCount.delete(uid);
       cooldownUntil.set(uid, Date.now() + 30_000);
     }
   } catch {
+    retryCount.delete(uid);
     cooldownUntil.set(uid, Date.now() + 15_000);
   }
 }
@@ -280,6 +271,7 @@ function dequeueNextUid(): { uid: number; urgent: boolean } | null {
       }
       const cd = cooldownUntil.get(uid) || 0;
       if (cd > now) continue;
+      if (cd > 0) cooldownUntil.delete(uid);
       arr.splice(i, 1);
       queuedSet.delete(uid);
       return { uid, urgent };
@@ -373,14 +365,33 @@ export function requestUserBadges(
     }
   }
 
-  // Cap queue lengths so old offscreen categories never clog fresh views
+  // Cap queue lengths so old offscreen categories or huge threads never clog fresh views
+  while (pendingUrgent.length > 80) {
+    const dropped = pendingUrgent.pop();
+    if (dropped !== undefined) {
+      queuedSet.delete(dropped);
+      retryCount.delete(dropped);
+    }
+  }
   while (pendingHigh.length > 60) {
     const dropped = pendingHigh.pop();
-    if (dropped !== undefined) queuedSet.delete(dropped);
+    if (dropped !== undefined) {
+      queuedSet.delete(dropped);
+      retryCount.delete(dropped);
+    }
   }
   while (pendingNormal.length > 60) {
     const dropped = pendingNormal.pop();
-    if (dropped !== undefined) queuedSet.delete(dropped);
+    if (dropped !== undefined) {
+      queuedSet.delete(dropped);
+      retryCount.delete(dropped);
+    }
+  }
+  // Prune expired cooldown entries periodically so Map never grows unbounded
+  if (cooldownUntil.size > 200) {
+    for (const [k, exp] of cooldownUntil) {
+      if (exp <= now) cooldownUntil.delete(k);
+    }
   }
 
   if (added) pumpQueue();

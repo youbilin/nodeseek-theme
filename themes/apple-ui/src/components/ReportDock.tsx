@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ReportDockWidth, ReportRenderSize } from '../types/nodeseek';
 import type { ReportTabGroup } from '../utils/report-tabs';
-import { computeAutoFitFontSize } from '../utils/report-tabs';
+import {
+  REPORT_RENDER_SIZE_OPTIONS,
+  applyReportAnsiSizing,
+} from '../utils/report-tabs';
 import { enhanceRichProse } from '../utils/rich-render';
-import { IconClose, IconCopy, IconExternal, IconImage } from './Icons';
+import { IconClose, IconCopy, IconExternal, IconImage, IconSettings } from './Icons';
 
 interface ReportDockProps {
   open: boolean;
+  postId: number | null;
   groups: ReportTabGroup[];
   activeGroupIdx: number;
+  renderSize: ReportRenderSize;
+  dockWidth: ReportDockWidth;
   onChangeGroup: (idx: number) => void;
+  onChangeRenderSize: (size: ReportRenderSize) => void;
+  onOpenSettings: () => void;
   onClose: () => void;
   onOpenLightbox: (images: string[], index: number) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error') => void;
@@ -16,9 +25,14 @@ interface ReportDockProps {
 
 export function ReportDock({
   open,
+  postId,
   groups,
   activeGroupIdx,
+  renderSize,
+  dockWidth,
   onChangeGroup,
+  onChangeRenderSize,
+  onOpenSettings,
   onClose,
   onOpenLightbox,
   onToast,
@@ -28,14 +42,13 @@ export function ReportDock({
 
   const [activeTabIdx, setActiveTabIdx] = useState(0);
   const [compareAll, setCompareAll] = useState(false);
-  const [autoFit, setAutoFit] = useState(true);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Reset active tab when switching group or post
+  // Reset active tab when switching post or tab group
   useEffect(() => {
     setActiveTabIdx(0);
     setCompareAll(false);
-  }, [safeGroupIdx, group?.tabs.length, group?.tabs[0]?.title]);
+  }, [postId, safeGroupIdx, group?.tabs.length, group?.tabs[0]?.title]);
 
   const activeTab = group?.tabs[activeTabIdx] || group?.tabs[0] || null;
 
@@ -50,39 +63,41 @@ export function ReportDock({
     return list;
   }, [group]);
 
-  // Enhance ANSI / code blocks inside the dock content and apply responsive auto-fit font size
+  // Enhance ANSI / code blocks inside the dock content and apply configured render size
   useEffect(() => {
     const el = contentRef.current;
     if (!open || !el || !group) return;
     enhanceRichProse(el, {
       autoFoldLongCode: false,
-      autoFitAnsi: autoFit,
+      reportRenderSize: renderSize,
       onToast,
     });
 
-    const applyFitAll = () => {
-      const width = el.clientWidth || 540;
-      el.querySelectorAll<HTMLPreElement>('pre.ns-ansi-pre').forEach((pre) => {
-        const cols = Number(pre.dataset.ansiCols || 0);
-        if (!autoFit || cols < 60) {
-          pre.style.removeProperty('font-size');
-          pre.classList.remove('is-auto-fit');
-        } else {
-          const px = computeAutoFitFontSize(cols, width - 24);
-          pre.style.setProperty('font-size', `${px}px`, 'important');
-          pre.classList.add('is-auto-fit');
-        }
-      });
-    };
+    const syncSizing = () => applyReportAnsiSizing(el, renderSize);
+    const raf = requestAnimationFrame(syncSizing);
 
-    const raf = requestAnimationFrame(applyFitAll);
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(applyFitAll) : null;
-    ro?.observe(el);
+    let ro: ResizeObserver | null = null;
+    let resizeRaf: number | null = null;
+    if (renderSize === 'auto' && typeof ResizeObserver !== 'undefined') {
+      let lastWidth = el.clientWidth;
+      ro = new ResizeObserver(() => {
+        const w = el.clientWidth;
+        if (w === lastWidth) return;
+        lastWidth = w;
+        if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = null;
+          applyReportAnsiSizing(el, 'auto');
+        });
+      });
+      ro.observe(el);
+    }
     return () => {
       cancelAnimationFrame(raf);
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
       ro?.disconnect();
     };
-  }, [open, group, activeTabIdx, compareAll, autoFit, onToast]);
+  }, [open, group, activeTabIdx, compareAll, renderSize, dockWidth, onToast]);
 
   // Keyboard 1-9 to switch tabs quickly while dock is open (when not typing)
   useEffect(() => {
@@ -123,7 +138,7 @@ export function ReportDock({
     }
     try {
       await navigator.clipboard.writeText(text);
-      onToast('已复制纯文本报告', 'success');
+      onToast('已复制纯文本', 'success');
     } catch {
       onToast('复制失败', 'error');
     }
@@ -142,9 +157,9 @@ export function ReportDock({
 
   return (
     <aside
-      class="ns-report-dock"
+      class={`ns-report-dock is-width-${dockWidth}`}
       role="region"
-      aria-label={`${group.kindLabel} 左侧对照面板`}
+      aria-label={`${group.kindLabel} 左侧展开面板`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Top Bar */}
@@ -161,7 +176,7 @@ export function ReportDock({
                   style={{ height: '20px', fontSize: '11.5px', padding: '0 8px' }}
                   onClick={() => onChangeGroup(i)}
                 >
-                  #{i + 1} {g.kindLabel.replace(/\s*评测$/, '')}
+                  #{i + 1} {g.kindLabel}
                 </button>
               ))}
             </div>
@@ -169,25 +184,30 @@ export function ReportDock({
         </div>
 
         <div class="ns-report-dock-actions">
-          <button
-            type="button"
-            class={`ns-chip-btn${compareAll ? ' is-active' : ''}`}
-            style={{ height: '26px', fontSize: '11.5px', padding: '0 9px' }}
-            onClick={() => setCompareAll((v) => !v)}
-            title="同时平铺展示本组全部标签，方便对比"
-          >
-            {compareAll ? '单页视图' : '平铺对比'}
-          </button>
+          {/* Quick Render Size Picker (synced with Apple UI Preferences) */}
+          <div class="ns-seg-inline ns-report-size-seg" role="group" aria-label="内容渲染大小">
+            {REPORT_RENDER_SIZE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                class={`ns-seg-inline-btn${renderSize === opt.id ? ' is-active' : ''}`}
+                onClick={() => onChangeRenderSize(opt.id)}
+                title={`${opt.label}：${opt.desc}`}
+              >
+                {opt.shortLabel}
+              </button>
+            ))}
+          </div>
 
-          {group.hasAnsi && (
+          {group.tabs.length > 1 && (
             <button
               type="button"
-              class={`ns-chip-btn${autoFit ? ' is-active' : ''}`}
+              class={`ns-chip-btn${compareAll ? ' is-active' : ''}`}
               style={{ height: '26px', fontSize: '11.5px', padding: '0 9px' }}
-              onClick={() => setAutoFit((v) => !v)}
-              title="按左侧面板宽度自动缩放 80 列终端报告，消除横向滚动条"
+              onClick={() => setCompareAll((v) => !v)}
+              title="同时平铺展示本组全部标签，方便对比"
             >
-              自适应宽
+              {compareAll ? '单页' : '平铺'}
             </button>
           )}
 
@@ -197,7 +217,7 @@ export function ReportDock({
               class="ns-icon-btn"
               style={{ width: '28px', height: '28px' }}
               onClick={() => onOpenLightbox(allGroupImages, 0)}
-              title={`灯箱连续浏览全部 ${allGroupImages.length} 张测试图`}
+              title={`灯箱连续浏览全部 ${allGroupImages.length} 张图`}
               aria-label="图集灯箱"
             >
               <IconImage size={14} />
@@ -210,8 +230,8 @@ export function ReportDock({
               class="ns-icon-btn"
               style={{ width: '28px', height: '28px' }}
               onClick={() => void handleCopyPlain()}
-              title="复制纯文本报告"
-              aria-label="复制纯文本报告"
+              title="复制当前纯文本"
+              aria-label="复制纯文本"
             >
               <IconCopy size={14} />
             </button>
@@ -221,58 +241,54 @@ export function ReportDock({
             type="button"
             class="ns-icon-btn"
             style={{ width: '28px', height: '28px' }}
+            onClick={onOpenSettings}
+            title="在 Apple UI 偏好设置中调整展开宽度与渲染大小"
+            aria-label="偏好设置"
+          >
+            <IconSettings size={14} />
+          </button>
+
+          <button
+            type="button"
+            class="ns-icon-btn"
+            style={{ width: '28px', height: '28px' }}
             onClick={onClose}
-            title="关闭左侧对照面板 (快捷键 T)"
-            aria-label="关闭对照面板"
+            title="收起左侧面板 (快捷键 T)"
+            aria-label="收起左侧面板"
           >
             <IconClose size={15} />
           </button>
         </div>
       </div>
 
-      {/* Auto-Extracted High-Signal Summary Metrics */}
-      {group.metrics.length > 0 && (
-        <div class="ns-report-dock-metrics">
-          <div class="ns-report-metrics">
-            {group.metrics.map((m) => (
-              <span
-                key={`${m.label}-${m.value}`}
-                class={`ns-metric-chip${m.tone && m.tone !== 'default' ? ` is-${m.tone}` : ''}`}
-                title={m.title}
-              >
-                <span class="ns-metric-lbl">{m.label}</span>
-                <strong class="ns-metric-val">{m.value}</strong>
-              </span>
-            ))}
-          </div>
+      {/* Segmented Tabs Switcher (Number keys 1-9 supported) */}
+      {group.tabs.length > 1 && (
+        <div class="ns-report-dock-tabs" role="tablist">
+          {group.tabs.map((tab, idx) => (
+            <button
+              key={`${tab.index}-${tab.title}`}
+              type="button"
+              role="tab"
+              aria-selected={!compareAll && idx === activeTabIdx}
+              class={`ns-report-dock-tab${!compareAll && idx === activeTabIdx ? ' is-active' : ''}`}
+              onClick={() => {
+                setCompareAll(false);
+                setActiveTabIdx(idx);
+              }}
+              title={`快捷键 ${idx + 1}：${tab.title}`}
+            >
+              <span class="ns-report-dock-tab-num">{idx + 1}</span>
+              <span>{tab.title}</span>
+            </button>
+          ))}
         </div>
       )}
-
-      {/* Segmented Tabs Switcher (Number keys 1-9 supported) */}
-      <div class="ns-report-dock-tabs" role="tablist">
-        {group.tabs.map((tab, idx) => (
-          <button
-            key={`${tab.index}-${tab.title}`}
-            type="button"
-            role="tab"
-            aria-selected={!compareAll && idx === activeTabIdx}
-            class={`ns-report-dock-tab${!compareAll && idx === activeTabIdx ? ' is-active' : ''}`}
-            onClick={() => {
-              setCompareAll(false);
-              setActiveTabIdx(idx);
-            }}
-            title={`快捷键 ${idx + 1}：${tab.title}`}
-          >
-            <span class="ns-report-dock-tab-num">{idx + 1}</span>
-            <span>{tab.title}</span>
-          </button>
-        ))}
-      </div>
 
       {/* Scrollable Report Body */}
       <div
         ref={contentRef}
         class={`ns-report-dock-body ns-prose${compareAll ? ' is-compare-all' : ''}${group.allImages && compareAll ? ' is-image-grid' : ''}`}
+        data-report-size={renderSize}
         onClick={handleBodyClick}
       >
         {compareAll ? (
@@ -322,7 +338,11 @@ export function ReportDock({
             </a>
           ))}
         </div>
-        <span class="ns-report-dock-hint">数字键 1–{Math.min(9, group.tabs.length)} 切标签 · T 收起</span>
+        <span class="ns-report-dock-hint">
+          {group.tabs.length > 1
+            ? `数字键 1–${Math.min(9, group.tabs.length)} 切标签 · T 收起`
+            : '快捷键 T 展开/收起'}
+        </span>
       </div>
     </aside>
   );

@@ -67,13 +67,14 @@ export function parsePostListFromDoc(doc: Document): {
     const catKeyMatch = /\/categories\/([^/?#]+)/.exec(catHref);
 
     const titleWrap = li.querySelector('.post-title');
-    const titleHtml = titleWrap?.innerHTML || '';
-    const isPinned =
-      Boolean(titleWrap?.querySelector('[title="置顶"], .sticky, use[href="#pin"], use[href="#pushpin"]')) ||
-      titleHtml.includes('置顶');
-    const isAward =
-      Boolean(titleWrap?.querySelector('[title="精华"], [title="推荐"], [title="推荐阅读"], use[href="#diamonds"]')) ||
-      titleHtml.includes('#diamonds');
+    const isPinned = Boolean(
+      titleWrap?.querySelector('[title="置顶"], .sticky, .pined, use[href="#pin"], use[href="#pushpin"]')
+    );
+    const isAward = Boolean(
+      titleWrap?.querySelector(
+        '[title="精华"], [title="推荐"], [title="推荐阅读"], use[href="#diamonds"], use[xlink\\:href="#diamonds"]'
+      )
+    );
 
     let rankLimit: number | undefined;
     let isLocked = false;
@@ -130,7 +131,16 @@ export function parsePostListFromDoc(doc: Document): {
     });
   }
 
-  return { items, maxPage, currentPage };
+  // Ensure genuine pinned posts always stay grouped at the top (preserving relative order)
+  const pinnedItems: NsPostListItem[] = [];
+  const normalItems: NsPostListItem[] = [];
+  for (const it of items) {
+    if (it.isPinned) pinnedItems.push(it);
+    else normalItems.push(it);
+  }
+  const orderedItems = pinnedItems.length > 0 ? [...pinnedItems, ...normalItems] : items;
+
+  return { items: orderedItems, maxPage, currentPage };
 }
 
 export function buildFeedUrl(
@@ -212,7 +222,7 @@ export async function fetchFeedPage(
       cacheSet(cacheKey, res, 45_000);
       return res;
     },
-    options?.force ? options?.signal || new AbortController().signal : options?.signal
+    { signal: options?.signal, bypass: options?.force }
   );
 }
 
@@ -350,71 +360,77 @@ export async function fetchHotList(options?: {
     if (cached) return cached;
   }
 
-  const targetCat = mode === 'award' ? 'award' : category === 'all' ? 'all' : category;
-  const plan = getHotRangeSamplePlan(timeRange, targetCat, mode);
+  return dedupeInflight(
+    cacheKey,
+    async () => {
+      const targetCat = mode === 'award' ? 'award' : category === 'all' ? 'all' : category;
+      const plan = getHotRangeSamplePlan(timeRange, targetCat, mode);
 
-  const jobs: Array<Promise<FeedPageResult | null>> = [];
-  for (const p of plan.replyPages) {
-    jobs.push(
-      fetchFeedPage(targetCat, p, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
-        if (isAbortError(e)) throw e;
-        return null;
-      })
-    );
-  }
-  for (const p of plan.postPages) {
-    jobs.push(
-      fetchFeedPage(targetCat, p, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
-        if (isAbortError(e)) throw e;
-        return null;
-      })
-    );
-  }
-  if (timeRange === 'all' && mode !== 'award' && targetCat === 'all') {
-    jobs.push(
-      fetchFeedPage('award', 1, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
-        if (isAbortError(e)) throw e;
-        return null;
-      })
-    );
-  }
-
-  const results = await Promise.all(jobs);
-  if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-
-  const byId = new Map<number, NsPostListItem>();
-  let categories: NsCategory[] | undefined;
-  let newestPostId = 0;
-
-  for (const res of results) {
-    if (!res) continue;
-    if (!categories && res.categories && res.categories.length > 0) categories = res.categories;
-    for (const it of res.items) {
-      if (it.postId > newestPostId) newestPostId = it.postId;
-      if (it.isPinned && mode !== 'award') continue;
-      const existing = byId.get(it.postId);
-      if (!existing || it.commentsCount > existing.commentsCount || it.views > existing.views) {
-        byId.set(it.postId, it);
+      const jobs: Array<Promise<FeedPageResult | null>> = [];
+      for (const p of plan.replyPages) {
+        jobs.push(
+          fetchFeedPage(targetCat, p, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+            if (isAbortError(e)) throw e;
+            return null;
+          })
+        );
       }
-    }
-  }
+      for (const p of plan.postPages) {
+        jobs.push(
+          fetchFeedPage(targetCat, p, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+            if (isAbortError(e)) throw e;
+            return null;
+          })
+        );
+      }
+      if (timeRange === 'all' && mode !== 'award' && targetCat === 'all') {
+        jobs.push(
+          fetchFeedPage('award', 1, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
+            if (isAbortError(e)) throw e;
+            return null;
+          })
+        );
+      }
 
-  const hotItems: NsHotPostItem[] = Array.from(byId.values()).map((it) => ({
-    ...it,
-    heatScore: computePostHeatScore(it, newestPostId, timeRange),
-  }));
-  hotItems.sort((a, b) => b.heatScore - a.heatScore || b.commentsCount - a.commentsCount);
+      const results = await Promise.all(jobs);
+      if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-  const out: HotListResult = {
-    items: hotItems,
-    fetchedAt: Date.now(),
-    sampledCount: hotItems.length,
-    pages: jobs.length,
-    timeRange,
-    categories,
-  };
-  cacheSet(cacheKey, out, 120_000);
-  return out;
+      const byId = new Map<number, NsPostListItem>();
+      let categories: NsCategory[] | undefined;
+      let newestPostId = 0;
+
+      for (const res of results) {
+        if (!res) continue;
+        if (!categories && res.categories && res.categories.length > 0) categories = res.categories;
+        for (const it of res.items) {
+          if (it.postId > newestPostId) newestPostId = it.postId;
+          if (it.isPinned && mode !== 'award') continue;
+          const existing = byId.get(it.postId);
+          if (!existing || it.commentsCount > existing.commentsCount || it.views > existing.views) {
+            byId.set(it.postId, it);
+          }
+        }
+      }
+
+      const hotItems: NsHotPostItem[] = Array.from(byId.values()).map((it) => ({
+        ...it,
+        heatScore: computePostHeatScore(it, newestPostId, timeRange),
+      }));
+      hotItems.sort((a, b) => b.heatScore - a.heatScore || b.commentsCount - a.commentsCount);
+
+      const out: HotListResult = {
+        items: hotItems,
+        fetchedAt: Date.now(),
+        sampledCount: hotItems.length,
+        pages: jobs.length,
+        timeRange,
+        categories,
+      };
+      cacheSet(cacheKey, out, 120_000);
+      return out;
+    },
+    { signal: options?.signal, bypass: options?.force }
+  );
 }
 
 /* ── Dedicated Lottery (抽奖) Category Aggregator & Classifier ─────────────── */
@@ -459,100 +475,72 @@ export async function fetchLotteryFeedPage(
     if (cached) return cached;
   }
 
-  const jobs: Array<Promise<FeedPageResult | null>> = [
-    fetchFeedPage('search', page, sort, {
-      searchQuery: '抽奖',
-      force: options?.force,
-      signal: options?.signal,
-    }).catch((e) => {
-      if (isAbortError(e)) throw e;
-      return null;
-    }),
-  ];
+  return dedupeInflight(
+    cacheKey,
+    async () => {
+      const jobs: Array<Promise<FeedPageResult | null>> = [
+        fetchFeedPage('search', page, sort, {
+          searchQuery: '抽奖',
+          force: options?.force,
+          signal: options?.signal,
+        }).catch((e) => {
+          if (isAbortError(e)) throw e;
+          return null;
+        }),
+      ];
 
-  if (page === 1) {
-    jobs.push(
-      fetchFeedPage('all', 1, sort, {
-        force: options?.force,
-        signal: options?.signal,
-      }).catch((e) => {
-        if (isAbortError(e)) throw e;
-        return null;
-      })
-    );
-  }
+      if (page === 1) {
+        jobs.push(
+          fetchFeedPage('all', 1, sort, {
+            force: options?.force,
+            signal: options?.signal,
+          }).catch((e) => {
+            if (isAbortError(e)) throw e;
+            return null;
+          })
+        );
+      }
 
-  const [searchRes, recentRes] = await Promise.all(jobs);
-  if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const [searchRes, recentRes] = await Promise.all(jobs);
+      if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-  const byId = new Map<number, NsPostListItem>();
-  const addChecked = (list: NsPostListItem[] | undefined) => {
-    if (!list) return;
-    for (const it of list) {
-      if (it.isPinned) continue;
-      if (!isLotteryPost(it.title)) continue;
-      const existing = byId.get(it.postId);
-      if (!existing || it.commentsCount > existing.commentsCount) byId.set(it.postId, it);
-    }
-  };
+      const byId = new Map<number, NsPostListItem>();
+      const addChecked = (list: NsPostListItem[] | undefined) => {
+        if (!list) return;
+        for (const it of list) {
+          if (it.isPinned) continue;
+          if (!isLotteryPost(it.title)) continue;
+          const existing = byId.get(it.postId);
+          if (!existing || it.commentsCount > existing.commentsCount) byId.set(it.postId, it);
+        }
+      };
 
-  addChecked(searchRes?.items);
-  addChecked(recentRes?.items);
+      addChecked(searchRes?.items);
+      addChecked(recentRes?.items);
 
-  const merged = Array.from(byId.values()).sort((a, b) => {
-    if (sort === 'postTime') return b.postId - a.postId;
-    const ta = a.lastActiveIso ? Date.parse(a.lastActiveIso) : 0;
-    const tb = b.lastActiveIso ? Date.parse(b.lastActiveIso) : 0;
-    return tb - ta || b.postId - a.postId;
-  });
+      const merged = Array.from(byId.values()).sort((a, b) => {
+        if (sort === 'postTime') return b.postId - a.postId;
+        const ta = a.lastActiveIso ? Date.parse(a.lastActiveIso) : 0;
+        const tb = b.lastActiveIso ? Date.parse(b.lastActiveIso) : 0;
+        return tb - ta || b.postId - a.postId;
+      });
 
-  const out: FeedPageResult = {
-    items: merged,
-    rotateTopics: [],
-    maxPage: searchRes?.maxPage || 1,
-    currentPage: page,
-    categories: searchRes?.categories || recentRes?.categories,
-  };
-  cacheSet(cacheKey, out, 45_000);
-  return out;
+      const out: FeedPageResult = {
+        items: merged,
+        rotateTopics: [],
+        maxPage: searchRes?.maxPage || 1,
+        currentPage: page,
+        categories: searchRes?.categories || recentRes?.categories,
+      };
+      cacheSet(cacheKey, out, 45_000);
+      return out;
+    },
+    { signal: options?.signal, bypass: options?.force }
+  );
 }
 
 export function peekCachedLotteryPage(page: number, sort: SortMode): FeedPageResult | null {
   return cacheGet<FeedPageResult>(`feed:lottery:${sort}:p${page}`);
-}
-
-export async function fetchMultiPagePool(
-  category: string,
-  sort: SortMode,
-  pages = 4,
-  signal?: AbortSignal
-): Promise<NsPostListItem[]> {
-  const fetcher =
-    category === 'lottery'
-      ? (p: number) => fetchLotteryFeedPage(p, sort, { signal })
-      : (p: number) =>
-          fetchFeedPage(category === 'hot' || category === 'search' ? 'all' : category, p, sort, { signal });
-
-  const limit = category === 'lottery' ? Math.max(1, Math.min(4, pages)) : Math.max(1, Math.min(6, pages));
-  const jobs = Array.from({ length: limit }, (_, i) =>
-    fetcher(i + 1).catch((e) => {
-      if (isAbortError(e)) throw e;
-      return null;
-    })
-  );
-  const results = await Promise.all(jobs);
-  const seen = new Set<number>();
-  const out: NsPostListItem[] = [];
-  for (const res of results) {
-    if (!res) continue;
-    for (const it of res.items) {
-      if (!seen.has(it.postId)) {
-        seen.add(it.postId);
-        out.push(it);
-      }
-    }
-  }
-  return out;
 }
 
 export function getCachedPostsPool(): NsPostListItem[] {

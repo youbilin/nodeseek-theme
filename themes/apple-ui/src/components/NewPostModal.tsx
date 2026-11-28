@@ -50,7 +50,6 @@ export function NewPostModal({
   onToast,
 }: NewPostModalProps) {
   const isEdit = Boolean(editData);
-  const draftKey = isEdit ? `edit:${editData!.post.postId}` : 'new-discussion';
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -66,10 +65,22 @@ export function NewPostModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const backdropMouseDownRef = useRef(false);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || viewMode === 'write' || !previewRef.current) return;
-    enhanceRichProse(previewRef.current, { autoFoldLongCode: false, onToast });
+    const t = window.setTimeout(() => {
+      if (previewRef.current) {
+        enhanceRichProse(previewRef.current, { autoFoldLongCode: false, onToast });
+      }
+    }, viewMode === 'split' ? 120 : 0);
+    return () => window.clearTimeout(t);
   }, [open, viewMode, content, onToast]);
 
   const usableCats = categories.filter((c) => !c.adminOnly || user?.isAdmin);
@@ -128,7 +139,9 @@ export function NewPostModal({
     const end = ta.selectionEnd ?? content.length;
     const next = content.slice(0, start) + text + content.slice(end);
     setContent(next);
-    setTimeout(() => {
+    if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
       ta.focus();
       const pos = start + text.length;
       ta.setSelectionRange(pos, pos);

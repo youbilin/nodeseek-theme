@@ -38,6 +38,9 @@ export function VoteCard({ voteId, user, onToast }: VoteCardProps) {
     setVote(null);
     setSelected([]);
     void load();
+    return () => {
+      reqIdRef.current++;
+    };
   }, [voteId]);
 
   const activeVote = vote && vote.id === voteId ? vote : null;

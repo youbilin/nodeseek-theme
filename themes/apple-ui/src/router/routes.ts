@@ -1,5 +1,4 @@
-import type { MainViewKind, SortMode, SpaceTab, ThemeMode } from '../types/nodeseek';
-import type { AssetTab } from '../components/TopBar';
+import type { AssetTab, MainViewKind, SortMode, SpaceTab, ThemeMode } from '../types/nodeseek';
 import { getRuntimePageConfig } from '../services/nodeseek-api';
 
 export interface InitialRoute {

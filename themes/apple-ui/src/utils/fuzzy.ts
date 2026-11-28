@@ -186,7 +186,7 @@ function isBoundary(norm: string, idx: number): boolean {
 function mergeRanges(ranges: HighlightRange[]): HighlightRange[] {
   if (ranges.length <= 1) return ranges;
   const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
-  const out: HighlightRange[] = [sorted[0]];
+  const out: HighlightRange[] = [[sorted[0][0], sorted[0][1]]];
   for (let i = 1; i < sorted.length; i++) {
     const prev = out[out.length - 1];
     const cur = sorted[i];

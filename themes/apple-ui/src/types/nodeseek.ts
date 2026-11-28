@@ -349,8 +349,11 @@ export type HotSortMode = 'composite' | 'comments' | 'views' | 'award';
 export type HotTimeRange = '6h' | '24h' | '3d' | '7d' | 'all';
 export type LotteryFilterMode = 'all' | 'active' | 'ended';
 export type ExportMdMode = 'op' | 'op-replies' | 'all';
+export type ReportRenderSize = 'auto' | 'compact' | 'standard' | 'large' | 'xlarge';
+export type ReportDockWidth = 'compact' | 'standard' | 'wide';
 export type MainViewKind = 'feed' | 'ruling' | 'providers' | 'friends' | 'members';
 export type SpaceTab = 'discussions' | 'comments' | 'collections';
+export type AssetTab = 'progress' | 'credit' | 'stardust' | 'fans' | 'board';
 
 export interface NsUserBadgeInfo {
   uid: number;
@@ -398,8 +401,12 @@ export interface AppleUiSettings {
   extendedLevelEnabled: boolean;
   defaultMdExportMode: ExportMdMode;
   postSheetExpanded: boolean;
-  /** Automatically open left ReportDock split-workbench on wide viewports when a post contains :::: tabs */
+  /** Automatically open left ReportDock on wide viewports when a post contains :::: tabs or ANSI reports */
   autoSplitReportTabs: boolean;
+  /** Content render scale for tabs / NodeQuality / ANSI reports (both inline and in left ReportDock) */
+  reportRenderSize: ReportRenderSize;
+  /** Width preset for the left ReportDock panel on wide screens */
+  reportDockWidth: ReportDockWidth;
   keywordFilters: KeywordFilterRule[];
   blockedUsersLocal: string[];
   nodeImageApiKey: string;

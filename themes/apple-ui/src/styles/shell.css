@@ -146,7 +146,7 @@
   background: rgba(128, 128, 134, 0.46);
 }
 
-/* ── Spatial Backdrop Layer (scales gently when sheet opens) ──────────────── */
+/* ── Spatial Backdrop Layer ───────────────────────────────────────────────── */
 .ns-canvas-stage {
   position: relative;
   flex: 1;
@@ -154,12 +154,6 @@
   display: flex;
   flex-direction: column;
   background: var(--ns-bg-canvas);
-}
-
-.ns-canvas-stage.is-recessed {
-  transform: scale(0.986);
-  border-radius: 16px;
-  overflow: hidden;
 }
 
 /* ── Sticky Liquid Glass Top Bar ──────────────────────────────────────────── */
@@ -1831,81 +1825,36 @@
   color: var(--ns-accent-text);
 }
 
-/* Auto-extracted HardwareQuality / IPQuality summary metric chips */
-#ns-apple-root .ns-report-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-#ns-apple-root .ns-metric-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 7px;
-  font-size: 12px;
-  background: var(--ns-bg-surface);
-  box-shadow: 0 0 0 0.5px var(--ns-border-hairline);
-  color: var(--ns-text-primary);
-}
-
-#ns-apple-root .ns-metric-lbl {
-  color: var(--ns-text-tertiary);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-#ns-apple-root .ns-metric-val {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-#ns-apple-root .ns-metric-chip.is-accent {
-  background: var(--ns-accent-soft);
-  color: var(--ns-accent);
-  box-shadow: none;
-}
-#ns-apple-root .ns-metric-chip.is-accent .ns-metric-lbl { color: inherit; opacity: 0.78; }
-
-#ns-apple-root .ns-metric-chip.is-green {
-  background: var(--ns-green-soft);
-  color: var(--ns-green);
-  box-shadow: none;
-}
-#ns-apple-root .ns-metric-chip.is-green .ns-metric-lbl { color: inherit; opacity: 0.8; }
-
-#ns-apple-root .ns-metric-chip.is-amber {
-  background: var(--ns-amber-soft);
-  color: var(--ns-amber);
-  box-shadow: none;
-}
-#ns-apple-root .ns-metric-chip.is-amber .ns-metric-lbl { color: inherit; opacity: 0.8; }
-
-#ns-apple-root .ns-metric-chip.is-danger {
-  background: var(--ns-danger-soft);
-  color: var(--ns-danger);
-  box-shadow: none;
-}
-#ns-apple-root .ns-metric-chip.is-danger .ns-metric-lbl { color: inherit; opacity: 0.8; }
-
-/* ── Left Split-Workbench (ReportDock) + Right PostSheet Harmony ──────────── */
+/* ── Left Expand Panel (ReportDock) + Right PostSheet Harmony ─────────────── */
 #ns-apple-root .ns-report-dock {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
   position: absolute;
   top: 12px;
   left: 12px;
   bottom: 12px;
-  width: clamp(500px, calc(52vw - 18px), 840px);
+  width: var(--ns-dock-w);
   background: var(--ns-bg-surface);
   border-radius: var(--ns-radius-xl);
   box-shadow: var(--ns-shadow-sheet), var(--ns-inner-highlight);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  contain: layout style;
   z-index: 2;
+  transition: width 240ms var(--ns-ease-spring);
   animation: nsDockIn var(--ns-dur-sheet-in) var(--ns-ease-spring);
+}
+
+#ns-apple-root .ns-report-dock.is-width-compact {
+  --ns-dock-w: clamp(440px, calc(44vw - 18px), 700px);
+}
+
+#ns-apple-root .ns-report-dock.is-width-standard {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
+}
+
+#ns-apple-root .ns-report-dock.is-width-wide {
+  --ns-dock-w: clamp(560px, min(calc(62vw - 18px), calc(100vw - 456px)), 1040px);
 }
 
 @keyframes nsDockIn {
@@ -1920,9 +1869,22 @@
 }
 
 #ns-apple-root .ns-sheet-panel.is-docked-right {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
   right: 12px !important;
-  width: calc(100vw - clamp(500px, calc(52vw - 18px), 840px) - 36px) !important;
-  min-width: 460px;
+  width: calc(100vw - var(--ns-dock-w) - 36px) !important;
+  min-width: 420px;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-right.is-dock-width-compact {
+  --ns-dock-w: clamp(440px, calc(44vw - 18px), 700px);
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-right.is-dock-width-standard {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-right.is-dock-width-wide {
+  --ns-dock-w: clamp(560px, min(calc(62vw - 18px), calc(100vw - 456px)), 1040px);
 }
 
 #ns-apple-root .ns-sheet-panel.is-docked-right .ns-article-wrap {
@@ -1938,7 +1900,6 @@
   box-shadow: none;
 }
 
-#ns-apple-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .ns-report-metrics,
 #ns-apple-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .ns-magic-tabbar,
 #ns-apple-root .ns-sheet-panel.is-docked-right .ns-prose .ns-magic-tabs > .nsk-magic-tab-body {
   display: none !important;
@@ -1962,11 +1923,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 54px;
+  min-height: 52px;
   flex-shrink: 0;
-  padding: 0 14px;
+  padding: 6px 14px;
+  flex-wrap: wrap;
   background: var(--ns-bg-glass);
   backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 0.5px solid var(--ns-border-hairline);
 }
 
@@ -1982,13 +1945,19 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
-#ns-apple-root .ns-report-dock-metrics {
-  padding: 10px 14px 2px;
-  border-bottom: 0.5px solid var(--ns-border-hairline);
-  background: var(--ns-bg-elevated);
-  flex-shrink: 0;
+#ns-apple-root .ns-report-size-seg {
+  height: 26px;
+  padding: 2px;
+  border-radius: 8px;
+}
+
+#ns-apple-root .ns-report-size-seg .ns-seg-inline-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
 }
 
 #ns-apple-root .ns-report-dock-tabs {
@@ -2092,6 +2061,90 @@
   cursor: zoom-in;
   border-radius: 10px;
   margin: 0 auto;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ── Configurable Content Render Size (applies to Left Dock & Inline Tabs) ── */
+#ns-apple-root [data-report-size="compact"] {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+#ns-apple-root [data-report-size="compact"] pre.ns-ansi-pre {
+  padding: 10px 12px !important;
+  line-height: 1.36 !important;
+}
+#ns-apple-root [data-report-size="compact"] pre:not(.ns-ansi-pre) {
+  font-size: 11.5px;
+  line-height: 1.42;
+  padding: 10px 12px;
+}
+#ns-apple-root [data-report-size="compact"] img:not(.sticker) {
+  max-height: 46vh;
+  object-fit: contain;
+}
+
+#ns-apple-root [data-report-size="auto"] pre.ns-ansi-pre {
+  padding: 13px 15px !important;
+  line-height: 1.46 !important;
+}
+#ns-apple-root [data-report-size="auto"] img:not(.sticker) {
+  max-height: 68vh;
+  object-fit: contain;
+}
+
+#ns-apple-root [data-report-size="standard"] {
+  font-size: 14px;
+  line-height: 1.62;
+}
+#ns-apple-root [data-report-size="standard"] pre.ns-ansi-pre {
+  padding: 14px 16px !important;
+  line-height: 1.48 !important;
+}
+#ns-apple-root [data-report-size="standard"] pre:not(.ns-ansi-pre) {
+  font-size: 13px;
+  line-height: 1.52;
+}
+#ns-apple-root [data-report-size="standard"] img:not(.sticker) {
+  max-height: 66vh;
+  object-fit: contain;
+}
+
+#ns-apple-root [data-report-size="large"] {
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+#ns-apple-root [data-report-size="large"] pre.ns-ansi-pre {
+  padding: 16px 18px !important;
+  line-height: 1.54 !important;
+}
+#ns-apple-root [data-report-size="large"] pre:not(.ns-ansi-pre) {
+  font-size: 14.5px;
+  line-height: 1.58;
+}
+#ns-apple-root [data-report-size="large"] img:not(.sticker) {
+  max-height: 84vh;
+  width: 100%;
+  object-fit: contain;
+}
+
+#ns-apple-root [data-report-size="xlarge"] {
+  font-size: 17px;
+  line-height: 1.72;
+}
+#ns-apple-root [data-report-size="xlarge"] pre.ns-ansi-pre {
+  padding: 18px 20px !important;
+  line-height: 1.58 !important;
+}
+#ns-apple-root [data-report-size="xlarge"] pre:not(.ns-ansi-pre) {
+  font-size: 16px;
+  line-height: 1.62;
+}
+#ns-apple-root [data-report-size="xlarge"] img:not(.sticker) {
+  max-height: none;
+  width: 100%;
 }
 
 #ns-apple-root .ns-report-dock-foot {
@@ -2134,7 +2187,10 @@
 }
 
 @media (max-width: 1120px) {
-  #ns-apple-root .ns-report-dock {
+  #ns-apple-root .ns-report-dock,
+  #ns-apple-root .ns-report-dock.is-width-compact,
+  #ns-apple-root .ns-report-dock.is-width-standard,
+  #ns-apple-root .ns-report-dock.is-width-wide {
     left: 12px;
     right: 12px;
     width: auto;
@@ -3010,28 +3066,6 @@
   margin-top: 16px;
 }
 
-.ns-search-bar-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-surface);
-  box-shadow: var(--ns-shadow-card);
-  color: var(--ns-text-secondary);
-}
-
-.ns-search-bar-card input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 14px;
-  color: var(--ns-text-primary);
-}
-
 .ns-community-container {
   max-width: 920px;
   margin: 0 auto;
@@ -3053,6 +3087,8 @@
   align-items: flex-start;
   gap: 14px;
   padding: 14px 16px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
 }
 
 .ns-ruling-row + .ns-ruling-row::before {
@@ -3500,12 +3536,6 @@
   letter-spacing: -0.02em;
 }
 
-.ns-level-pill-plus {
-  font-size: 10px;
-  font-weight: 800;
-  margin-left: -3px;
-}
-
 .ns-level-pill-coin {
   font-size: 11px;
   color: var(--ns-text-secondary);
@@ -3670,36 +3700,6 @@
   color: var(--ns-text-tertiary);
 }
 
-.ns-feed-fuzzy {
-  width: 176px;
-}
-
-.ns-feed-fuzzy:focus-within,
-.ns-feed-fuzzy.has-value {
-  width: 224px;
-}
-
-.ns-filter-clear-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--ns-bg-active);
-  color: var(--ns-text-secondary);
-  flex-shrink: 0;
-}
-
-.ns-filter-clear-btn:hover {
-  color: var(--ns-text-primary);
-}
-
-.ns-fuzzy-kbd {
-  font-size: 10px;
-  padding: 0 4px;
-}
-
 /* Fuzzy Match Highlighting */
 .ns-hl {
   background: rgba(255, 196, 0, 0.34);
@@ -3711,19 +3711,6 @@
 #ns-apple-root[data-theme="dark"] .ns-hl {
   background: rgba(255, 179, 64, 0.34);
   color: #fff;
-}
-
-.ns-fuzzy-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 13px;
-  margin-bottom: 12px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-surface);
-  box-shadow: var(--ns-shadow-card);
 }
 
 /* Hot / Trending List Controls & Rank Medallions */
@@ -3781,13 +3768,6 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-}
-
-.ns-hot-meta-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .ns-hot-rank {
@@ -4043,13 +4023,6 @@
     height: 34px;
     padding: 0;
   }
-  .ns-feed-fuzzy {
-    width: 140px;
-  }
-  .ns-feed-fuzzy:focus-within,
-  .ns-feed-fuzzy.has-value {
-    width: 176px;
-  }
 }
 
 @media (max-width: 900px) {
@@ -4059,8 +4032,7 @@
   }
   .ns-brand-text,
   .ns-search-text,
-  .ns-kbd,
-  .ns-fuzzy-kbd {
+  .ns-kbd {
     display: none;
   }
   .ns-nav-center {
@@ -4102,13 +4074,6 @@
     width: 100%;
     justify-content: space-between;
     flex-wrap: wrap;
-  }
-  .ns-feed-fuzzy,
-  .ns-feed-fuzzy:focus-within,
-  .ns-feed-fuzzy.has-value {
-    flex: 1;
-    width: auto;
-    min-width: 120px;
   }
   .ns-level-pill {
     padding: 0 8px;

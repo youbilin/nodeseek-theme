@@ -12,7 +12,8 @@ import type {
   SortMode,
 } from '../types/nodeseek';
 import type { ReadRecord } from '../services/storage';
-import type { AssetTab } from './TopBar';
+import type { AssetTab } from '../types/nodeseek';
+import { DEFAULT_CATEGORIES } from './TopBar';
 import { filterFeedItems } from '../services/filters';
 import {
   filterLotteryItems,
@@ -69,6 +70,7 @@ interface FeedViewProps {
   onChangeHotCategory: (cat: string) => void;
   onRefresh: () => void;
   onLoadMore: () => void;
+  onVisibleItemsChange?: (items: NsPostListItem[]) => void;
   onOpenSpotlight: () => void;
   onOpenCommunity: (view: Exclude<MainViewKind, 'feed'>, query?: string) => void;
   onOpenAssets: (tab: AssetTab) => void;
@@ -128,6 +130,7 @@ export function FeedView({
   onChangeHotCategory,
   onRefresh,
   onLoadMore,
+  onVisibleItemsChange,
   onOpenSpotlight,
   onOpenCommunity,
   onOpenAssets,
@@ -152,26 +155,9 @@ export function FeedView({
   const isLotteryView = activeCategory === 'lottery';
   const isSearchView = activeCategory === 'search';
 
-    // Always show all searchable categories cleanly (fall back to DEFAULT_CATEGORIES if SSR categories haven't populated yet)
+  // Always show all searchable categories cleanly (fall back to DEFAULT_CATEGORIES if SSR categories haven't populated yet)
   const searchableCats = useMemo(() => {
-    const base =
-      categories.length > 0
-        ? categories
-        : [
-            { key: 'daily', cn_text: '日常' },
-            { key: 'tech', cn_text: '技术' },
-            { key: 'info', cn_text: '情报' },
-            { key: 'review', cn_text: '测评' },
-            { key: 'trade', cn_text: '交易' },
-            { key: 'carpool', cn_text: '拼车' },
-            { key: 'promotion', cn_text: '推广' },
-            { key: 'life', cn_text: '生活' },
-            { key: 'dev', cn_text: 'Dev' },
-            { key: 'photo-share', cn_text: '贴图' },
-            { key: 'expose', cn_text: '曝光' },
-            { key: 'inside', cn_text: '内版' },
-            { key: 'sandbox', cn_text: '沙盒' },
-          ];
+    const base = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
     const visible = base.filter((c) => !c.adminOnly);
     return [{ key: 'all', cn_text: '全站' }, ...visible];
   }, [categories]);
@@ -222,6 +208,10 @@ export function FeedView({
       }),
     [sourceItems, settings, activeCategory, officialBlockedNames, readPostIds, tempShowHidden]
   );
+
+  useEffect(() => {
+    onVisibleItemsChange?.(filtered.visible);
+  }, [filtered.visible, onVisibleItemsChange]);
 
   // Hydrate author level & role titles: first batch immediately + viewport-prioritized via IntersectionObserver
   useEffect(() => {

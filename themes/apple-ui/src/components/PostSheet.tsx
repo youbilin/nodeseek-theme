@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  AssetTab,
   ExportMdMode,
   MainViewKind,
   NsCommentItem,
@@ -9,7 +10,6 @@ import type {
   ReadingHistoryItem,
   SpaceTab,
 } from '../types/nodeseek';
-import type { AssetTab } from './TopBar';
 import {
   apiEditComment,
   apiLikeOrDislike,
@@ -35,7 +35,7 @@ import { VoteCard } from './VoteCard';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '../services/user-badges';
 import { enhanceRichProse } from '../utils/rich-render';
-import { extractTabGroupsFromHtml } from '../utils/report-tabs';
+import { applyReportAnsiSizing, extractTabGroupsFromHtml } from '../utils/report-tabs';
 import {
   buildPostMarkdown,
   buildSafeMdFilename,
@@ -93,10 +93,17 @@ interface PostSheetProps {
   onMarkRead: (postId: number, commentsCount: number) => void;
   onRecordHistory: (item: Omit<ReadingHistoryItem, 'visitedAt'>) => void;
   onToggleExpanded: (expanded: boolean) => void;
+  onUpdateSettings: (patch: Partial<AppleUiSettings>) => void;
+  onOpenSettings: (section?: 'general' | 'nav' | 'report') => void;
   onSaveNodeImageKey: (key: string) => void;
   onUpdateUser: (patch: Partial<NsUser>) => void;
   onBlockUser: (username: string) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
+}
+
+function sortCommentsForDisplay(list: NsCommentItem[]): NsCommentItem[] {
+  const rankOf = (c: NsCommentItem) => (c.floorIndex === 0 ? 0 : c.pined ? 1 : c.hot ? 2 : 3);
+  return [...list].sort((a, b) => rankOf(a) - rankOf(b) || a.floorIndex - b.floorIndex);
 }
 
 export function PostSheet({
@@ -122,6 +129,8 @@ export function PostSheet({
   onMarkRead,
   onRecordHistory,
   onToggleExpanded,
+  onUpdateSettings,
+  onOpenSettings,
   onSaveNodeImageKey,
   onUpdateUser,
   onBlockUser,
@@ -162,14 +171,27 @@ export function PostSheet({
   const progressBarRef = useRef<HTMLDivElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const moreSentinelRef = useRef<HTMLDivElement>(null);
-  const opTitleRef = useRef<HTMLHeadingElement>(null);
   const commentsHeadRef = useRef<HTMLDivElement>(null);
   const reqIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const jumpScrollTimerRef = useRef<number | null>(null);
+  const replyScrollTimerRef = useRef<number | null>(null);
   const onMarkReadRef = useRef(onMarkRead);
   onMarkReadRef.current = onMarkRead;
   const onRecordHistoryRef = useRef(onRecordHistory);
   onRecordHistoryRef.current = onRecordHistory;
+
+  const scheduleHighlightFloor = useCallback((floor: number, durationMs = 2400) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedFloor(floor);
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null;
+      setHighlightedFloor(null);
+    }, durationMs);
+  }, []);
 
   const tryHydrateSync = (pid: number, page: number): NsPostDetail | null => {
     if (page === 1) {
@@ -185,119 +207,123 @@ export function PostSheet({
     return peekCachedPostPage(pid, page);
   };
 
-  const loadPost = useCallback(async (pid: number, page = 1, force = false) => {
-    abortRef.current?.abort();
-    const reqId = ++reqIdRef.current;
+  const loadPost = useCallback(
+    async (pid: number, page: number | 'last' = 1, force = false) => {
+      abortRef.current?.abort();
+      const reqId = ++reqIdRef.current;
 
-    setError(null);
-    setReplyTarget(null);
-    setOnlyOp(false);
-    setShowHeaderTitle(false);
-    if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
-    setShowQuickJump(false);
-    setExportMenuOpen(false);
-    setPostSearchOpen(false);
-    setPostSearchQuery('');
-    setLoadingMore(false);
+      setError(null);
+      setReplyTarget(null);
+      setOnlyOp(false);
+      setShowHeaderTitle(false);
+      if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
+      setShowQuickJump(false);
+      setExportMenuOpen(false);
+      setPostSearchOpen(false);
+      setPostSearchQuery('');
+      setLoadingMore(false);
 
-    // 0ms synchronous cache / SSR hydration path
-    if (!force) {
-      const syncP1 = tryHydrateSync(pid, 1);
-      const syncPTarget = page > 1 ? tryHydrateSync(pid, page) : null;
-      if (syncP1 && (page === 1 || page > syncP1.postPageCount || syncPTarget)) {
-        const merged = [...syncP1.comments];
+      // 0ms synchronous cache / SSR hydration path
+      if (!force && page !== 'last') {
+        const syncP1 = tryHydrateSync(pid, 1);
+        const syncPTarget = page > 1 ? tryHydrateSync(pid, page) : null;
+        if (syncP1 && (page === 1 || page > syncP1.postPageCount || syncPTarget)) {
+          const merged = [...syncP1.comments];
+          const pages = [1];
+          if (syncPTarget && page > 1) {
+            const seen = new Set(merged.map((c) => c.commentId));
+            for (const c of syncPTarget.comments) {
+              if (!seen.has(c.commentId)) {
+                merged.push(c);
+                seen.add(c.commentId);
+              }
+            }
+            pages.push(page);
+          }
+          const ordered = sortCommentsForDisplay(merged);
+          setPost(syncP1);
+          setComments(ordered);
+          setLoadedPages(pages);
+          setLoading(false);
+          const maxFloor = Math.max(
+            ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
+            (syncP1.postPageCount - 1) * 10
+          );
+          onMarkReadRef.current(pid, maxFloor);
+          onRecordHistoryRef.current({
+            postId: syncP1.postId,
+            title: syncP1.title,
+            authorName: syncP1.op.name,
+            authorUid: syncP1.op.uid,
+            categoryKey: syncP1.category,
+            categoryName: syncP1.categoryWord || syncP1.category,
+          });
+          return;
+        }
+      }
+
+      // Clear previous post state immediately on cache miss (keep current post on manual refresh of same post)
+      setPost((prev) => (prev && prev.postId === pid && force ? prev : null));
+      setComments((prev) => (force ? prev : []));
+      setLoadedPages((prev) => (force ? prev : []));
+      setLoading(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        let p1: NsPostDetail | null = !force ? tryHydrateSync(pid, 1) : null;
+        if (!p1) {
+          p1 = await fetchPostPage(pid, 1, force, controller.signal);
+        }
+        if (reqId !== reqIdRef.current) return;
+
+        const resolvedPage = page === 'last' ? p1.postPageCount : page;
+        const merged = [...p1.comments];
         const pages = [1];
-        if (syncPTarget && page > 1) {
+
+        if (resolvedPage > 1 && resolvedPage <= p1.postPageCount) {
+          const pTarget = await fetchPostPage(pid, resolvedPage, force, controller.signal);
+          if (reqId !== reqIdRef.current) return;
           const seen = new Set(merged.map((c) => c.commentId));
-          for (const c of syncPTarget.comments) {
+          for (const c of pTarget.comments) {
             if (!seen.has(c.commentId)) {
               merged.push(c);
               seen.add(c.commentId);
             }
           }
-          pages.push(page);
+          pages.push(resolvedPage);
         }
-        merged.sort((a, b) => a.floorIndex - b.floorIndex);
-        setPost(syncP1);
-        setComments(merged);
+
+        const ordered = sortCommentsForDisplay(merged);
+        setPost(p1);
+        setComments(ordered);
         setLoadedPages(pages);
-        setLoading(false);
+
         const maxFloor = Math.max(
-          merged.reduce((m, c) => Math.max(m, c.floorIndex), 0),
-          (syncP1.postPageCount - 1) * 10
+          ordered.reduce((m, c) => Math.max(m, c.floorIndex), 0),
+          (p1.postPageCount - 1) * 10
         );
         onMarkReadRef.current(pid, maxFloor);
         onRecordHistoryRef.current({
-          postId: syncP1.postId,
-          title: syncP1.title,
-          authorName: syncP1.op.name,
-          authorUid: syncP1.op.uid,
-          categoryKey: syncP1.category,
-          categoryName: syncP1.categoryWord || syncP1.category,
+          postId: p1.postId,
+          title: p1.title,
+          authorName: p1.op.name,
+          authorUid: p1.op.uid,
+          categoryKey: p1.category,
+          categoryName: p1.categoryWord || p1.category,
         });
-        return;
-      }
-    }
-
-    // Clear previous post state immediately on cache miss (keep current post on manual refresh of same post)
-    setPost((prev) => (prev && prev.postId === pid && force ? prev : null));
-    setComments((prev) => (force ? prev : []));
-    setLoadedPages((prev) => (force ? prev : []));
-    setLoading(true);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      let p1: NsPostDetail | null = !force ? tryHydrateSync(pid, 1) : null;
-      if (!p1) {
-        p1 = await fetchPostPage(pid, 1, force, controller.signal);
-      }
-      if (reqId !== reqIdRef.current) return;
-
-      let merged = [...p1.comments];
-      const pages = [1];
-
-      if (page > 1 && page <= p1.postPageCount) {
-        const pTarget = await fetchPostPage(pid, page, force, controller.signal);
-        if (reqId !== reqIdRef.current) return;
-        const seen = new Set(merged.map((c) => c.commentId));
-        for (const c of pTarget.comments) {
-          if (!seen.has(c.commentId)) {
-            merged.push(c);
-            seen.add(c.commentId);
-          }
+      } catch (e) {
+        if (reqId !== reqIdRef.current || isAbortError(e)) return;
+        setError(e instanceof Error ? e.message : '加载帖子失败');
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
         }
-        pages.push(page);
       }
-
-      merged.sort((a, b) => a.floorIndex - b.floorIndex);
-      setPost(p1);
-      setComments(merged);
-      setLoadedPages(pages);
-
-      const maxFloor = Math.max(
-        merged.reduce((m, c) => Math.max(m, c.floorIndex), 0),
-        (p1.postPageCount - 1) * 10
-      );
-      onMarkReadRef.current(pid, maxFloor);
-      onRecordHistoryRef.current({
-        postId: p1.postId,
-        title: p1.title,
-        authorName: p1.op.name,
-        authorUid: p1.op.uid,
-        categoryKey: p1.category,
-        categoryName: p1.categoryWord || p1.category,
-      });
-    } catch (e) {
-      if (reqId !== reqIdRef.current || isAbortError(e)) return;
-      setError(e instanceof Error ? e.message : '加载帖子失败');
-    } finally {
-      if (reqId === reqIdRef.current) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!postId) {
@@ -327,29 +353,43 @@ export function PostSheet({
     const el = scrollRef.current?.querySelector(`[data-floor="${targetFloor}"]`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setHighlightedFloor(targetFloor);
-      const t = setTimeout(() => setHighlightedFloor(null), 2600);
-      return () => clearTimeout(t);
+      scheduleHighlightFloor(targetFloor, 2600);
     }
-  }, [targetFloor, loading, comments.length]);
+  }, [targetFloor, loading, comments.length, scheduleHighlightFloor]);
 
   // Synchronous invariant: NEVER display a previous post's body/comments when postId has changed!
   const activePost = post && postId !== null && post.postId === postId ? post : null;
   const activeComments = activePost ? comments : [];
   const opComment = useMemo(() => activeComments.find((c) => c.floorIndex === 0) || null, [activeComments]);
 
-  // Extract structured :::: tabs groups from OP (or fallback to comments) for Left Split-Workbench
+  // Stable comment-structure signature so upvote/like/pin clicks don't re-run DOMParser or ResizeObserver
+  const commentsDomSig = useMemo(
+    () => `${activePost?.postId ?? 0}:${loadedPages.join(',')}:${activeComments.length}`,
+    [activePost?.postId, loadedPages, activeComments.length]
+  );
+
+  // Extract structured :::: tabs (or standalone ANSI reports) from OP / comments for Left Expand Panel
   const reportTabGroups = useMemo(() => {
     if (!activePost || activeComments.length === 0) return [];
     const opHtml = opComment?.html || '';
     const opGroups = extractTabGroupsFromHtml(opHtml);
     if (opGroups.length > 0) return opGroups;
     const mergedHtml = activeComments
-      .filter((c) => c.html && (c.html.includes('nsk-magic-tabs') || c.html.includes('ns-magic-tabs')))
+      .filter(
+        (c) =>
+          c.html &&
+          (c.html.includes('nsk-magic-tabs') ||
+            c.html.includes('ns-magic-tabs') ||
+            c.html.includes('language-ansi') ||
+            c.html.includes('data-ansicode') ||
+            c.html.includes('ns-ansi-pre') ||
+            // eslint-disable-next-line no-control-regex
+            /\x1b\[[0-9;]*m/.test(c.html))
+      )
       .map((c) => c.html)
       .join('\n');
     return mergedHtml ? extractTabGroupsFromHtml(mergedHtml) : [];
-  }, [activePost, activeComments, opComment]);
+  }, [commentsDomSig, opComment?.html]);
 
   const hasReportTabs = reportTabGroups.length > 0;
   const splitWorkbenchActive = Boolean(postId !== null && hasReportTabs && reportDockOpen);
@@ -376,33 +416,68 @@ export function PostSheet({
   // Enhance rich prose: interactive .nsk-magic-tabs, ANSI colored terminal reports, and code copy/fold toolbars
   useEffect(() => {
     const root = scrollRef.current;
-    if (!root) return;
+    if (!root || !activePost) return;
     enhanceRichProse(root, {
       autoFoldLongCode: settings.autoFoldLongCode,
+      reportRenderSize: settings.reportRenderSize,
       onToast,
       onDockTabs: (groupIdx) => {
         setReportDockGroupIdx(groupIdx);
         setReportDockOpen(true);
       },
     });
-  }, [post?.postId, comments, settings.autoFoldLongCode, onToast]);
+    const raf = requestAnimationFrame(() => applyReportAnsiSizing(root, settings.reportRenderSize));
+
+    // Only observe container width changes in 'auto' mode (fixed sizes ignore width), coalesced via rAF
+    let ro: ResizeObserver | null = null;
+    let resizeRaf: number | null = null;
+    if (settings.reportRenderSize === 'auto' && typeof ResizeObserver !== 'undefined') {
+      let lastWidth = root.clientWidth;
+      ro = new ResizeObserver(() => {
+        const w = root.clientWidth;
+        if (w === lastWidth) return;
+        lastWidth = w;
+        if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = null;
+          applyReportAnsiSizing(root, 'auto');
+        });
+      });
+      ro.observe(root);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
+      ro?.disconnect();
+    };
+  }, [commentsDomSig, opComment?.html, settings.autoFoldLongCode, settings.reportRenderSize, onToast]);
 
   // Hydrate OP and commenter levels & role titles with high priority when post opens or new pages load
   useEffect(() => {
-    if (!post || post.postId !== postId || comments.length === 0) return;
+    if (!activePost || activeComments.length === 0) return;
     const uids = new Set<number>();
-    if (post.op?.uid) uids.add(post.op.uid);
-    for (const c of comments) {
+    if (activePost.op?.uid) uids.add(activePost.op.uid);
+    for (const c of activeComments) {
       if (c.poster?.uid) uids.add(c.poster.uid);
     }
     if (uids.size > 0) {
       requestUserBadges(uids, 'urgent');
     }
-  }, [post?.postId, postId, comments]);
+  }, [commentsDomSig]);
+
+  // Focus in-post search input cleanly when opened
+  useEffect(() => {
+    if (!postSearchOpen) return;
+    const t = window.setTimeout(() => postSearchInputRef.current?.focus(), 20);
+    return () => window.clearTimeout(t);
+  }, [postSearchOpen]);
 
   useEffect(() => {
     return () => {
       if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+      if (jumpScrollTimerRef.current !== null) window.clearTimeout(jumpScrollTimerRef.current);
+      if (replyScrollTimerRef.current !== null) window.clearTimeout(replyScrollTimerRef.current);
     };
   }, []);
 
@@ -426,7 +501,7 @@ export function PostSheet({
             seen.add(c.commentId);
           }
         }
-        return merged.sort((a, b) => a.floorIndex - b.floorIndex);
+        return sortCommentsForDisplay(merged);
       });
       setLoadedPages((prev) => [...prev, nextPage]);
     } catch (e) {
@@ -457,8 +532,7 @@ export function PostSheet({
     const existing = scrollRef.current?.querySelector(`[data-floor="${floor}"]`);
     if (existing) {
       existing.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setHighlightedFloor(floor);
-      setTimeout(() => setHighlightedFloor(null), 2400);
+      scheduleHighlightFloor(floor, 2400);
       return;
     }
     if (!postId || !post || post.postId !== postId) return;
@@ -474,19 +548,23 @@ export function PostSheet({
         for (const c of data.comments) {
           if (!seen.has(c.commentId)) merged.push(c);
         }
-        return merged.sort((a, b) => a.floorIndex - b.floorIndex);
+        return sortCommentsForDisplay(merged);
       });
       setLoadedPages((prev) => (prev.includes(page) ? prev : [...prev, page]));
-      setTimeout(() => {
+      if (jumpScrollTimerRef.current !== null) window.clearTimeout(jumpScrollTimerRef.current);
+      jumpScrollTimerRef.current = window.setTimeout(() => {
+        jumpScrollTimerRef.current = null;
+        if (expectedReq !== reqIdRef.current) return;
         const el = scrollRef.current?.querySelector(`[data-floor="${floor}"]`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          setHighlightedFloor(floor);
-          setTimeout(() => setHighlightedFloor(null), 2400);
+          scheduleHighlightFloor(floor, 2400);
         }
       }, 60);
     } catch {
-      onToast(`无法定位到 #${floor} 楼`, 'error');
+      if (expectedReq === reqIdRef.current) {
+        onToast(`无法定位到 #${floor} 楼`, 'error');
+      }
     }
   };
 
@@ -779,8 +857,10 @@ export function PostSheet({
       const res = await apiPinComment(post.postId, c.commentId, Boolean(c.pined));
       if (res.success) {
         setComments((prev) =>
-          prev.map((item) =>
-            item.commentId === c.commentId ? { ...item, pined: !c.pined } : item
+          sortCommentsForDisplay(
+            prev.map((item) =>
+              item.commentId === c.commentId ? { ...item, pined: !c.pined } : item
+            )
           )
         );
         onToast(c.pined ? '已取消置顶' : '评论已置顶', 'success');
@@ -808,9 +888,11 @@ export function PostSheet({
       const res = await apiNewComment(postId, content);
       if (res.success) {
         onToast('回复已发布', 'success');
-        const nextTotalPage = post ? post.postPageCount : 1;
-        await loadPost(postId, nextTotalPage, true);
-        setTimeout(() => {
+        // Load 'last' so crossing a 10-comment page boundary fetches the brand-new last page
+        await loadPost(postId, 'last', true);
+        if (replyScrollTimerRef.current !== null) window.clearTimeout(replyScrollTimerRef.current);
+        replyScrollTimerRef.current = window.setTimeout(() => {
+          replyScrollTimerRef.current = null;
           if (scrollRef.current) {
             scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
           }
@@ -860,7 +942,7 @@ export function PostSheet({
   }, [postSearchQuery, activePost, activeComments]);
 
   useEffect(() => {
-    setPostSearchMatchIdx(0);
+    setPostSearchMatchIdx(-1);
   }, [postSearchQuery, activePost?.postId]);
 
   // One-click Save / Copy Markdown handler
@@ -956,7 +1038,6 @@ export function PostSheet({
       } else if ((e.key === 'f' || e.key === 'F') && activePost) {
         e.preventDefault();
         setPostSearchOpen(true);
-        setTimeout(() => postSearchInputRef.current?.focus(), 20);
       } else if ((e.key === 't' || e.key === 'T') && hasReportTabs) {
         e.preventDefault();
         setReportDockOpen((v) => !v);
@@ -994,22 +1075,27 @@ export function PostSheet({
     >
       <div class="ns-sheet-scrim" onClick={onClose} />
 
-      {/* Left Split-Workbench for NodeQuality / TcpQuality / :::: tabs */}
+      {/* Left Expand Panel for :::: tabs / NodeQuality / ANSI reports */}
       <ReportDock
         open={splitWorkbenchActive}
+        postId={activePost?.postId ?? null}
         groups={reportTabGroups}
         activeGroupIdx={reportDockGroupIdx}
+        renderSize={settings.reportRenderSize}
+        dockWidth={settings.reportDockWidth}
         onChangeGroup={setReportDockGroupIdx}
+        onChangeRenderSize={(size) => onUpdateSettings({ reportRenderSize: size })}
+        onOpenSettings={() => onOpenSettings('report')}
         onClose={() => setReportDockOpen(false)}
         onOpenLightbox={onOpenLightbox}
         onToast={onToast}
       />
 
       <section
-        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ' is-docked-right' : ''}`}
+        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ` is-docked-right is-dock-width-${settings.reportDockWidth}` : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-label={post?.title || initialTitle || '帖子详情'}
+        aria-label={activePost?.title || initialTitle || '帖子详情'}
       >
         {/* Sticky Glass Sheet Header */}
         <div class="ns-sheet-header">
@@ -1052,10 +1138,10 @@ export function PostSheet({
                     class={`ns-chip-btn${splitWorkbenchActive ? ' is-active' : ''}`}
                     style={{ height: '28px', fontSize: '12px', gap: '5px' }}
                     onClick={() => setReportDockOpen((v) => !v)}
-                    title={splitWorkbenchActive ? '收起左侧测评对照工作台 (快捷键 T)' : '在左侧分屏对照多标签报告 (快捷键 T)'}
+                    title={splitWorkbenchActive ? '收起左侧展开面板 (快捷键 T)' : '在左侧展开多标签与报告内容 (快捷键 T)'}
                   >
                     <IconSplitLeft size={13} />
-                    <span>{splitWorkbenchActive ? '收起对照' : '左侧对照'}</span>
+                    <span>{splitWorkbenchActive ? '收起左侧' : '左侧展开'}</span>
                   </button>
                 )}
 
@@ -1101,13 +1187,7 @@ export function PostSheet({
                 <button
                   type="button"
                   class={`ns-icon-btn${postSearchOpen ? ' is-active-soft' : ''}`}
-                  onClick={() => {
-                    setPostSearchOpen((v) => {
-                      const next = !v;
-                      if (next) setTimeout(() => postSearchInputRef.current?.focus(), 20);
-                      return next;
-                    });
-                  }}
+                  onClick={() => setPostSearchOpen((v) => !v)}
                   title="帖内定位 / #楼层直达 (快捷键 F)"
                   aria-label="帖内定位"
                 >
@@ -1194,12 +1274,15 @@ export function PostSheet({
                     return;
                   }
                   if (postSearchMatches.length > 0) {
-                    const idx = e.shiftKey
-                      ? (postSearchMatchIdx - 1 + postSearchMatches.length) % postSearchMatches.length
-                      : postSearchMatchIdx % postSearchMatches.length;
-                    const target = postSearchMatches[idx];
+                    const len = postSearchMatches.length;
+                    const nextIdx = e.shiftKey
+                      ? postSearchMatchIdx <= 0
+                        ? len - 1
+                        : postSearchMatchIdx - 1
+                      : (postSearchMatchIdx + 1) % len;
+                    const target = postSearchMatches[nextIdx];
+                    setPostSearchMatchIdx(nextIdx);
                     if (target) void jumpToFloor(target.floorIndex);
-                    setPostSearchMatchIdx((idx + 1) % postSearchMatches.length);
                   }
                 }
               }}
@@ -1209,7 +1292,7 @@ export function PostSheet({
                 {/^#\d+$/.test(postSearchQuery.trim())
                   ? '回车跳楼'
                   : postSearchMatches.length > 0
-                    ? `${Math.min(postSearchMatchIdx + 1, postSearchMatches.length)}/${postSearchMatches.length} 处`
+                    ? `${Math.max(1, Math.min(postSearchMatchIdx + 1, postSearchMatches.length))}/${postSearchMatches.length} 处`
                     : '0 匹配'}
               </span>
             )}
@@ -1220,8 +1303,10 @@ export function PostSheet({
                   class="ns-icon-btn"
                   style={{ width: '26px', height: '26px' }}
                   title="上一处匹配"
+                  aria-label="上一处匹配"
                   onClick={() => {
-                    const prev = (postSearchMatchIdx - 1 + postSearchMatches.length) % postSearchMatches.length;
+                    const len = postSearchMatches.length;
+                    const prev = postSearchMatchIdx <= 0 ? len - 1 : postSearchMatchIdx - 1;
                     setPostSearchMatchIdx(prev);
                     void jumpToFloor(postSearchMatches[prev].floorIndex);
                   }}
@@ -1233,6 +1318,7 @@ export function PostSheet({
                   class="ns-icon-btn"
                   style={{ width: '26px', height: '26px' }}
                   title="下一处匹配"
+                  aria-label="下一处匹配"
                   onClick={() => {
                     const next = (postSearchMatchIdx + 1) % postSearchMatches.length;
                     setPostSearchMatchIdx(next);
@@ -1399,7 +1485,7 @@ export function PostSheet({
           {activePost && !error && (
             <div class="ns-article-wrap" onClick={handleProseClick}>
               {/* OP Header */}
-              <h1 class="ns-article-title" ref={opTitleRef}>
+              <h1 class="ns-article-title">
                 {activePost.title}
               </h1>
 
@@ -1542,6 +1628,8 @@ export function PostSheet({
                         type="button"
                         class={`ns-react-btn${activePost.collected ? ' is-amber' : ''}`}
                         onClick={() => void handleCollect()}
+                        title={activePost.collected ? '取消收藏' : '收藏帖子'}
+                        aria-label={activePost.collected ? '取消收藏' : '收藏帖子'}
                       >
                         <IconBookmark size={14} filled={activePost.collected} />
                         <span>{activePost.collectionCount}</span>

@@ -6,10 +6,12 @@
    3. Clean Code Block Enhancement (Copy + optional fold for long non-ANSI code blocks).
    ========================================================================== */
 
+import type { ReportRenderSize } from '../types/nodeseek';
 import {
-  computeAutoFitFontSize,
+  applyReportAnsiSizing,
   estimateTerminalCols,
-  extractMetricsFromPlainText,
+  isAnsiPreElement,
+  resolveReportAnsiFontSize,
 } from './report-tabs';
 
 const ANSI_STD_COLORS: Record<number, string> = {
@@ -72,12 +74,13 @@ function xterm256Color(n: number): string | null {
   return `rgb(${toVal(r)},${toVal(g)},${toVal(b)})`;
 }
 
-function escapeHtml(str: string): string {
+export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function linkifyEscapedText(escaped: string): string {
@@ -134,6 +137,10 @@ export function stripAnsi(raw: string): string {
     .join('\n');
 }
 
+// Sticky CSI sequence matcher matching exact ANSI CSI grammar
+// eslint-disable-next-line no-control-regex
+const CSI_STICKY_RX = /\x1b\[[0-9;?]*[ -/]*[@-~]/y;
+
 /**
  * Resolves terminal backspace (\x08) characters while preserving ANSI escape sequences.
  */
@@ -142,21 +149,22 @@ function resolveBackspaces(input: string): string {
   return lines
     .map((line) => {
       if (!line.includes('\x08')) return line;
-      const tokens: Array<{ type: 'esc' | 'ch'; val: string }> = [];
+      const tokens: Array<{ type: 'esc' | 'ch'; val: string; deleted?: boolean }> = [];
       let i = 0;
       while (i < line.length) {
         if (line.charCodeAt(i) === 27 && line[i + 1] === '[') {
-          const end = line.slice(i).search(/[A-Za-z]/);
-          if (end > 0) {
-            tokens.push({ type: 'esc', val: line.slice(i, i + end + 1) });
-            i += end + 1;
+          CSI_STICKY_RX.lastIndex = i;
+          const m = CSI_STICKY_RX.exec(line);
+          if (m) {
+            tokens.push({ type: 'esc', val: m[0] });
+            i += m[0].length;
             continue;
           }
         }
         if (line.charCodeAt(i) === 8) {
           for (let j = tokens.length - 1; j >= 0; j--) {
-            if (tokens[j].type === 'ch') {
-              tokens.splice(j, 1);
+            if (tokens[j].type === 'ch' && !tokens[j].deleted) {
+              tokens[j].deleted = true;
               break;
             }
           }
@@ -166,7 +174,11 @@ function resolveBackspaces(input: string): string {
         tokens.push({ type: 'ch', val: line[i] });
         i++;
       }
-      return tokens.map((t) => t.val).join('');
+      let out = '';
+      for (let k = 0; k < tokens.length; k++) {
+        if (!tokens[k].deleted) out += tokens[k].val;
+      }
+      return out;
     })
     .join('\n');
 }
@@ -320,16 +332,21 @@ export function enhanceRichProse(
   root: HTMLElement,
   options: {
     autoFoldLongCode: boolean;
+    reportRenderSize?: ReportRenderSize;
     onToast?: (text: string, tone?: 'default' | 'success' | 'error') => void;
     onDockTabs?: (groupIndex: number) => void;
-    autoFitAnsi?: boolean;
   }
 ): void {
+  const renderSize: ReportRenderSize = options.reportRenderSize || 'auto';
+
   // 1. Enhance NodeSeek Magic Tabs (:::: tabs / ::: tab-item)
+  const existingEnhancedTabs = root.querySelectorAll('.ns-magic-tabs[data-ns-tabs-enhanced]').length;
   const tabWraps = Array.from(root.querySelectorAll<HTMLElement>('.nsk-magic-tabs:not([data-ns-tabs-enhanced])'));
-  tabWraps.forEach((wrap, groupIndex) => {
+  tabWraps.forEach((wrap, localIdx) => {
+    const groupIndex = existingEnhancedTabs + localIdx;
     wrap.setAttribute('data-ns-tabs-enhanced', '1');
     wrap.setAttribute('data-ns-tab-group', String(groupIndex));
+    wrap.setAttribute('data-report-size', renderSize);
     // Swap class to our isolated .ns-magic-tabs so NodeSeek's native CSS (e.g. "Only tab item is allowed in tabs" ::before) never bleeds in!
     wrap.classList.remove('nsk-magic-tabs', 'enabled');
     wrap.classList.add('ns-magic-tabs');
@@ -353,7 +370,7 @@ export function enhanceRichProse(
 
     if (pairs.length === 0) return;
 
-    // Inspect content types & extract quick summary metrics from ANSI tabs
+    // Inspect content types for concise badge label
     let combinedAnsiPlain = '';
     let imageOnlyCount = 0;
     for (const p of pairs) {
@@ -398,7 +415,7 @@ export function enhanceRichProse(
           ? 'HardwareQuality'
           : /IP质量体检报告/.test(combinedAnsiPlain)
             ? 'IPQuality'
-            : '终端测评'
+            : '终端报告'
       : allImages
         ? '图集对比'
         : '多标签';
@@ -423,16 +440,20 @@ export function enhanceRichProse(
       const on = wrap.classList.toggle('is-compare-all');
       compareBtn.classList.toggle('is-active', on);
       compareBtn.textContent = on ? '单页切换' : '平铺对比';
+      const curSize = (wrap.getAttribute('data-report-size') as ReportRenderSize) || 'auto';
+      if (curSize === 'auto') {
+        requestAnimationFrame(() => applyReportAnsiSizing(wrap, curSize));
+      }
     };
     actionsWrap.appendChild(compareBtn);
 
-    // Optional Left Split-Workbench Dock button (available inside PostSheet)
+    // Optional Left Expand Panel button (available inside PostSheet)
     if (options.onDockTabs) {
       const dockBtn = document.createElement('button');
       dockBtn.type = 'button';
       dockBtn.className = 'ns-magic-action-btn is-primary';
-      dockBtn.textContent = '在左侧打开';
-      dockBtn.title = '在屏幕左侧对照工作台显示此多标签报告，边看测评边刷评论 (快捷键 T)';
+      dockBtn.textContent = '左侧展开';
+      dockBtn.title = '在左侧面板展开此多标签内容，边看内容边刷评论 (快捷键 T)';
       dockBtn.onclick = (ev) => {
         ev.stopPropagation();
         options.onDockTabs?.(groupIndex);
@@ -442,33 +463,11 @@ export function enhanceRichProse(
 
     topMeta.appendChild(actionsWrap);
 
-    // Auto-extracted key metrics strip (HardwareQuality / IPQuality)
-    const metrics = extractMetricsFromPlainText(combinedAnsiPlain);
-    let metricsEl: HTMLElement | null = null;
-    if (metrics.length > 0) {
-      metricsEl = document.createElement('div');
-      metricsEl.className = 'ns-report-metrics';
-      for (const m of metrics) {
-        const chip = document.createElement('span');
-        chip.className = `ns-metric-chip${m.tone && m.tone !== 'default' ? ` is-${m.tone}` : ''}`;
-        if (m.title) chip.title = m.title;
-        const lbl = document.createElement('span');
-        lbl.className = 'ns-metric-lbl';
-        lbl.textContent = m.label;
-        const val = document.createElement('strong');
-        val.className = 'ns-metric-val';
-        val.textContent = m.value;
-        chip.appendChild(lbl);
-        chip.appendChild(val);
-        metricsEl.appendChild(chip);
-      }
-    }
-
     const bar = document.createElement('div');
     bar.className = 'ns-magic-tabbar';
     bar.setAttribute('role', 'tablist');
 
-    const activate = (idx: number) => {
+    const activate = (idx: number, resyncAnsi = false) => {
       wrap.classList.remove('is-compare-all');
       compareBtn.classList.remove('is-active');
       compareBtn.textContent = '平铺对比';
@@ -480,6 +479,12 @@ export function enhanceRichProse(
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-selected', String(active));
       });
+      if (resyncAnsi) {
+        const curSize = (wrap.getAttribute('data-report-size') as ReportRenderSize) || 'auto';
+        if (curSize === 'auto') {
+          requestAnimationFrame(() => applyReportAnsiSizing(wrap, curSize));
+        }
+      }
     };
 
     pairs.forEach((p, idx) => {
@@ -492,30 +497,29 @@ export function enhanceRichProse(
       btn.textContent = p.label;
       btn.onclick = (ev) => {
         ev.stopPropagation();
-        activate(idx);
+        activate(idx, true);
       };
       bar.appendChild(btn);
     });
 
     const firstChild = wrap.firstChild;
     wrap.insertBefore(topMeta, firstChild);
-    if (metricsEl) wrap.insertBefore(metricsEl, firstChild);
     wrap.insertBefore(bar, firstChild);
     activate(0);
   });
 
+  // Sync data-report-size on already-enhanced inline tabs when preference changes
+  root.querySelectorAll<HTMLElement>('.ns-magic-tabs').forEach((wrap) => {
+    wrap.setAttribute('data-report-size', renderSize);
+  });
+
   // 2. Enhance ANSI Terminal Blocks & Regular Code Blocks
+  const hasAnyMagicTabs = root.querySelector('.ns-magic-tabs, .nsk-magic-tabs') !== null;
   root.querySelectorAll<HTMLPreElement>('pre:not([data-ns-enhanced])').forEach((pre) => {
     if (!pre.closest('.ns-prose')) return;
     pre.setAttribute('data-ns-enhanced', '1');
     const codeEl = pre.querySelector<HTMLElement>('code');
-    const isAnsi = Boolean(
-      pre.classList.contains('ns-ansi-pre') ||
-        codeEl?.classList.contains('language-ansi') ||
-        pre.querySelector('[data-ansicode="27"]') ||
-        // eslint-disable-next-line no-control-regex
-        /\x1b\[[0-9;]*m/.test(pre.textContent || '')
-    );
+    const isAnsi = isAnsiPreElement(pre);
 
     if (isAnsi) {
       let plainForCopy = '';
@@ -534,54 +538,43 @@ export function enhanceRichProse(
       }
 
       const maxCols = estimateTerminalCols(plainForCopy);
+      const lineCount = plainForCopy.split('\n').length;
       pre.dataset.ansiCols = String(maxCols);
 
-      const applyFit = (fit: boolean) => {
-        if (!fit) {
-          pre.style.removeProperty('font-size');
-          pre.classList.remove('is-auto-fit');
-          return;
-        }
-        const width = pre.clientWidth || pre.parentElement?.clientWidth || 720;
-        const px = computeAutoFitFontSize(maxCols, width);
-        pre.style.setProperty('font-size', `${px}px`, 'important');
-        pre.classList.add('is-auto-fit');
-      };
+      const width = pre.clientWidth || pre.parentElement?.clientWidth || root.clientWidth || 720;
+      const px = resolveReportAnsiFontSize(renderSize, maxCols, Math.max(260, width - 8));
+      pre.style.setProperty('font-size', `${px}px`, 'important');
+      pre.classList.toggle('is-auto-fit', renderSize === 'auto' && maxCols >= 56);
 
-      if (options.autoFitAnsi && maxCols >= 64) {
-        requestAnimationFrame(() => applyFit(true));
-      }
-
-      // Wrap in a crisp macOS Terminal header toolbar
       const bar = document.createElement('div');
       bar.className = 'ns-code-toolbar ns-ansi-toolbar';
 
-      if (maxCols >= 64) {
-        const fitBtn = document.createElement('button');
-        fitBtn.type = 'button';
-        fitBtn.className = `ns-btn ns-btn-secondary ns-btn-sm${options.autoFitAnsi ? ' is-active' : ''}`;
-        fitBtn.textContent = options.autoFitAnsi ? '原始字号' : '自适应宽';
-        fitBtn.onclick = (ev) => {
+      // Standalone long ANSI report (only when extractTabGroupsFromHtml falls back to standalone ANSI)
+      const inMagicTab = Boolean(pre.closest('.ns-magic-tabs, .nsk-magic-tabs, .ns-report-dock'));
+      if (options.onDockTabs && !inMagicTab && !hasAnyMagicTabs && lineCount >= 12) {
+        const dockBtn = document.createElement('button');
+        dockBtn.type = 'button';
+        dockBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';
+        dockBtn.textContent = '左侧展开';
+        dockBtn.title = '在左侧面板展开此报告 (快捷键 T)';
+        dockBtn.onclick = (ev) => {
           ev.stopPropagation();
-          const next = !pre.classList.contains('is-auto-fit');
-          applyFit(next);
-          fitBtn.textContent = next ? '原始字号' : '自适应宽';
-          fitBtn.classList.toggle('is-active', next);
+          options.onDockTabs?.(0);
         };
-        bar.appendChild(fitBtn);
+        bar.appendChild(dockBtn);
       }
 
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'ns-btn ns-btn-secondary ns-btn-sm';
-      copyBtn.textContent = '复制报告文本';
+      copyBtn.textContent = '复制文本';
       copyBtn.onclick = async (ev) => {
         ev.stopPropagation();
         try {
           await navigator.clipboard.writeText(plainForCopy);
           copyBtn.textContent = '已复制';
           setTimeout(() => {
-            copyBtn.textContent = '复制报告文本';
+            copyBtn.textContent = '复制文本';
           }, 1400);
         } catch {
           options.onToast?.('复制失败', 'error');

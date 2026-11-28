@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  AssetTab,
   HotSortMode,
   HotTimeRange,
   MainViewKind,
@@ -10,12 +11,10 @@ import type {
   NsPostDetail,
   NsPostListItem,
   NsRotateTopic,
-  NsUnreadCounts,
   NsUser,
   ReadingHistoryItem,
   SortMode,
   SpaceTab,
-  ThemeMode,
   ToastMessage,
 } from './types/nodeseek';
 import {
@@ -51,7 +50,7 @@ import {
 import { computeLevelInfo } from './utils/level';
 import { makeFeedKey, parseCurrentRoute, resolveTheme } from './router/routes';
 import { useUnreadCounts } from './hooks/useUnreadCounts';
-import { TopBar, type AssetTab } from './components/TopBar';
+import { TopBar, getCategoryHref } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { CommunityView } from './components/CommunityView';
 import { PostSheet } from './components/PostSheet';
@@ -151,8 +150,10 @@ export function App() {
   const feedItemsRef = useRef<NsPostListItem[]>(feedItems);
   feedItemsRef.current = feedItems;
   const feedAbortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
   const feedReqIdRef = useRef(0);
   const loadMoreReqIdRef = useRef(0);
+  const visibleFeedListRef = useRef<NsPostListItem[]>([]);
 
   // Hot / Trending list state
   const [hotItems, setHotItems] = useState<NsHotPostItem[]>([]);
@@ -186,8 +187,8 @@ export function App() {
   const [editDiscussionData, setEditDiscussionData] = useState<EditDiscussionPayload | null>(null);
   const [spotlightOpen, setSpotlightOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'nav'>('general');
-  const openSettings = useCallback((section: 'general' | 'nav' = 'general') => {
+  const [settingsSection, setSettingsSection] = useState<'general' | 'nav' | 'report'>('general');
+  const openSettings = useCallback((section: 'general' | 'nav' | 'report' = 'general') => {
     setSettingsSection(section);
     setSettingsOpen(true);
   }, []);
@@ -208,14 +209,24 @@ export function App() {
   );
   const initialPathnameRef = useRef<string>(location.pathname);
   const toastIdRef = useRef(1);
+  const toastTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      toastTimersRef.current.forEach((id) => window.clearTimeout(id));
+      toastTimersRef.current.clear();
+    };
+  }, []);
 
   const pushToast = useCallback(
     (text: string, tone: ToastMessage['tone'] = 'default') => {
       const id = toastIdRef.current++;
       setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
+      const t = window.setTimeout(() => {
+        toastTimersRef.current.delete(t);
+        setToasts((prev) => prev.filter((item) => item.id !== id));
       }, 2800);
+      toastTimersRef.current.add(t);
     },
     []
   );
@@ -346,15 +357,25 @@ export function App() {
 
   // Load official block-list once when logged in
   useEffect(() => {
-    if (!user) return;
-    apiBlockList().then((list) => {
-      const names = new Set<string>();
-      for (const item of list) {
-        const n = (item.block_member_name || item.member_name || item.name || '').trim().toLowerCase();
-        if (n) names.add(n);
-      }
-      setOfficialBlockedNames(names);
-    });
+    if (!user) {
+      setOfficialBlockedNames(new Set());
+      return;
+    }
+    let cancelled = false;
+    apiBlockList()
+      .then((list) => {
+        if (cancelled) return;
+        const names = new Set<string>();
+        for (const item of list) {
+          const n = (item.block_member_name || item.member_name || item.name || '').trim().toLowerCase();
+          if (n) names.add(n);
+        }
+        setOfficialBlockedNames(names);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [user?.member_id]);
 
   // Feed loader — synchronous cache hit (0ms), immediate abort + clean skeleton on miss (zero stale flash!)
@@ -365,6 +386,7 @@ export function App() {
       options?: { query?: string; searchCategory?: string; force?: boolean; pushUrl?: boolean }
     ) => {
       feedAbortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
       const reqId = ++feedReqIdRef.current;
       loadMoreReqIdRef.current++;
 
@@ -521,12 +543,16 @@ export function App() {
     }
     return () => {
       feedAbortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
       hotAbortRef.current?.abort();
     };
   }, []);
 
   const loadMoreFeed = useCallback(async () => {
     if (feedLoading || feedLoadingMore || feedPage >= feedMaxPage) return;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     const nextPage = feedPage + 1;
     const moreId = ++loadMoreReqIdRef.current;
     const expectedFeedReq = feedReqIdRef.current;
@@ -534,10 +560,11 @@ export function App() {
     try {
       const res =
         activeCategory === 'lottery'
-          ? await fetchLotteryFeedPage(nextPage, sort)
+          ? await fetchLotteryFeedPage(nextPage, sort, { signal: controller.signal })
           : await fetchFeedPage(activeCategory, nextPage, sort, {
               searchQuery,
               searchCategory,
+              signal: controller.signal,
             });
       if (moreId !== loadMoreReqIdRef.current || expectedFeedReq !== feedReqIdRef.current) return;
       setFeedItems((prev) => {
@@ -564,16 +591,7 @@ export function App() {
   const handleSelectCategory = useCallback(
     (cat: string) => {
       if (initial.tier3) {
-        location.href =
-          cat === 'all'
-            ? '/'
-            : cat === 'hot'
-              ? '/#hot'
-              : cat === 'lottery'
-                ? '/#lottery'
-                : cat === 'award'
-                  ? '/award'
-                  : `/categories/${cat}`;
+        location.href = getCategoryHref(cat);
         return;
       }
       setActiveView('feed');
@@ -658,15 +676,32 @@ export function App() {
 
   const handleBackToFeed = useCallback(() => {
     setActiveView('feed');
-    const url = buildFeedUrl(activeCategory, 1, sort, searchQuery);
+    const url = buildFeedUrl(activeCategory, 1, sort, searchQuery, searchCategory);
     lastCanvasUrlRef.current = url;
     if (!initial.tier3) {
       history.pushState({ nsApple: true, type: 'feed' }, '', url);
     }
-    if (feedItems.length === 0) {
-      void loadFeed(activeCategory, sort, { query: searchQuery });
+    if (activeCategory === 'hot') {
+      if (hotItems.length === 0) {
+        void loadHot(hotCategoryFilter, hotTimeRange, hotSort);
+      }
+    } else if (feedItems.length === 0) {
+      void loadFeed(activeCategory, sort, { query: searchQuery, searchCategory });
     }
-  }, [activeCategory, sort, searchQuery, initial.tier3, feedItems.length, loadFeed]);
+  }, [
+    activeCategory,
+    sort,
+    searchQuery,
+    searchCategory,
+    initial.tier3,
+    feedItems.length,
+    hotItems.length,
+    hotCategoryFilter,
+    hotTimeRange,
+    hotSort,
+    loadFeed,
+    loadHot,
+  ]);
 
   const handleChangeSort = useCallback(
     (nextSort: SortMode) => {
@@ -855,12 +890,19 @@ export function App() {
       setSpaceState({ uid: r.spaceUid, tab: r.spaceTab });
       setInboxState({ open: r.inboxOpen, tab: r.inboxTab, peerUid: r.inboxPeerUid });
       setAssetTab(r.assetTab);
+      setFansSubTab(r.fansSubTab);
       setNewPostOpen(r.newPostOpen);
 
       if (r.mainView === 'feed' && !r.postId && !r.spaceUid && !r.inboxOpen && !r.assetTab) {
         const nextSCat = r.searchCategory || 'all';
-        if (r.category !== activeCategory || (r.searchQuery || '') !== searchQuery || nextSCat !== searchCategory) {
+        if (
+          r.category !== activeCategory ||
+          r.sort !== sort ||
+          (r.searchQuery || '') !== searchQuery ||
+          nextSCat !== searchCategory
+        ) {
           setActiveCategory(r.category);
+          setSort(r.sort);
           setSearchQuery(r.searchQuery || '');
           setSearchCategory(nextSCat);
           if (r.category === 'hot') {
@@ -873,7 +915,12 @@ export function App() {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [activeCategory, searchQuery, searchCategory, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]);
+  }, [activeCategory, sort, searchQuery, searchCategory, loadFeed, loadHot, hotCategoryFilter, hotTimeRange, hotSort]);
+
+  const handleVisibleListChange = useCallback((visible: NsPostListItem[]) => {
+    visibleFeedListRef.current = visible;
+    setSelectedIndex((idx) => (idx >= visible.length ? visible.length - 1 : idx));
+  }, []);
 
   // Active ordered list for PostSheet prev/next navigation and J/K/Enter selection
   const navFeedList = useMemo<NsPostListItem[]>(() => {
@@ -883,146 +930,123 @@ export function App() {
     return feedItems;
   }, [activeCategory, hotItems, hotSort, hotCategoryFilter, hotTimeRange, feedItems]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (single stable window listener backed by a latest-state ref)
   const activePostIndex = useMemo(() => {
     if (!activePost) return -1;
-    return navFeedList.findIndex((it) => it.postId === activePost.postId);
+    const list = visibleFeedListRef.current.length > 0 ? visibleFeedListRef.current : navFeedList;
+    return list.findIndex((it) => it.postId === activePost.postId);
   }, [activePost, navFeedList]);
 
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      updateSettings({ enabled: !settings.enabled });
+      pushToast(settings.enabled ? '已切换回原版 NodeSeek' : '已开启 Apple 丝滑界面');
+      return;
+    }
+
+    if (!settings.enabled) return;
+
+    const tag = (e.target as HTMLElement | null)?.tagName || '';
+    const isTyping =
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean((e.target as HTMLElement | null)?.isContentEditable);
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      setSpotlightOpen((v) => !v);
+      return;
+    }
+
+    if (!isTyping && e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setSpotlightOpen(true);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (lightbox) {
+        setLightbox(null);
+      } else if (transferState.open) {
+        setTransferState((s) => ({ ...s, open: false }));
+      } else if (spotlightOpen) {
+        setSpotlightOpen(false);
+      } else if (settingsOpen) {
+        setSettingsOpen(false);
+      } else if (newPostOpen) {
+        setNewPostOpen(false);
+        setEditDiscussionData(null);
+        restoreCanvasUrlIfNeeded();
+      } else if (spaceState.uid !== null) {
+        handleCloseSpace();
+      } else if (inboxState.open) {
+        handleCloseInbox();
+      } else if (assetTab !== null) {
+        handleCloseAssets();
+      } else if (activePost) {
+        handleClosePost();
+      }
+      return;
+    }
+
+    if (
+      isTyping ||
+      activeView !== 'feed' ||
+      spotlightOpen ||
+      settingsOpen ||
+      transferState.open ||
+      newPostOpen ||
+      activePost ||
+      inboxState.open ||
+      spaceState.uid !== null ||
+      assetTab !== null
+    ) {
+      return;
+    }
+
+    const activeList = visibleFeedListRef.current.length > 0 ? visibleFeedListRef.current : navFeedList;
+
+    if (e.key === 'j' || e.key === 'J') {
+      e.preventDefault();
+      if (activeList.length > 0) {
+        setSelectedIndex((i) => Math.min(activeList.length - 1, i + 1));
+      }
+    } else if (e.key === 'k' || e.key === 'K') {
+      e.preventDefault();
+      setSelectedIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' && selectedIndex >= 0 && activeList[selectedIndex]) {
+      e.preventDefault();
+      const item = activeList[selectedIndex];
+      handleOpenPost(item.postId, item.title);
+    } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setSpotlightOpen(true);
+    } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      handleSelectCategory('hot');
+    } else if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      handleSelectCategory('lottery');
+    } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (activeCategory === 'hot') {
+        invalidateCache('hot:');
+        void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
+      } else {
+        invalidateCache('feed:');
+        void loadFeed(activeCategory, sort, { query: searchQuery, searchCategory, force: true });
+      }
+    }
+  };
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        updateSettings({ enabled: !settings.enabled });
-        pushToast(settings.enabled ? '已切换回原版 NodeSeek' : '已开启 Apple 丝滑界面');
-        return;
-      }
-
-      if (!settings.enabled) return;
-
-      const tag = (e.target as HTMLElement | null)?.tagName || '';
-      const isTyping =
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        Boolean((e.target as HTMLElement | null)?.isContentEditable);
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSpotlightOpen((v) => !v);
-        return;
-      }
-
-      if (!isTyping && e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        setSpotlightOpen(true);
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        if (lightbox) {
-          setLightbox(null);
-        } else if (transferState.open) {
-          setTransferState((s) => ({ ...s, open: false }));
-        } else if (spotlightOpen) {
-          setSpotlightOpen(false);
-        } else if (settingsOpen) {
-          setSettingsOpen(false);
-        } else if (newPostOpen) {
-          setNewPostOpen(false);
-          setEditDiscussionData(null);
-          restoreCanvasUrlIfNeeded();
-        } else if (spaceState.uid !== null) {
-          handleCloseSpace();
-        } else if (inboxState.open) {
-          handleCloseInbox();
-        } else if (assetTab !== null) {
-          handleCloseAssets();
-        } else if (activePost) {
-          handleClosePost();
-        }
-        return;
-      }
-
-      if (
-        isTyping ||
-        activeView !== 'feed' ||
-        spotlightOpen ||
-        settingsOpen ||
-        transferState.open ||
-        newPostOpen ||
-        activePost ||
-        inboxState.open ||
-        spaceState.uid !== null ||
-        assetTab !== null
-      ) {
-        return;
-      }
-
-      if (e.key === 'j' || e.key === 'J') {
-        e.preventDefault();
-        setSelectedIndex((i) => Math.min(navFeedList.length - 1, i + 1));
-      } else if (e.key === 'k' || e.key === 'K') {
-        e.preventDefault();
-        setSelectedIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === 'Enter' && selectedIndex >= 0 && navFeedList[selectedIndex]) {
-        e.preventDefault();
-        const item = navFeedList[selectedIndex];
-        handleOpenPost(item.postId, item.title);
-      } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        setSpotlightOpen(true);
-      } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        handleSelectCategory('hot');
-      } else if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        handleSelectCategory('lottery');
-      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        if (activeCategory === 'hot') {
-          invalidateCache('hot:');
-          void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
-        } else {
-          invalidateCache('feed:');
-          void loadFeed(activeCategory, sort, { query: searchQuery, force: true });
-        }
-      }
-    };
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    settings.enabled,
-    activeView,
-    activeCategory,
-    sort,
-    searchQuery,
-    hotCategoryFilter,
-    hotTimeRange,
-    hotSort,
-    lightbox,
-    transferState.open,
-    spotlightOpen,
-    settingsOpen,
-    newPostOpen,
-    spaceState.uid,
-    inboxState.open,
-    assetTab,
-    activePost,
-    navFeedList,
-    selectedIndex,
-    updateSettings,
-    pushToast,
-    handleClosePost,
-    handleCloseSpace,
-    handleCloseInbox,
-    handleCloseAssets,
-    restoreCanvasUrlIfNeeded,
-    handleOpenPost,
-    handleSelectCategory,
-    loadFeed,
-    loadHot,
-  ]);
+  }, []);
 
   // Keep identity stable via feedItemsRef so loadMoreFeed never causes PostSheet to re-fetch!
   const handleMarkRead = useCallback((postId: number, commentsCount: number) => {
@@ -1178,7 +1202,8 @@ export function App() {
                 });
               }
             }}
-            onLoadMore={() => void loadMoreFeed()}
+            onLoadMore={loadMoreFeed}
+            onVisibleItemsChange={handleVisibleListChange}
             onOpenSpotlight={() => setSpotlightOpen(true)}
             onOpenCommunity={handleOpenCommunity}
             onOpenAssets={handleOpenAssets}
@@ -1210,26 +1235,29 @@ export function App() {
       </div>
 
       {/* Signature iPadOS Floating Post Reading Sheet */}
-      <PostSheet
-        postId={activePost?.postId ?? null}
-        initialTitle={activePost?.title}
-        targetFloor={activePost?.floor}
-        user={user}
-        settings={settings}
-        canPrev={activeView === 'feed' && activePostIndex > 0}
-        canNext={activeView === 'feed' && activePostIndex >= 0 && activePostIndex < navFeedList.length - 1}
-        onPrevPost={() => {
-          if (activePostIndex > 0) {
-            const p = navFeedList[activePostIndex - 1];
-            handleOpenPost(p.postId, p.title);
-          }
-        }}
-        onNextPost={() => {
-          if (activePostIndex >= 0 && activePostIndex < navFeedList.length - 1) {
-            const p = navFeedList[activePostIndex + 1];
-            handleOpenPost(p.postId, p.title);
-          }
-        }}
+      {(() => {
+        const postNavList = visibleFeedListRef.current.length > 0 ? visibleFeedListRef.current : navFeedList;
+        return (
+          <PostSheet
+            postId={activePost?.postId ?? null}
+            initialTitle={activePost?.title}
+            targetFloor={activePost?.floor}
+            user={user}
+            settings={settings}
+            canPrev={activeView === 'feed' && activePostIndex > 0}
+            canNext={activeView === 'feed' && activePostIndex >= 0 && activePostIndex < postNavList.length - 1}
+            onPrevPost={() => {
+              if (activePostIndex > 0) {
+                const p = postNavList[activePostIndex - 1];
+                handleOpenPost(p.postId, p.title);
+              }
+            }}
+            onNextPost={() => {
+              if (activePostIndex >= 0 && activePostIndex < postNavList.length - 1) {
+                const p = postNavList[activePostIndex + 1];
+                handleOpenPost(p.postId, p.title);
+              }
+            }}
         onClose={handleClosePost}
         onOpenPost={handleOpenPost}
         onOpenSpace={handleOpenSpace}
@@ -1258,11 +1286,15 @@ export function App() {
         onMarkRead={handleMarkRead}
         onRecordHistory={handleRecordHistory}
         onToggleExpanded={(nextExpanded) => updateSettings({ postSheetExpanded: nextExpanded })}
+        onUpdateSettings={updateSettings}
+        onOpenSettings={openSettings}
         onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
         onUpdateUser={updateUser}
         onBlockUser={handleBlockUserLocal}
         onToast={pushToast}
       />
+        );
+      })()}
 
       {/* Unified Inbox Sheet (Replies / @Me / iMessage DMs) */}
       <InboxSheet
@@ -1322,92 +1354,100 @@ export function App() {
         onToast={pushToast}
       />
 
-      {/* macOS Notes New Post / Edit Modal */}
-      <NewPostModal
-        open={newPostOpen}
-        editData={editDiscussionData}
-        categories={categories}
-        user={user}
-        defaultCategory={activeCategory}
-        settings={settings}
-        onClose={() => {
-          setNewPostOpen(false);
-          setEditDiscussionData(null);
-          restoreCanvasUrlIfNeeded();
-        }}
-        onSuccess={(pid) => {
-          if (pid) {
-            handleOpenPost(pid);
-          } else if (!initial.tier3 && activeView === 'feed') {
-            if (isHotCategory) void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
-            else void loadFeed(activeCategory, sort, { force: true });
-          }
-        }}
-        onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
-        onToast={pushToast}
-      />
+      {/* macOS Notes New Post / Edit Modal (mounted only while open to avoid idle hook/memo work) */}
+      {newPostOpen && (
+        <NewPostModal
+          open={newPostOpen}
+          editData={editDiscussionData}
+          categories={categories}
+          user={user}
+          defaultCategory={activeCategory}
+          settings={settings}
+          onClose={() => {
+            setNewPostOpen(false);
+            setEditDiscussionData(null);
+            restoreCanvasUrlIfNeeded();
+          }}
+          onSuccess={(pid) => {
+            if (pid) {
+              handleOpenPost(pid);
+            } else if (!initial.tier3 && activeView === 'feed') {
+              if (isHotCategory) void loadHot(hotCategoryFilter, hotTimeRange, hotSort, { force: true });
+              else void loadFeed(activeCategory, sort, { force: true });
+            }
+          }}
+          onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
+          onToast={pushToast}
+        />
+      )}
 
       {/* macOS Spotlight Fuzzy Search & Command Modal */}
-      <Spotlight
-        open={spotlightOpen}
-        activeCategory={activeCategory}
-        initialSearchCategory={activeCategory === 'search' ? searchCategory : 'all'}
-        categories={categories}
-        feedItems={feedItems}
-        hotItems={hotItems}
-        readingHistory={readingHistory}
-        user={user}
-        settings={settings}
-        isTier3={initial.tier3}
-        onClose={() => setSpotlightOpen(false)}
-        onSearchPosts={handleSearchPosts}
-        onOpenPost={handleOpenPost}
-        onSelectCategory={handleSelectCategory}
-        onOpenCommunity={handleOpenCommunity}
-        onOpenSpace={handleOpenSpace}
-        onOpenInbox={() => handleOpenInbox('reply', null)}
-        onOpenNewPost={() => {
-          setEditDiscussionData(null);
-          setNewPostOpen(true);
-        }}
-        onOpenAssets={handleOpenAssets}
-        onOpenTransfer={handleOpenTransfer}
-        onOpenSettings={openSettings}
-        onChangeTheme={(theme) => updateSettings({ theme })}
-        onToggleSetting={updateSettings}
-        onToggleOriginal={() => updateSettings({ enabled: false })}
-        onUpdateUser={updateUser}
-        onClearHistory={handleClearHistory}
-        onToast={pushToast}
-      />
+      {spotlightOpen && (
+        <Spotlight
+          open={spotlightOpen}
+          activeCategory={activeCategory}
+          initialSearchCategory={activeCategory === 'search' ? searchCategory : 'all'}
+          categories={categories}
+          feedItems={feedItems}
+          hotItems={hotItems}
+          readingHistory={readingHistory}
+          user={user}
+          settings={settings}
+          isTier3={initial.tier3}
+          onClose={() => setSpotlightOpen(false)}
+          onSearchPosts={handleSearchPosts}
+          onOpenPost={handleOpenPost}
+          onSelectCategory={handleSelectCategory}
+          onOpenCommunity={handleOpenCommunity}
+          onOpenSpace={handleOpenSpace}
+          onOpenInbox={() => handleOpenInbox('reply', null)}
+          onOpenNewPost={() => {
+            setEditDiscussionData(null);
+            setNewPostOpen(true);
+          }}
+          onOpenAssets={handleOpenAssets}
+          onOpenTransfer={handleOpenTransfer}
+          onOpenSettings={openSettings}
+          onChangeTheme={(theme) => updateSettings({ theme })}
+          onToggleSetting={updateSettings}
+          onToggleOriginal={() => updateSettings({ enabled: false })}
+          onUpdateUser={updateUser}
+          onClearHistory={handleClearHistory}
+          onToast={pushToast}
+        />
+      )}
 
       {/* Apple Settings Modal */}
-      <SettingsModal
-        open={settingsOpen}
-        initialSection={settingsSection}
-        categories={categories}
-        isAdmin={user?.isAdmin}
-        settings={settings}
-        officialBlockedCount={officialBlockedNames.size}
-        readingHistoryCount={readingHistory.length}
-        onClose={() => setSettingsOpen(false)}
-        onUpdateSettings={updateSettings}
-        onClearHistory={handleClearHistory}
-        onToast={pushToast}
-      />
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          initialSection={settingsSection}
+          categories={categories}
+          isAdmin={user?.isAdmin}
+          settings={settings}
+          officialBlockedCount={officialBlockedNames.size}
+          readingHistoryCount={readingHistory.length}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateSettings={updateSettings}
+          onClearHistory={handleClearHistory}
+          onToast={pushToast}
+        />
+      )}
 
       {/* Stardust Transfer Modal */}
-      <StardustTransferModal
-        open={transferState.open}
-        initialUid={transferState.uid}
-        initialName={transferState.name}
-        initialAmount={transferState.amount}
-        initialRefId={transferState.refId}
-        user={user}
-        onClose={() => setTransferState((s) => ({ ...s, open: false }))}
-        onUpdateUser={updateUser}
-        onToast={pushToast}
-      />
+      {transferState.open && (
+        <StardustTransferModal
+          open={transferState.open}
+          initialUid={transferState.uid}
+          initialName={transferState.name}
+          initialAmount={transferState.amount}
+          initialRefId={transferState.refId}
+          user={user}
+          onClose={() => setTransferState((s) => ({ ...s, open: false }))}
+          onUpdateUser={updateUser}
+          onToast={pushToast}
+        />
+      )}
 
       {/* Fullscreen Image Lightbox */}
       {lightbox && (

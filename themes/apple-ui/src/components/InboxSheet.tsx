@@ -72,7 +72,6 @@ export function InboxSheet({
   const [uploading, setUploading] = useState(false);
 
   const dmScrollRef = useRef<HTMLDivElement>(null);
-  const dmEndRef = useRef<HTMLDivElement>(null);
   const dmFileRef = useRef<HTMLInputElement>(null);
   const tabReqIdRef = useRef(0);
   const threadReqIdRef = useRef(0);
@@ -89,6 +88,8 @@ export function InboxSheet({
   useEffect(() => {
     if (!open) {
       didOpenRef.current = false;
+      tabReqIdRef.current++;
+      threadReqIdRef.current++;
       return;
     }
     if (initialPeerUid) {
@@ -589,7 +590,6 @@ export function InboxSheet({
                             );
                           })
                         )}
-                        <div ref={dmEndRef} />
                       </div>
 
                       {/* DM Composer */}
@@ -603,6 +603,7 @@ export function InboxSheet({
                             class="ns-icon-btn"
                             style={{ width: '30px', height: '30px' }}
                             title="上传图片至 NodeImage"
+                            aria-label="上传图片"
                             disabled={uploading}
                             onClick={() => dmFileRef.current?.click()}
                           >
@@ -645,6 +646,8 @@ export function InboxSheet({
                             class="ns-btn ns-btn-primary ns-btn-sm"
                             disabled={sending || uploading || !dmInput.trim()}
                             onClick={() => void handleSendDm()}
+                            title="发送私信 (Ctrl+Enter)"
+                            aria-label="发送私信"
                           >
                             <IconSend size={13} />
                           </button>

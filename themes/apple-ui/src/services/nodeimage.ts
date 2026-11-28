@@ -29,11 +29,16 @@ function gmRequest(opts: Omit<GmRequestOptions, 'onload' | 'onerror' | 'ontimeou
       return;
     }
     // Non-GM fallback (e.g., dev preview)
+    const timeoutMs = opts.timeout ?? 30000;
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
     fetch(opts.url, {
       method: opts.method,
       headers: opts.headers,
       body: opts.data,
       credentials: 'include',
+      signal,
     })
       .then(async (r) => resolve({ status: r.status, text: await r.text() }))
       .catch(reject);
@@ -54,7 +59,11 @@ export async function fetchNodeImageApiKey(): Promise<string> {
 
   let data: Record<string, unknown>;
   try {
-    data = JSON.parse(res.text);
+    const parsed: unknown = JSON.parse(res.text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('invalid');
+    }
+    data = parsed as Record<string, unknown>;
   } catch {
     throw new Error('获取 NodeImage API Key 失败，请先访问 nodeimage.com 登录');
   }
@@ -132,7 +141,11 @@ export async function uploadToNodeImage(
 
   let data: Record<string, unknown>;
   try {
-    data = JSON.parse(res.text);
+    const parsed: unknown = JSON.parse(res.text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('invalid');
+    }
+    data = parsed as Record<string, unknown>;
   } catch {
     throw new Error(`NodeImage 上传异常 (HTTP ${res.status})`);
   }

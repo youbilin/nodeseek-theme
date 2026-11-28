@@ -53,6 +53,13 @@ export function ReplyComposer({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+    };
+  }, []);
 
   // Sync draft when switching posts
   useEffect(() => {
@@ -78,13 +85,14 @@ export function ReplyComposer({
         return prev.trim() ? `${mention}\n${prev}` : mention;
       });
     }
-    setTimeout(() => {
+    const t = window.setTimeout(() => {
       const ta = textareaRef.current;
       if (ta) {
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
       }
     }, 30);
+    return () => window.clearTimeout(t);
   }, [replyTarget, postId]);
 
   // Persist draft (not during edit mode)
@@ -113,7 +121,9 @@ export function ReplyComposer({
     const next = content.slice(0, start) + text + content.slice(end);
     setContent(next);
     setExpanded(true);
-    setTimeout(() => {
+    if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
       ta.focus();
       const pos = start + text.length;
       ta.setSelectionRange(pos, pos);

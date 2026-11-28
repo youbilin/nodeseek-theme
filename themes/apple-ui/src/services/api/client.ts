@@ -32,6 +32,20 @@ export function isAbortError(err: unknown): boolean {
   return false;
 }
 
+function releaseSlot(): void {
+  while (waitQueue.length > 0) {
+    const next = waitQueue.shift()!;
+    if (next.signal?.aborted) {
+      next.cancel();
+      continue;
+    }
+    // Hand off active slot directly to queued task so activeRequests never overruns
+    next.run();
+    return;
+  }
+  activeRequests = Math.max(0, activeRequests - 1);
+}
+
 export async function withConcurrency<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
@@ -57,24 +71,17 @@ export async function withConcurrency<T>(fn: () => Promise<T>, signal?: AbortSig
       if (signal) signal.addEventListener('abort', onAbort, { once: true });
       waitQueue.push(task);
     });
+    if (signal?.aborted) {
+      releaseSlot();
+      throw new DOMException('Aborted', 'AbortError');
+    }
+  } else {
+    activeRequests++;
   }
-  if (signal?.aborted) {
-    throw new DOMException('Aborted', 'AbortError');
-  }
-  activeRequests++;
   try {
     return await fn();
   } finally {
-    activeRequests--;
-    while (waitQueue.length > 0) {
-      const next = waitQueue.shift()!;
-      if (next.signal?.aborted) {
-        next.cancel();
-        continue;
-      }
-      next.run();
-      break;
-    }
+    releaseSlot();
   }
 }
 
@@ -125,17 +132,47 @@ export function getCacheEntries(): IterableIterator<[string, CacheEntry<unknown>
   return htmlCache.entries();
 }
 
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
- * Deduplicates concurrent identical read requests without interfering with explicit AbortSignals.
+ * Deduplicates concurrent identical read requests.
+ * Callers passing an AbortSignal still reuse an existing shared in-flight request (e.g. hover prefetch),
+ * rejecting only their own caller if aborted without cancelling the shared request.
  */
 export function dedupeInflight<T>(
   key: string,
   factory: () => Promise<T>,
-  signal?: AbortSignal
+  options?: AbortSignal | { signal?: AbortSignal; bypass?: boolean }
 ): Promise<T> {
-  if (signal) return factory();
+  const signal = options instanceof AbortSignal ? options : options?.signal;
+  const bypass = !(options instanceof AbortSignal) && Boolean(options?.bypass);
+  if (bypass) return factory();
+
   const existing = inflightMap.get(key) as Promise<T> | undefined;
-  if (existing) return existing;
+  if (existing) {
+    return signal ? raceWithAbort(existing, signal) : existing;
+  }
+
+  if (signal) {
+    return factory();
+  }
+
   const p = factory().finally(() => {
     if (inflightMap.get(key) === p) inflightMap.delete(key);
   });
@@ -144,9 +181,19 @@ export function dedupeInflight<T>(
 }
 
 /* ── Decode NodeSeek #temp-script Base64 JSON ─────────────────────────────── */
+const utf8Decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
+
 function b64DecodeUnicode(str: string): string {
+  const binary = atob(str.trim());
+  if (utf8Decoder) {
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return utf8Decoder.decode(bytes);
+  }
   return decodeURIComponent(
-    atob(str.trim())
+    binary
       .split('')
       .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
       .join('')
@@ -248,11 +295,14 @@ export async function fetchDoc(
     // Graceful automatic retry on transient HTTP 429 rate-limit (e.g. /search cooldown)
     if (res.status === 429 && !signal?.aborted) {
       await new Promise<void>((resolve, reject) => {
-        const timer = window.setTimeout(resolve, 1400);
         const onAbort = () => {
           window.clearTimeout(timer);
           reject(new DOMException('Aborted', 'AbortError'));
         };
+        const timer = window.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+        }, 1400);
         signal?.addEventListener('abort', onAbort, { once: true });
       });
       res = await fetch(url, {

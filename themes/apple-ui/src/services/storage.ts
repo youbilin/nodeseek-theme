@@ -3,11 +3,13 @@ import type {
   ExportMdMode,
   KeywordFilterRule,
   ReadingHistoryItem,
+  ReportDockWidth,
+  ReportRenderSize,
+  ThemeMode,
 } from '../types/nodeseek';
 
 declare function GM_getValue<T>(key: string, defaultValue: T): T;
 declare function GM_setValue<T>(key: string, value: T): void;
-declare function GM_deleteValue(key: string): void;
 
 const SETTINGS_KEY = 'ns_apple_settings_v1';
 const READ_MAP_KEY = 'ns_apple_read_map_v1';
@@ -45,6 +47,8 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   defaultMdExportMode: 'op-replies',
   postSheetExpanded: false,
   autoSplitReportTabs: true,
+  reportRenderSize: 'auto',
+  reportDockWidth: 'standard',
   keywordFilters: [],
   blockedUsersLocal: [],
   nodeImageApiKey: '',
@@ -52,6 +56,10 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   nodeImageFormat: 'markdown',
   pollUnreadSeconds: 90,
 };
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
 
 function gmGet<T>(key: string, fallback: T): T {
   try {
@@ -64,7 +72,10 @@ function gmGet<T>(key: string, fallback: T): T {
   }
   try {
     const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw) as T;
+    if (raw) {
+      const parsed = JSON.parse(raw) as T | null | undefined;
+      if (parsed !== null && parsed !== undefined) return parsed;
+    }
   } catch {
     // ignore
   }
@@ -102,8 +113,24 @@ function normalizeMdMode(v: unknown): ExportMdMode {
   return DEFAULT_SETTINGS.defaultMdExportMode;
 }
 
+function normalizeReportRenderSize(v: unknown): ReportRenderSize {
+  if (v === 'auto' || v === 'compact' || v === 'standard' || v === 'large' || v === 'xlarge') return v;
+  return DEFAULT_SETTINGS.reportRenderSize;
+}
+
+function normalizeReportDockWidth(v: unknown): ReportDockWidth {
+  if (v === 'compact' || v === 'standard' || v === 'wide') return v;
+  return DEFAULT_SETTINGS.reportDockWidth;
+}
+
+function normalizeTheme(v: unknown): ThemeMode {
+  if (v === 'auto' || v === 'light' || v === 'dark') return v;
+  return DEFAULT_SETTINGS.theme;
+}
+
 export function loadSettings(): AppleUiSettings {
-  const saved = gmGet<Partial<AppleUiSettings>>(SETTINGS_KEY, {});
+  const rawSaved = gmGet<unknown>(SETTINGS_KEY, {});
+  const saved: Partial<AppleUiSettings> = isPlainRecord(rawSaved) ? (rawSaved as Partial<AppleUiSettings>) : {};
   const cleanedNavKeys = Array.isArray(saved.primaryNavKeys)
     ? Array.from(
         new Set(
@@ -120,15 +147,27 @@ export function loadSettings(): AppleUiSettings {
       ? [...DEFAULT_PRIMARY_NAV_KEYS]
       : cleanedNavKeys;
 
+  const pollRaw = Number(saved.pollUnreadSeconds);
+  const pollUnreadSeconds = Number.isFinite(pollRaw) ? Math.max(45, Math.min(600, Math.round(pollRaw))) : DEFAULT_SETTINGS.pollUnreadSeconds;
+
   return {
     ...DEFAULT_SETTINGS,
     ...saved,
+    theme: normalizeTheme(saved.theme),
     primaryNavKeys: resolvedNavKeys,
     defaultMdExportMode: normalizeMdMode(saved.defaultMdExportMode),
+    reportRenderSize: normalizeReportRenderSize(saved.reportRenderSize),
+    reportDockWidth: normalizeReportDockWidth(saved.reportDockWidth),
+    nodeImageFormat: saved.nodeImageFormat === 'direct' ? 'direct' : 'markdown',
+    pollUnreadSeconds,
     keywordFilters: Array.isArray(saved.keywordFilters)
-      ? saved.keywordFilters.filter((r): r is KeywordFilterRule => Boolean(r && r.pattern))
+      ? saved.keywordFilters.filter(
+          (r): r is KeywordFilterRule => Boolean(r && typeof r === 'object' && typeof r.pattern === 'string' && r.pattern)
+        )
       : [],
-    blockedUsersLocal: Array.isArray(saved.blockedUsersLocal) ? saved.blockedUsersLocal : [],
+    blockedUsersLocal: Array.isArray(saved.blockedUsersLocal)
+      ? saved.blockedUsersLocal.filter((u): u is string => typeof u === 'string')
+      : [],
   };
 }
 
@@ -144,7 +183,8 @@ export interface ReadRecord {
 const MAX_READ_RECORDS = 1200;
 
 export function loadReadMap(): Record<string, ReadRecord> {
-  return gmGet<Record<string, ReadRecord>>(READ_MAP_KEY, {});
+  const raw = gmGet<unknown>(READ_MAP_KEY, {});
+  return isPlainRecord(raw) ? { ...(raw as Record<string, ReadRecord>) } : {};
 }
 
 export function markPostRead(postId: number, commentsCount: number): Record<string, ReadRecord> {
@@ -200,25 +240,32 @@ export function getBeijingDateKey(now = Date.now()): string {
 
 export function hasCheckedInToday(uid?: number): boolean {
   if (!uid) return false;
-  const map = gmGet<Record<string, string>>(CHECKIN_DATE_KEY, {});
-  return map[String(uid)] === getBeijingDateKey();
+  const raw = gmGet<unknown>(CHECKIN_DATE_KEY, {});
+  if (!isPlainRecord(raw)) return false;
+  return raw[String(uid)] === getBeijingDateKey();
 }
 
 export function markCheckedInToday(uid?: number): void {
   if (!uid) return;
-  const map = gmGet<Record<string, string>>(CHECKIN_DATE_KEY, {});
+  const raw = gmGet<unknown>(CHECKIN_DATE_KEY, {});
+  const map: Record<string, string> = isPlainRecord(raw) ? { ...(raw as Record<string, string>) } : {};
   map[String(uid)] = getBeijingDateKey();
   gmSet(CHECKIN_DATE_KEY, map);
 }
 
 /* ── Composer Drafts ──────────────────────────────────────────────────────── */
 export function loadDraft(key: string): string {
-  const all = gmGet<Record<string, { text: string; ts: number }>>(DRAFTS_KEY, {});
-  return all[key]?.text || '';
+  const raw = gmGet<unknown>(DRAFTS_KEY, {});
+  if (!isPlainRecord(raw)) return '';
+  const entry = raw[key] as { text?: string } | undefined;
+  return typeof entry?.text === 'string' ? entry.text : '';
 }
 
 export function saveDraft(key: string, text: string): void {
-  const all = gmGet<Record<string, { text: string; ts: number }>>(DRAFTS_KEY, {});
+  const raw = gmGet<unknown>(DRAFTS_KEY, {});
+  const all: Record<string, { text: string; ts: number }> = isPlainRecord(raw)
+    ? { ...(raw as Record<string, { text: string; ts: number }>) }
+    : {};
   if (!text.trim()) {
     delete all[key];
   } else {

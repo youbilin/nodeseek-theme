@@ -32,18 +32,7 @@ export function StardustTransferModal({
   const [verifying, setVerifying] = useState(false);
   const [sending, setSending] = useState(false);
   const backdropMouseDownRef = useRef(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setUidInput(initialUid ? String(initialUid) : '');
-    setAmountInput(String(Math.max(1, initialAmount || 1)));
-    setVerifiedReceiver(initialUid && initialName ? { uid: initialUid, name: initialName } : null);
-    if (initialUid && !initialName) {
-      void verifyUid(initialUid);
-    }
-  }, [open, initialUid, initialName, initialAmount]);
-
-  if (!open) return null;
+  const verifyReqIdRef = useRef(0);
 
   const verifyUid = async (targetUid?: number) => {
     const uid = targetUid ?? parseInt(uidInput.trim(), 10);
@@ -55,9 +44,11 @@ export function StardustTransferModal({
       onToast('不能给自己转账', 'warning');
       return null;
     }
+    const reqId = ++verifyReqIdRef.current;
     setVerifying(true);
     try {
       const res = await apiStardustPrepare(uid);
+      if (reqId !== verifyReqIdRef.current) return null;
       if (res.success && res.receiver_name) {
         const info = { uid, name: res.receiver_name };
         setVerifiedReceiver(info);
@@ -67,13 +58,32 @@ export function StardustTransferModal({
       onToast(res.message || '未找到该用户，请核对 UID', 'error');
       return null;
     } catch (e) {
+      if (reqId !== verifyReqIdRef.current) return null;
       setVerifiedReceiver(null);
       onToast(e instanceof Error ? e.message : '核验用户失败', 'error');
       return null;
     } finally {
-      setVerifying(false);
+      if (reqId === verifyReqIdRef.current) setVerifying(false);
     }
   };
+
+  useEffect(() => {
+    if (!open) {
+      verifyReqIdRef.current++;
+      return;
+    }
+    setUidInput(initialUid ? String(initialUid) : '');
+    setAmountInput(String(Math.max(1, initialAmount || 1)));
+    setVerifiedReceiver(initialUid && initialName ? { uid: initialUid, name: initialName } : null);
+    if (initialUid && !initialName) {
+      void verifyUid(initialUid);
+    }
+    return () => {
+      verifyReqIdRef.current++;
+    };
+  }, [open, initialUid, initialName, initialAmount]);
+
+  if (!open) return null;
 
   const handleSubmit = async () => {
     if (!user || sending) return;
@@ -152,11 +162,15 @@ export function StardustTransferModal({
         <div class="ns-settings-body" style={{ gap: '14px' }}>
           <div class="ns-settings-group" style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--ns-text-secondary)', marginBottom: '6px' }}>
+              <label
+                for="ns-transfer-uid"
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--ns-text-secondary)', marginBottom: '6px' }}
+              >
                 收款人 UID
               </label>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <input
+                  id="ns-transfer-uid"
                   type="number"
                   min={1}
                   class="ns-input"
@@ -164,6 +178,7 @@ export function StardustTransferModal({
                   value={uidInput}
                   placeholder="输入目标用户 UID（例如 9）"
                   onInput={(e) => {
+                    verifyReqIdRef.current++;
                     setUidInput((e.target as HTMLInputElement).value);
                     setVerifiedReceiver(null);
                   }}
@@ -208,10 +223,14 @@ export function StardustTransferModal({
             )}
 
             <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--ns-text-secondary)', marginBottom: '6px' }}>
+              <label
+                for="ns-transfer-amount"
+                style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--ns-text-secondary)', marginBottom: '6px' }}
+              >
                 转账数量（星辰）
               </label>
               <input
+                id="ns-transfer-amount"
                 type="number"
                 min={1}
                 max={user?.stardust || 99999}

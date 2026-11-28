@@ -3,11 +3,16 @@ import { fuzzyMatchMultiField, type HighlightRange } from '../utils/fuzzy';
 
 const SOLD_PATTERN = /(?:^|[\s[【(（])(?:已出|已售|已收|已满|满了|已结|结束|已交易|出完了?|收到了?|出掉)(?:[\s\]】)）]|$)/i;
 
+const MAX_REGEX_CACHE = 128;
 const compiledRegexCache = new Map<string, RegExp | null>();
 
 function getRegex(pattern: string): RegExp | null {
   if (compiledRegexCache.has(pattern)) {
     return compiledRegexCache.get(pattern) || null;
+  }
+  if (compiledRegexCache.size >= MAX_REGEX_CACHE) {
+    const oldest = compiledRegexCache.keys().next().value;
+    if (oldest !== undefined) compiledRegexCache.delete(oldest);
   }
   try {
     const rx = new RegExp(pattern, 'i');
@@ -17,6 +22,41 @@ function getRegex(pattern: string): RegExp | null {
     compiledRegexCache.set(pattern, null);
     return null;
   }
+}
+
+interface CompiledKeywordRule {
+  target: KeywordFilterRule['target'];
+  regex: RegExp | null;
+  needleLower: string;
+}
+
+function compileKeywordRules(rules: KeywordFilterRule[]): CompiledKeywordRule[] {
+  const out: CompiledKeywordRule[] = [];
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    const trimmed = rule.pattern.trim();
+    if (!trimmed) continue;
+    if (rule.isRegex) {
+      const rx = getRegex(trimmed);
+      if (rx) out.push({ target: rule.target, regex: rx, needleLower: '' });
+    } else {
+      out.push({ target: rule.target, regex: null, needleLower: trimmed.toLowerCase() });
+    }
+  }
+  return out;
+}
+
+function matchCompiledRule(item: NsPostListItem, rule: CompiledKeywordRule): boolean {
+  const title = item.title || '';
+  const author = item.authorName || '';
+  const haystack =
+    rule.target === 'title'
+      ? title
+      : rule.target === 'author'
+        ? author
+        : `${title}\n${author}`;
+  if (rule.regex) return rule.regex.test(haystack);
+  return haystack.toLowerCase().includes(rule.needleLower);
 }
 
 export function matchKeywordRule(item: NsPostListItem, rule: KeywordFilterRule): boolean {
@@ -66,6 +106,7 @@ export function filterFeedItems<T extends NsPostListItem>(
   const localBlockedSet = new Set(
     settings.blockedUsersLocal.map((u) => u.trim().toLowerCase()).filter(Boolean)
   );
+  const compiledRules = compileKeywordRules(settings.keywordFilters);
   const query = (options.localSearch || '').trim();
   const matchRanges = new Map<number, HighlightRange[]>();
   const scored: Array<{ item: T; score: number; index: number }> = [];
@@ -132,8 +173,8 @@ export function filterFeedItems<T extends NsPostListItem>(
 
     // 4. Local keyword / regex filters
     let matchedKeyword = false;
-    for (const rule of settings.keywordFilters) {
-      if (matchKeywordRule(item, rule)) {
+    for (let r = 0; r < compiledRules.length; r++) {
+      if (matchCompiledRule(item, compiledRules[r])) {
         matchedKeyword = true;
         break;
       }
