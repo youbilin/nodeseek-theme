@@ -131,6 +131,7 @@ export function Spotlight({
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const backdropMouseDownRef = useRef(false);
 
   const searchableCats = useMemo(() => {
     const base =
@@ -677,8 +678,20 @@ export function Spotlight({
   };
 
   return (
-    <div class="ns-modal-layer" onClick={onClose} role="dialog" aria-modal="true" aria-label="Spotlight 模糊搜索">
-      <div class="ns-modal-card" onClick={(e) => e.stopPropagation()}>
+    <div
+      class="ns-modal-layer"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Spotlight 模糊搜索"
+    >
+      <div class="ns-modal-card">
         <div class="ns-spotlight-input-row">
           <IconSearch size={18} />
           <input

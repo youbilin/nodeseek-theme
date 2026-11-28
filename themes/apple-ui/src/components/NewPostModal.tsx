@@ -65,6 +65,7 @@ export function NewPostModal({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
     if (!open || viewMode === 'write' || !previewRef.current) return;
@@ -217,7 +218,15 @@ export function NewPostModal({
   return (
     <div
       class="ns-modal-layer"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        backdropMouseDownRef.current = false;
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={isEdit ? '编辑帖子' : '发布新帖'}
@@ -225,7 +234,6 @@ export function NewPostModal({
       <div
         class="ns-modal-card is-wide"
         style={{ maxHeight: '86vh' }}
-        onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           const imgs = extractImagesFromDataTransfer(e.dataTransfer);

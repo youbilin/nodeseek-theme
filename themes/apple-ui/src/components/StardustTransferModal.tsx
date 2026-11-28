@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { NsUser } from '../types/nodeseek';
 import { apiStardustPrepare, apiStardustSend } from '../services/nodeseek-api';
 import { IconClose, IconExchange, IconSparkles } from './Icons';
@@ -31,6 +31,7 @@ export function StardustTransferModal({
   const [verifiedReceiver, setVerifiedReceiver] = useState<{ uid: number; name: string } | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [sending, setSending] = useState(false);
+  const backdropMouseDownRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -119,8 +120,20 @@ export function StardustTransferModal({
   };
 
   return (
-    <div class="ns-modal-layer" onClick={onClose} role="dialog" aria-modal="true" aria-label="星辰转账">
-      <div class="ns-modal-card" style={{ maxWidth: '460px' }} onClick={(e) => e.stopPropagation()}>
+    <div
+      class="ns-modal-layer"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="星辰转账"
+    >
+      <div class="ns-modal-card" style={{ maxWidth: '460px' }}>
         <div class="ns-sheet-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button type="button" class="ns-icon-btn" onClick={onClose} aria-label="关闭">

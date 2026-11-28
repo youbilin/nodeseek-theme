@@ -63,6 +63,7 @@ export function SettingsModal({
   const [highlightNav, setHighlightNav] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const navSectionRef = useRef<HTMLElement>(null);
+  const backdropMouseDownRef = useRef(false);
 
   const allNavOptions = useMemo(
     () => getAllNavCategoryOptions(categories, isAdmin),
@@ -209,8 +210,20 @@ export function SettingsModal({
   };
 
   return (
-    <div class="ns-modal-layer" onClick={onClose} role="dialog" aria-modal="true" aria-label="偏好设置">
-      <div class="ns-modal-card" style={{ maxWidth: '660px', maxHeight: '84vh' }} onClick={(e) => e.stopPropagation()}>
+    <div
+      class="ns-modal-layer"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+        backdropMouseDownRef.current = false;
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="偏好设置"
+    >
+      <div class="ns-modal-card" style={{ maxWidth: '660px', maxHeight: '84vh' }}>
         <div class="ns-sheet-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button type="button" class="ns-icon-btn" onClick={onClose} aria-label="关闭设置">

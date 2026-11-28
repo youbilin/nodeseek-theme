@@ -65,10 +65,101 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function renderInlineMarkdown(input: string): string {
+  if (!input) return '';
+
+  // 1. Protect inline code spans first so symbols inside `...` are never mangled
+  const codeSpans: string[] = [];
+  let text = input.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = codeSpans.length;
+    codeSpans.push(`<code>${code}</code>`);
+    return `@@INLINECODE_${idx}@@`;
+  });
+
+  // 2. Markdown images: ![alt](url) or ![alt](url "title") — supports URLs with balanced parens or <url>
+  const imgTokens: string[] = [];
+  text = text.replace(
+    /!\[([^\]]*)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\s*\)/g,
+    (_, alt, angleUrl, normalUrl, title1, title2) => {
+      const src = (angleUrl || normalUrl || '').trim();
+      if (!src) return _;
+      const title = title1 || title2;
+      const titleAttr = title ? ` title="${title}"` : '';
+      const idx = imgTokens.length;
+      imgTokens.push(`<img src="${src}" alt="${alt || 'image'}"${titleAttr} loading="lazy" class="ns-md-img" />`);
+      return `@@MDIMG_${idx}@@`;
+    }
+  );
+
+  // 3. Markdown links: [label](url) or [label](url "title") — supports nested images like [![alt](img)](href)
+  const linkTokens: string[] = [];
+  text = text.replace(
+    /\[([^\]]+)\]\(\s*(?:&lt;([^&]+)&gt;|((?:https?:\/\/|\/)[^\s)]*(?:\([^\s)]*\)[^\s)]*)*))(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\s*\)/g,
+    (_, label, angleHref, normalHref, title1, title2) => {
+      const href = (angleHref || normalHref || '').trim();
+      if (!href) return _;
+      const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
+      const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
+      const title = title1 || title2;
+      const titleAttr = title ? ` title="${title}"` : '';
+      const idx = linkTokens.length;
+      linkTokens.push(`<a href="${href}"${target}${titleAttr}>${label}</a>`);
+      return `@@MDLINK_${idx}@@`;
+    }
+  );
+
+  // 4. Autolink bare URLs (safe because images and markdown links are already tokenized)
+  text = text.replace(
+    /(^|[\s(>：:])(https?:\/\/[^\s<)"]+)/g,
+    '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>'
+  );
+
+  // 5. Bold / Strikethrough / Italic (restore link tokens before styling? No, style text first, then restore links & images)
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  text = text.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+
+  // Restore links, images, and inline code (links may contain @@MDIMG_ or @@INLINECODE_ or **bold**)
+  text = text.replace(/@@MDLINK_(\d+)@@/g, (_, idx) => {
+    let html = linkTokens[Number(idx)] || '';
+    html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+    return html;
+  });
+  text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
+  text = text.replace(/@@INLINECODE_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)] || '');
+
+  // 6. Official NodeSeek stickers
+  text = text.replace(/:([a-z]+\d+):/g, (full, key) => {
+    const st = STICKER_LOOKUP.get(key);
+    if (!st) return full;
+    if (st.isVideo) {
+      return `<video autoplay loop muted playsinline class="sticker" width="44" height="44"><source src="${st.url}" type="video/webm" /></video>`;
+    }
+    return `<img class="sticker" src="${st.url}" alt="${key}" loading="lazy" />`;
+  });
+
+  return text;
+}
+
+function splitTableRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+  return trimmed.split('|').map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('-')) return false;
+  const cells = splitTableRow(trimmed);
+  return cells.length >= 1 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+}
+
 function renderMarkdownSegment(md: string): string {
   if (!md) return '';
   const codeBlocks: string[] = [];
-  let text = md.replace(/\r\n/g, '\n').replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+  let text = md.replace(/\r\n/g, '\n').replace(/```([\w-]*)[ \t]*\n([\s\S]*?)```/g, (_, lang, code) => {
     const idx = codeBlocks.length;
     const normLang = String(lang || 'text').toLowerCase();
     // eslint-disable-next-line no-control-regex
@@ -81,67 +172,143 @@ function renderMarkdownSegment(md: string): string {
         `<pre><code class="language-${escapeHtml(normLang)}">${escapeHtml(code.trimEnd())}</code></pre>`
       );
     }
-    return `@@CODEBLOCK_${idx}@@`;
+    return `\n@@CODEBLOCK_${idx}@@\n`;
   });
 
   text = escapeHtml(text);
 
-  text = text.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-  text = text.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-  text = text.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-  text = text.replace(/^&gt; ?(.+)$/gm, '<blockquote><p>$1</p></blockquote>');
+  const lines = text.split('\n');
+  const blocks: string[] = [];
+  let i = 0;
 
-  // Markdown images: ![alt](url) or ![alt](url "title")
-  const imgTokens: string[] = [];
-  text = text.replace(
-    /!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)(?:\s+(?:&quot;[^&]*&quot;|'[^']*'))?\)/g,
-    (_, alt, src) => {
-      const idx = imgTokens.length;
-      imgTokens.push(`<img src="${src}" alt="${alt || 'image'}" loading="lazy" class="ns-md-img" />`);
-      return `@@MDIMG_${idx}@@`;
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
     }
-  );
 
-  // Markdown links: [label](url) or [label](url "title") — supports nested images like [![alt](img)](href "title")!
-  text = text.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)(?:\s+(?:&quot;([^&]*)&quot;|'([^']*)'))?\)/g,
-    (_, label, href, title1, title2) => {
-      const isInternal = href.startsWith('/') || href.includes('nodeseek.com');
-      const target = isInternal ? '' : ' target="_blank" rel="noopener noreferrer"';
-      const title = title1 || title2;
-      const titleAttr = title ? ` title="${title}"` : '';
-      return `<a href="${href}"${target}${titleAttr}>${label}</a>`;
+    // Standalone code block or magic-tab placeholder
+    if (/^@@(?:CODEBLOCK|TABBLOCK)_\d+@@$/.test(trimmed)) {
+      blocks.push(trimmed);
+      i++;
+      continue;
     }
-  );
 
-  text = text.replace(/(^|[\s(>])(https?:\/\/[^\s<)"]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-  text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
-  text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-  text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
-  text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-
-  text = text.replace(/:([a-z]+\d+):/g, (full, key) => {
-    const st = STICKER_LOOKUP.get(key);
-    if (!st) return full;
-    if (st.isVideo) {
-      return `<video autoplay loop muted playsinline class="sticker" width="44" height="44"><source src="${st.url}" type="video/webm" /></video>`;
+    // Horizontal rule: --- / *** / ___
+    if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+      blocks.push('<hr />');
+      i++;
+      continue;
     }
-    return `<img class="sticker" src="${st.url}" alt="${key}" loading="lazy" />`;
-  });
 
-  text = text
-    .split(/\n{2,}/)
-    .map((para) => {
-      const trimmed = para.trim();
-      if (!trimmed) return '';
-      if (/^<(h[1-3]|blockquote|pre|div)|^@@CODEBLOCK_|^@@TABBLOCK_/.test(trimmed)) return trimmed;
-      return `<p>${trimmed.replace(/\n/g, '<br/>')}</p>`;
-    })
-    .join('\n');
+    // Headings: # .. ######
+    const headingMatch = /^(#{1,6})\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      blocks.push(`<h${level}>${renderInlineMarkdown(headingMatch[2].trim())}</h${level}>`);
+      i++;
+      continue;
+    }
 
-  text = text.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || '');
-  return text;
+    // Blockquote (consecutive > lines)
+    if (/^&gt;(?:\s|$)/.test(trimmed)) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && /^&gt;(?:\s|$)/.test(lines[i].trim())) {
+        quoteLines.push(lines[i].trim().replace(/^&gt;\s?/, ''));
+        i++;
+      }
+      blocks.push(`<blockquote><p>${quoteLines.map((l) => renderInlineMarkdown(l)).join('<br/>')}</p></blockquote>`);
+      continue;
+    }
+
+    // GFM Table: header row + separator row
+    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = splitTableRow(trimmed);
+      const sepCells = splitTableRow(lines[i + 1]);
+      const aligns = sepCells.map((c) => {
+        if (c.startsWith(':') && c.endsWith(':')) return 'center';
+        if (c.endsWith(':')) return 'right';
+        return 'left';
+      });
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
+        bodyRows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      const thead = `<thead><tr>${headers
+        .map((h, idx) => `<th style="text-align:${aligns[idx] || 'left'}">${renderInlineMarkdown(h)}</th>`)
+        .join('')}</tr></thead>`;
+      const tbody =
+        bodyRows.length > 0
+          ? `<tbody>${bodyRows
+              .map(
+                (row) =>
+                  `<tr>${headers
+                    .map(
+                      (_, idx) =>
+                        `<td style="text-align:${aligns[idx] || 'left'}">${renderInlineMarkdown(row[idx] || '')}</td>`
+                    )
+                    .join('')}</tr>`
+              )
+              .join('')}</tbody>`
+          : '';
+      blocks.push(`<table>${thead}${tbody}</table>`);
+      continue;
+    }
+
+    // Unordered list: - / * / +
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*[-*+]\s+/, ''));
+        i++;
+      }
+      blocks.push(`<ul>${items.map((it) => `<li>${renderInlineMarkdown(it)}</li>`).join('')}</ul>`);
+      continue;
+    }
+
+    // Ordered list: 1. / 2. ...
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
+        i++;
+      }
+      blocks.push(`<ol>${items.map((it) => `<li>${renderInlineMarkdown(it)}</li>`).join('')}</ol>`);
+      continue;
+    }
+
+    // Regular paragraph (consume until blank line or next block construct)
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (
+        !cur ||
+        /^@@(?:CODEBLOCK|TABBLOCK)_\d+@@$/.test(cur) ||
+        /^(?:---+|\*\*\*+|___+)$/.test(cur) ||
+        /^#{1,6}\s+/.test(cur) ||
+        /^&gt;(?:\s|$)/.test(cur) ||
+        /^[-*+]\s+/.test(cur) ||
+        /^\d+\.\s+/.test(cur) ||
+        (cur.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
+      ) {
+        break;
+      }
+      paraLines.push(lines[i]);
+      i++;
+    }
+    if (paraLines.length > 0) {
+      blocks.push(`<p>${paraLines.map((l) => renderInlineMarkdown(l)).join('<br/>')}</p>`);
+    }
+  }
+
+  let out = blocks.join('\n');
+  out = out.replace(/@@CODEBLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || '');
+  return out;
 }
 
 export function renderBasicMarkdown(md: string): string {

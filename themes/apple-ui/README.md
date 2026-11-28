@@ -4,7 +4,7 @@
 
 **面向 [NodeSeek](https://www.nodeseek.com/) 的极简 Apple 风格全站重构油猴主题**
 
-[![Version](https://img.shields.io/badge/Version-v1.4.1-0071E3?style=flat-square)](../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.4.2-0071E3?style=flat-square)](../../CHANGELOG.md)
 [![Zero FOUC](https://img.shields.io/badge/Paint-Zero--FOUC-1d8a3a?style=flat-square)](#核心特性)
 [![Dual Theme](https://img.shields.io/badge/Theme-Ceramic_Light_%7C_Obsidian_Dark-1d1d1f?style=flat-square)](#效果预览)
 [![License](https://img.shields.io/badge/License-MIT-6e6e73?style=flat-square)](../../LICENSE)
