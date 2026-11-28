@@ -4,7 +4,7 @@
 
 **面向 [NodeSeek](https://www.nodeseek.com/) 的极简 Apple 风格全站重构油猴主题**
 
-[![Version](https://img.shields.io/badge/Version-v1.5.0-0071E3?style=flat-square)](../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.5.2-0071E3?style=flat-square)](../../CHANGELOG.md)
 [![Zero FOUC](https://img.shields.io/badge/Paint-Zero--FOUC-1d8a3a?style=flat-square)](#核心特性)
 [![Dual Theme](https://img.shields.io/badge/Theme-Ceramic_Light_%7C_Obsidian_Dark-1d1d1f?style=flat-square)](#效果预览)
 [![License](https://img.shields.io/badge/License-MIT-6e6e73?style=flat-square)](../../LICENSE)
@@ -76,7 +76,7 @@
 
 ### 2. 宽幅悬浮阅读抽屉与专业内容渲染
 - **沉浸阅读体验**：支持 `980px` 标准宽度与 `1280px` 宽幅模式一键切换并记忆；支持悬停预加载、GPU `scaleX` 阅读进度条、只看楼主、楼层模糊搜索、`#楼层` 直达与 `[` / `]` 上下篇连读。
-- **NodeQuality / TcpQuality 左侧分屏测评工作台（`T`）**：针对 NodeSeek 测评区高频的 `:::: tabs` 多标签（NodeQuality、TcpQuality、HardwareQuality、IPQuality 等），在宽屏打开帖子时自动在左侧展开独立报告工作台、右侧继续浏览主帖与评论；支持自动提取核心指标摘要胶囊（CPU / GB5 / 内存 / 硬盘 / HQ 评分 / ASN / 原生 IP / 风控 / 流媒体解锁 / 25 端口）、数字键 `1–9` 瞬切标签、多图平铺网格对比、ANSI 80 列自适应缩放与原报告直达。
+- **NodeQuality / TcpQuality 左侧分屏测评工作台（`T`）**：针对 NodeSeek 测评区高频的 `:::: tabs` 多标签与独立长 ANSI 报告（NodeQuality、TcpQuality、HardwareQuality、IPQuality 等），在宽屏打开帖子时自动在左侧展开独立报告工作台、右侧继续浏览主帖与评论；支持 5 档内容渲染大小与 3 档面板宽度、长图（如回程路由）全宽清晰滚动、灯箱长图适宽/1:1 缩放、数字键 `1–9` 瞬切标签、多图平铺对比、ANSI 80 列自适应缩放与原报告直达。
 - **一键导出 Markdown（`S`）**：支持「仅主帖 / 主帖 + 楼主回复 / 完整讨论自动采全页」三种导出范围；自动生成 YAML Frontmatter、剥离 ANSI 转义序列、将多标签转换为标准标题并补全相对链接，开箱适配 Obsidian / Typora / GitHub。
 - **创作与图床增强**：内置 Markdown 编辑器、草稿自动保存、4 套官方表情包，支持粘贴/拖拽图片自动上传至 **NodeImage** 图床。
 

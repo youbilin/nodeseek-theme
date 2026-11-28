@@ -73,6 +73,22 @@ export function ReportDock({
       onToast,
     });
 
+    // Tag tall portrait report images (e.g., NodeQuality 回程路由 / Check.Place / TcpQuality long charts)
+    // so CSS always renders them full-width & scrollable instead of squishing them to viewport height
+    const tagTallImages = () => {
+      el.querySelectorAll<HTMLImageElement>('img:not(.sticker)').forEach((img) => {
+        const mark = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const ratio = img.naturalHeight / img.naturalWidth;
+            img.classList.toggle('is-tall-report-img', ratio >= 1.25 || img.naturalHeight >= 900);
+          }
+        };
+        if (img.complete) mark();
+        else img.addEventListener('load', mark, { once: true });
+      });
+    };
+    tagTallImages();
+
     const syncSizing = () => applyReportAnsiSizing(el, renderSize);
     const raf = requestAnimationFrame(syncSizing);
 
@@ -98,6 +114,13 @@ export function ReportDock({
       ro?.disconnect();
     };
   }, [open, group, activeTabIdx, compareAll, renderSize, dockWidth, onToast]);
+
+  // Reset dock scroll position to top when switching tabs or toggling compare mode
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [postId, safeGroupIdx, activeTabIdx, compareAll]);
 
   // Keyboard 1-9 to switch tabs quickly while dock is open (when not typing)
   useEffect(() => {

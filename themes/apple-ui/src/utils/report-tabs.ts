@@ -38,10 +38,10 @@ export const REPORT_RENDER_SIZE_OPTIONS: Array<{
   shortLabel: string;
   desc: string;
 }> = [
-  { id: 'compact', label: '紧凑', shortLabel: '紧凑', desc: '字号与图片更紧凑，减少上下滑动' },
-  { id: 'auto', label: '自适应', shortLabel: '自适应', desc: '按面板宽度自动缩放终端与图片' },
-  { id: 'standard', label: '标准', shortLabel: '标准', desc: '均衡字号与行高，日常浏览舒适' },
-  { id: 'large', label: '偏大', shortLabel: '偏大', desc: '放大文字与图片，细节更清晰' },
+  { id: 'compact', label: '紧凑', shortLabel: '紧凑', desc: '字号与图表更紧凑，单屏容纳更多内容' },
+  { id: 'auto', label: '自适应', shortLabel: '自适应', desc: '终端自动适宽，长图全宽清晰铺满可上下滚动' },
+  { id: 'standard', label: '标准', shortLabel: '标准', desc: '均衡字号与全宽图表，日常浏览清晰舒适' },
+  { id: 'large', label: '偏大', shortLabel: '偏大', desc: '放大字号与图表，细节更清晰' },
   { id: 'xlarge', label: '超大', shortLabel: '超大', desc: '大字号高清晰度，远看也不费力' },
 ];
 
