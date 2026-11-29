@@ -178,6 +178,7 @@ export function PostSheet({
   const [loadedPages, setLoadedPages] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingPrev, setLoadingPrev] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   const [showHeaderTitle, setShowHeaderTitle] = useState(false);
@@ -200,7 +201,9 @@ export function PostSheet({
   // Left Split-Workbench (ReportDock) for :::: tabs (NodeQuality / TcpQuality / multi-tab posts)
   const [reportDockOpen, setReportDockOpen] = useState(false);
   const [reportDockGroupIdx, setReportDockGroupIdx] = useState(0);
-  const reportDockAutoInitPostRef = useRef<number | null>(null);
+  // Composite key `${postId}:${groupCount}` so the dock re-evaluates once the
+  // tab groups are actually derived (they arrive after the first comment page).
+  const reportDockAutoInitPostRef = useRef<string | null>(null);
 
   const expanded = Boolean(settings.postSheetExpanded);
 
@@ -393,19 +396,24 @@ export function PostSheet({
               : page;
         const resolvedPage = Math.min(Math.max(1, rawTargetPage), latestPageCount);
 
-        // If target is near the beginning (pages 2..3), load sequentially so no gap exists before the target floor!
-        if (resolvedPage > 1 && resolvedPage <= 3) {
-          for (let p = 2; p <= resolvedPage; p++) {
-            await fetchAndMergePage(p);
-            if (reqId !== reqIdRef.current) return;
-          }
-        } else if (resolvedPage > 1) {
+        // Load ONLY the page that holds the target. Do not back-fill pages 2..N
+        // sequentially: that turned a single reply notification into 2-3 requests
+        // and left a partially loaded thread that looked fully loaded.
+        // Pages above the target are fetched on demand when the user scrolls up.
+        if (resolvedPage > 1) {
           await fetchAndMergePage(resolvedPage);
           if (reqId !== reqIdRef.current) return;
         }
 
-        // If target floor/comment wasn't found on the estimated page (e.g. deleted comments shifted floors
-        // onto an earlier page, or hot/pinned ordering shifted pagination), probe adjacent pages intelligently!
+        // Fallback probe when the estimated page did not contain the target.
+        //
+        // A notification jump must stay cheap: previously this walked page-1,
+        // page+1, last, page-2, page+2, page-3, last-1 and — for any thread of
+        // <= 6 pages — every remaining page, so opening a reply notification on
+        // a short thread fetched the entire comment history up front.
+        // Now: only probe the immediate neighbours of the estimate, and stop at
+        // the first hit. Any other page is left to the normal scroll-up /
+        // scroll-down pagination the user controls.
         if (hasFloorTarget && !matchesTargetComment(merged, expectedFloor, expectedCommentId) && latestPageCount > 1) {
           const candidates: number[] = [];
           const pushCandidate = (p: number) => {
@@ -413,18 +421,9 @@ export function PostSheet({
               candidates.push(p);
             }
           };
-          // Deleted floors shift comments onto earlier pages, so expand outward from resolvedPage (-1, +1, last, -2, +2, -3, last-1)
+          // Deleted comments can shift a floor onto the neighbouring page.
           pushCandidate(resolvedPage - 1);
           pushCandidate(resolvedPage + 1);
-          pushCandidate(latestPageCount);
-          pushCandidate(resolvedPage - 2);
-          pushCandidate(resolvedPage + 2);
-          pushCandidate(resolvedPage - 3);
-          pushCandidate(latestPageCount - 1);
-          // For modest threads (<= 6 pages), also cover any remaining page so a reply is never missed
-          if (latestPageCount <= 6) {
-            for (let p = 2; p <= latestPageCount; p++) pushCandidate(p);
-          }
 
           for (const cand of candidates) {
             await fetchAndMergePage(cand);
@@ -578,7 +577,12 @@ export function PostSheet({
   const hasReportTabs = reportTabGroups.length > 0;
   const splitWorkbenchActive = Boolean(postId !== null && hasReportTabs && reportDockOpen);
 
-  // Auto-open left ReportDock on wide viewports when opening a post containing :::: tabs
+  // Auto-open left ReportDock on wide viewports when opening a post containing :::: tabs.
+  // NOTE: the guard used to latch on `activePost.postId` before the tab groups had
+  // been derived, so a post whose tabs only became visible after the first comment
+  // page (or after the HTML settle) never auto-opened again — the dock silently
+  // fell back to "manual open only". Gate on the settled data instead: only latch
+  // once comments have actually arrived, and re-arm whenever the group count changes.
   useEffect(() => {
     if (!postId) {
       setReportDockOpen(false);
@@ -587,15 +591,27 @@ export function PostSheet({
       return;
     }
     if (!activePost) return;
-    if (reportDockAutoInitPostRef.current === activePost.postId) return;
-    reportDockAutoInitPostRef.current = activePost.postId;
-    setReportDockGroupIdx(0);
+    // Wait for the first comment page: before that, reportTabGroups is always [].
+    if (activeComments.length === 0 && !opComment?.html) return;
+
+    const key = `${activePost.postId}:${reportTabGroups.length}`;
+    if (reportDockAutoInitPostRef.current === key) return;
+    reportDockAutoInitPostRef.current = key;
+
     if (reportTabGroups.length > 0 && settings.autoSplitReportTabs && window.innerWidth >= 1220) {
+      setReportDockGroupIdx(0);
       setReportDockOpen(true);
-    } else {
+    } else if (reportTabGroups.length === 0) {
       setReportDockOpen(false);
     }
-  }, [postId, activePost, reportTabGroups.length, settings.autoSplitReportTabs]);
+  }, [
+    postId,
+    activePost,
+    activeComments.length,
+    opComment?.html,
+    reportTabGroups.length,
+    settings.autoSplitReportTabs,
+  ]);
 
   // Enhance rich prose: interactive .nsk-magic-tabs, ANSI colored terminal reports, and code copy/fold toolbars
   useEffect(() => {
@@ -669,6 +685,18 @@ export function PostSheet({
   const nextUnloadedPage = activePost ? getNextUnloadedPage(loadedPages, activePost.postPageCount) : null;
   const hasMorePages = nextUnloadedPage !== null;
 
+  // Upward pagination, mirroring the downward one. A notification jump now loads
+  // only its own page, so anything above the loaded window is fetched on demand.
+  const prevUnloadedPage = useMemo(() => {
+    if (!activePost || activePost.postPageCount <= 1) return null;
+    const minLoaded = loadedPages.length > 0 ? Math.min(...loadedPages) : 1;
+    for (let p = minLoaded - 1; p >= 2; p--) {
+      if (!loadedPages.includes(p)) return p;
+    }
+    return null;
+  }, [activePost, loadedPages]);
+  const hasPrevPages = prevUnloadedPage !== null;
+
   const loadNextPage = useCallback(async () => {
     if (!post || !postId || post.postId !== postId || loadingMore || nextUnloadedPage === null) return;
     const nextPage = nextUnloadedPage;
@@ -696,6 +724,29 @@ export function PostSheet({
       }
     }
   }, [post, postId, loadingMore, nextUnloadedPage, onToast]);
+
+  const loadPrevPage = useCallback(async () => {
+    if (!post || !postId || post.postId !== postId || loadingPrev || prevUnloadedPage === null) return;
+    const prevPage = prevUnloadedPage;
+    const expectedReq = reqIdRef.current;
+    setLoadingPrev(true);
+    try {
+      const data = await fetchPostPage(postId, prevPage, false);
+      if (expectedReq !== reqIdRef.current) return;
+      setComments((prev) => {
+        const seen = new Set(prev.map((c) => c.commentId));
+        const merged = [...prev];
+        appendUniqueComments(merged, data.comments, seen);
+        return sortCommentsForDisplay(merged);
+      });
+      setLoadedPages((prev) => (prev.includes(prevPage) ? prev : [...prev, prevPage].sort((a, b) => a - b)));
+    } catch (e) {
+      if (expectedReq !== reqIdRef.current || isAbortError(e)) return;
+      onToast(e instanceof Error ? e.message : '加载上一页评论失败', 'error');
+    } finally {
+      if (expectedReq === reqIdRef.current) setLoadingPrev(false);
+    }
+  }, [post, postId, loadingPrev, prevUnloadedPage, onToast]);
 
   // Auto load next comment page near bottom (depends on activePost & commentsDomSig because sentinel mounts only once activePost renders)
   useEffect(() => {
@@ -1897,6 +1948,22 @@ export function PostSheet({
               )}
 
               {/* Comments Timeline */}
+              {/* Upward pagination: pages above the active window load on demand */}
+              {hasPrevPages && (
+                <div class="ns-load-more" style={{ paddingBottom: '8px' }}>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    disabled={loadingPrev}
+                    onClick={() => void loadPrevPage()}
+                  >
+                    {loadingPrev
+                      ? '正在加载…'
+                      : `加载更早的第 ${prevUnloadedPage} 页回复（已加载 ${loadedPages.length}/${activePost.postPageCount} 页）↑`}
+                  </button>
+                </div>
+              )}
+
               <div class="ns-comments-head" ref={commentsHeadRef}>
                 <span class="ns-comments-title ns-num">
                   讨论楼层（已加载 {replyComments.length} 条 · 共 {activePost.postPageCount} 页）

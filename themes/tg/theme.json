@@ -1,7 +1,7 @@
 {
   "id": "tg",
   "name": "nodeseek-tg",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "author": "youbilin",
   "license": "MIT",
   "description": "Telegram Desktop / Web A inspired native three-column client theme for NodeSeek: vertical folder rail, avatar chat-row discussion stream, inline TG wallpaper chat canvas with wide channel-post OP cards and message bubbles, official NodeSeek Mail (seek.li) shortcut entries, seamless native direct messages & replies, Day/Night themes, Zero-FOUC first paint, and full SPA parity.",

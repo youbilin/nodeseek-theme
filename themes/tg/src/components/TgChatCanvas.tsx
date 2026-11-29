@@ -196,6 +196,7 @@ export function TgChatCanvas({
   const [loadedPages, setLoadedPages] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingPrev, setLoadingPrev] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   // Quick-jump visibility is driven straight off the scroll container's
@@ -378,13 +379,15 @@ export function TgChatCanvas({
           if (reqId !== reqIdRef.current) return;
         }
 
+        // Probe only the neighbouring pages when the estimate missed: deleted
+        // comments can shift a floor across a page boundary. The last page used
+        // to be fetched unconditionally here, which made a single reply
+        // notification pull extra pages of history. Everything else is loaded
+        // by the user's own scroll-up / scroll-down pagination.
         if (hasFloorTarget && p1.postPageCount > 1 && !matchesTargetComment(merged, expectedFloor, expectedCommentId)) {
           const probePages: number[] = [];
           if (targetPage > 2) probePages.push(targetPage - 1);
           if (targetPage < p1.postPageCount) probePages.push(targetPage + 1);
-          if (!pages.includes(p1.postPageCount) && !probePages.includes(p1.postPageCount)) {
-            probePages.push(p1.postPageCount);
-          }
           for (const pg of probePages) {
             await loadAdditionalPage(pg);
             if (reqId !== reqIdRef.current) return;
@@ -582,6 +585,19 @@ export function TgChatCanvas({
   const nextUnloadedPage = activePost ? getNextUnloadedPage(loadedPages, activePost.postPageCount) : null;
   const hasMorePages = nextUnloadedPage !== null;
 
+  // Upward pagination. Notification jumps now load only the target page, so the
+  // pages above it are fetched on demand instead of up front. `prevUnloadedPage`
+  // is the highest page below the currently loaded window that is still missing.
+  const prevUnloadedPage = useMemo(() => {
+    if (!activePost || activePost.postPageCount <= 1) return null;
+    const minLoaded = loadedPages.length > 0 ? Math.min(...loadedPages) : 1;
+    for (let p = minLoaded - 1; p >= 2; p--) {
+      if (!loadedPages.includes(p)) return p;
+    }
+    return null;
+  }, [activePost, loadedPages]);
+  const hasPrevPages = prevUnloadedPage !== null;
+
   const loadNextPage = useCallback(async () => {
     if (!activePost || loadingMore || nextUnloadedPage === null) return;
     const targetPid = activePost.postId;
@@ -603,6 +619,28 @@ export function TgChatCanvas({
       setLoadingMore(false);
     }
   }, [activePost, loadingMore, nextUnloadedPage, postId, onToast]);
+
+  const loadPrevPage = useCallback(async () => {
+    if (!activePost || loadingPrev || prevUnloadedPage === null) return;
+    const targetPid = activePost.postId;
+    const targetPg = prevUnloadedPage;
+    setLoadingPrev(true);
+    try {
+      const pPrev = await fetchPostPage(targetPid, targetPg);
+      if (targetPid !== postId) return;
+      setComments((prev) => {
+        const seen = new Set(prev.map((c) => c.commentId));
+        const merged = [...prev];
+        appendUniqueComments(merged, pPrev.comments, seen);
+        return sortCommentsForDisplay(merged);
+      });
+      setLoadedPages((prev) => (prev.includes(targetPg) ? prev : [...prev, targetPg].sort((a, b) => a - b)));
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : '加载上一页回复失败', 'error');
+    } finally {
+      setLoadingPrev(false);
+    }
+  }, [activePost, loadingPrev, prevUnloadedPage, postId, onToast]);
 
   useEffect(() => {
     const sentinel = moreSentinelRef.current;
@@ -1760,6 +1798,21 @@ export function TgChatCanvas({
                   </>
                 )}
               </article>
+
+              {/* Upward pagination: pages above the active window are fetched
+                  on demand (notification jumps only load their own page). */}
+              {hasPrevPages && (
+                <div class="tg-service-row">
+                  <button
+                    type="button"
+                    class="tg-service-pill is-clickable"
+                    disabled={loadingPrev}
+                    onClick={() => void loadPrevPage()}
+                  >
+                    {loadingPrev ? '正在加载…' : `加载更早的第 ${prevUnloadedPage} 页回复 ↑`}
+                  </button>
+                </div>
+              )}
 
               {/* Comments Section Service Pill Divider */}
               <div class="tg-service-row tg-comments-divider" ref={commentsHeadRef}>
