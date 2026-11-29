@@ -1,0 +1,2494 @@
+/* ==========================================================================
+   NodeSeek TG — Authentic Telegram Desktop / Web A Three-Column Layout
+   ========================================================================== */
+
+#ns-tg-root .tg-shell {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tg-sidebar-bg);
+  color: var(--tg-ink);
+}
+
+#ns-tg-root.is-resizing,
+#ns-tg-root.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* ── Shared Micro Controls ────────────────────────────────────────────────── */
+#ns-tg-root .tg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink);
+  border: 1px solid transparent;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-btn:hover:not(:disabled) {
+  background: var(--ns-bg-hover);
+}
+
+#ns-tg-root .tg-btn.is-primary {
+  background: var(--tg-accent);
+  color: var(--tg-accent-text);
+}
+
+#ns-tg-root .tg-btn.is-primary:hover:not(:disabled) {
+  background: var(--tg-accent-hover);
+}
+
+#ns-tg-root .tg-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#ns-tg-root .tg-hdr-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tg-ink-3);
+  transition: background 120ms ease, color 120ms ease;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-hdr-btn.is-sm {
+  width: 28px;
+  height: 28px;
+}
+
+#ns-tg-root .tg-hdr-btn:hover:not(:disabled) {
+  background: var(--tg-sidebar-hover);
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-hdr-btn.is-active {
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-hdr-btn.is-warn {
+  color: var(--tg-warn);
+}
+
+#ns-tg-root .tg-hdr-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#ns-tg-root .tg-hdr-btn.is-spinning svg {
+  animation: tg-spin 0.8s linear infinite;
+}
+
+@keyframes tg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+#ns-tg-root .tg-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--ns-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tg-ink-3);
+  background: var(--tg-sidebar-hover);
+  border: 1px solid var(--tg-sidebar-border);
+  line-height: 1.35;
+}
+
+#ns-tg-root .tg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tg-ink-2);
+  background: var(--tg-input-bg);
+  transition: background 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-chip:hover {
+  background: var(--ns-bg-hover);
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-chip.is-active {
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  font-weight: 600;
+}
+
+#ns-tg-root .tg-chip.is-muted-pill {
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-ico-hot {
+  color: var(--tg-hot);
+}
+
+#ns-tg-root .tg-ico-warn {
+  color: var(--tg-warn);
+}
+
+/* ==========================================================================
+   Column 1: Telegram Desktop Vertical Folder Rail (72px)
+   ========================================================================== */
+#ns-tg-root .tg-folder-rail {
+  width: var(--tg-rail-w);
+  flex: 0 0 var(--tg-rail-w);
+  height: 100%;
+  background: var(--tg-rail-bg);
+  border-right: 1px solid var(--tg-rail-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  z-index: 4;
+}
+
+#ns-tg-root .tg-rail-top {
+  width: 100%;
+  height: var(--tg-header-h);
+  flex: 0 0 var(--tg-header-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-rail-burger {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tg-rail-ink);
+  transition: background 130ms ease, color 130ms ease;
+}
+
+#ns-tg-root .tg-rail-burger:hover {
+  background: var(--tg-rail-hover);
+  color: #ffffff;
+}
+
+#ns-tg-root .tg-rail-folders {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+#ns-tg-root .tg-rail-folders::-webkit-scrollbar {
+  display: none;
+}
+
+#ns-tg-root .tg-folder-btn {
+  position: relative;
+  width: 62px;
+  min-height: 54px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--tg-rail-ink);
+  transition: background 120ms ease, color 120ms ease;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-folder-btn:hover {
+  background: var(--tg-rail-hover);
+  color: #dce6f0;
+}
+
+#ns-tg-root .tg-folder-btn.is-active {
+  background: var(--tg-rail-active-bg);
+  color: var(--tg-rail-ink-active);
+}
+
+#ns-tg-root .tg-folder-btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tg-rail-ink-active);
+}
+
+#ns-tg-root .tg-folder-ico {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-folder-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--tg-rail-bg);
+}
+
+#ns-tg-root .tg-folder-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--tg-accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--tg-rail-bg);
+}
+
+#ns-tg-root .tg-folder-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-rail-divider {
+  width: 30px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 4px 0;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-rail-foot {
+  width: 100%;
+  padding: 8px 0 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+#ns-tg-root .tg-rail-util {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tg-rail-ink);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+#ns-tg-root .tg-rail-util:hover {
+  background: var(--tg-rail-hover);
+  color: #ffffff;
+}
+
+/* ── Telegram Slide-Over Left Navigation Drawer ───────────────────────────── */
+#ns-tg-root .tg-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--ns-bg-scrim);
+  display: flex;
+  animation: tg-fade-in 150ms ease;
+}
+
+@keyframes tg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+#ns-tg-root .tg-drawer-panel {
+  width: min(304px, 86vw);
+  height: 100%;
+  background: var(--tg-sidebar-bg);
+  color: var(--tg-ink);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.28);
+  animation: tg-slide-in-left 180ms var(--ns-ease-spring);
+}
+
+@keyframes tg-slide-in-left {
+  from { transform: translateX(-28px); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+#ns-tg-root .tg-drawer-head {
+  padding: 16px 16px 14px;
+  background: linear-gradient(135deg, #2d87e2 0%, #3b9ef4 100%);
+  color: #ffffff;
+}
+
+#ns-tg-root[data-theme="dark"] .tg-drawer-head {
+  background: linear-gradient(135deg, #1b2836 0%, #233446 100%);
+  border-bottom: 1px solid var(--tg-sidebar-border);
+}
+
+#ns-tg-root .tg-drawer-head-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+#ns-tg-root .tg-drawer-avatar-btn {
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+}
+
+#ns-tg-root .tg-drawer-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  display: block;
+}
+
+#ns-tg-root .tg-drawer-brand-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-drawer-head-actions {
+  display: flex;
+  gap: 4px;
+}
+
+#ns-tg-root .tg-drawer-head-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.88);
+  transition: background 120ms ease;
+}
+
+#ns-tg-root .tg-drawer-head-ico:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+#ns-tg-root .tg-drawer-user-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#ns-tg-root .tg-drawer-lv {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+#ns-tg-root .tg-drawer-user-meta {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+#ns-tg-root .tg-drawer-login-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.92);
+  text-decoration: underline;
+}
+
+#ns-tg-root .tg-drawer-checkin {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--tg-sidebar-border);
+}
+
+#ns-tg-root .tg-drawer-checked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--tg-ok-soft);
+  color: var(--tg-ok);
+}
+
+#ns-tg-root .tg-drawer-checkin-btns {
+  display: flex;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-drawer-checkin-btns .tg-btn {
+  flex: 1;
+}
+
+#ns-tg-root .tg-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+#ns-tg-root .tg-drawer-item {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--tg-ink);
+  transition: background 110ms ease;
+  text-align: left;
+}
+
+#ns-tg-root .tg-drawer-item:hover {
+  background: var(--tg-sidebar-hover);
+}
+
+#ns-tg-root .tg-drawer-item.is-danger {
+  color: var(--tg-hot);
+}
+
+#ns-tg-root .tg-drawer-ico {
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-drawer-item.is-danger .tg-drawer-ico {
+  color: var(--tg-hot);
+}
+
+#ns-tg-root .tg-drawer-item .tg-kbd,
+#ns-tg-root .tg-drawer-item .tg-pill-badge,
+#ns-tg-root .tg-drawer-item .tg-drawer-ext {
+  margin-left: auto;
+}
+
+#ns-tg-root .tg-pill-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tg-accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-drawer-sep {
+  height: 1px;
+  background: var(--tg-sidebar-border);
+  margin: 6px 0;
+}
+
+#ns-tg-root .tg-drawer-section-label {
+  padding: 6px 18px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-drawer-folder-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 16px 8px;
+}
+
+#ns-tg-root .tg-drawer-folder-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink-2);
+}
+
+#ns-tg-root .tg-drawer-folder-chip.is-active {
+  background: var(--tg-accent);
+  color: var(--tg-accent-text);
+}
+
+#ns-tg-root .tg-drawer-foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--tg-sidebar-border);
+}
+
+#ns-tg-root .tg-drawer-brand-foot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-drawer-brand-foot:hover {
+  color: var(--tg-accent);
+}
+
+/* ==========================================================================
+   Column 2: Telegram Chat-Row Discussion & Inbox List Pane
+   ========================================================================== */
+#ns-tg-root .tg-list-pane {
+  width: var(--tg-list-w, 380px);
+  flex: 0 0 var(--tg-list-w, 380px);
+  height: 100%;
+  background: var(--tg-sidebar-bg);
+  border-right: 1px solid var(--tg-sidebar-border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  z-index: 2;
+}
+
+#ns-tg-root .tg-list-pane.is-hidden {
+  display: none;
+}
+
+#ns-tg-root .tg-list-header {
+  height: var(--tg-header-h);
+  flex: 0 0 var(--tg-header-h);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--tg-header-bg);
+}
+
+#ns-tg-root .tg-mobile-only {
+  display: none;
+}
+
+#ns-tg-root .tg-search-pill {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--tg-input-bg);
+  border: 1.5px solid transparent;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+
+#ns-tg-root .tg-search-pill:focus-within {
+  background: var(--tg-input-focus-bg);
+  border-color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-search-ico {
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13.5px;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-search-input::placeholder {
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-search-clear {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-search-clear:hover {
+  background: var(--tg-sidebar-hover);
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-search-kbd {
+  font-family: var(--ns-font-mono);
+  font-size: 11px;
+  color: var(--tg-ink-3);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(128, 138, 148, 0.14);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-search-kbd:hover {
+  color: var(--tg-accent);
+  background: var(--tg-accent-soft);
+}
+
+/* Sub-Bar */
+#ns-tg-root .tg-list-subbar {
+  padding: 4px 12px 9px;
+  border-bottom: 1px solid var(--tg-sidebar-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-list-subbar.is-inbox {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 12px 0;
+}
+
+#ns-tg-root .tg-sub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-folder-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#ns-tg-root .tg-folder-title-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-folder-count {
+  font-size: 11.5px;
+  color: var(--tg-ink-3);
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tg-input-bg);
+}
+
+#ns-tg-root .tg-sort-seg {
+  display: inline-flex;
+  background: var(--tg-input-bg);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+#ns-tg-root .tg-sort-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-sort-btn.is-active {
+  background: var(--tg-sidebar-bg);
+  color: var(--tg-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+#ns-tg-root .tg-filter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#ns-tg-root .tg-chip-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#ns-tg-root .tg-chip-strip::-webkit-scrollbar {
+  display: none;
+}
+
+#ns-tg-root .tg-chip-strip.is-wrap {
+  flex-wrap: wrap;
+}
+
+#ns-tg-root .tg-chip-strip.is-between {
+  justify-content: space-between;
+}
+
+#ns-tg-root .tg-chip-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--tg-sidebar-border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-sub-meta {
+  font-size: 11.5px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-sub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tg-accent);
+  white-space: nowrap;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+#ns-tg-root .tg-sub-link:hover {
+  background: var(--tg-accent-soft);
+}
+
+/* Native Inbox Tabs (Telegram Underline Style) */
+#ns-tg-root .tg-inbox-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#ns-tg-root .tg-inbox-tab {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tg-ink-3);
+  transition: color 120ms ease;
+}
+
+#ns-tg-root .tg-inbox-tab:hover {
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-inbox-tab.is-active {
+  color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-inbox-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--tg-accent);
+}
+
+#ns-tg-root .tg-tab-pill {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--tg-accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Scrollable Chat Rows */
+#ns-tg-root .tg-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 0 14px;
+}
+
+#ns-tg-root .tg-chat-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px;
+}
+
+#ns-tg-root .tg-chat-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 100ms ease;
+  position: relative;
+}
+
+#ns-tg-root .tg-chat-row:hover {
+  background: var(--tg-sidebar-hover);
+}
+
+#ns-tg-root .tg-chat-row.is-kbd {
+  background: var(--tg-accent-soft);
+}
+
+#ns-tg-root .tg-chat-row.is-active {
+  background: var(--tg-sidebar-active);
+  color: var(--tg-sidebar-active-ink);
+}
+
+#ns-tg-root .tg-chat-row.is-read .tg-chat-title {
+  color: var(--tg-ink-read);
+  font-weight: 450;
+}
+
+#ns-tg-root .tg-chat-avatar-wrap {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  border-radius: 50%;
+  display: block;
+}
+
+#ns-tg-root .tg-chat-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  background: var(--tg-input-bg);
+}
+
+#ns-tg-root .tg-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+#ns-tg-root .tg-avatar-rank {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #6c7883;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 2px var(--tg-sidebar-bg);
+}
+
+#ns-tg-root .tg-avatar-rank.is-top-1 { background: #e53935; }
+#ns-tg-root .tg-avatar-rank.is-top-2 { background: #f57c00; }
+#ns-tg-root .tg-avatar-rank.is-top-3 { background: #eab308; }
+
+#ns-tg-root .tg-chat-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#ns-tg-root .tg-chat-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-chat-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--tg-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+#ns-tg-root .tg-chat-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-notif-verb {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-chat-title,
+#ns-tg-root .tg-chat-row.is-active .tg-chat-name {
+  color: var(--tg-sidebar-active-ink);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-notif-verb {
+  color: var(--tg-sidebar-active-sub);
+}
+
+#ns-tg-root .tg-inline-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: 1px;
+  margin-right: 4px;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+#ns-tg-root .tg-inline-tag.is-pin {
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  padding: 0 4px;
+}
+
+#ns-tg-root .tg-inline-tag.is-award {
+  background: var(--tg-warn-soft);
+  color: var(--tg-warn);
+}
+
+#ns-tg-root .tg-inline-tag.is-lv {
+  background: var(--tg-hot-soft);
+  color: var(--tg-hot);
+}
+
+#ns-tg-root .tg-inline-tag.is-muted {
+  background: var(--tg-input-bg);
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-inline-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+#ns-tg-root .tg-chat-time {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--tg-ink-3);
+  margin-top: 2px;
+}
+
+#ns-tg-root .tg-read-ticks {
+  color: var(--tg-ok);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-chat-time,
+#ns-tg-root .tg-chat-row.is-active .tg-read-ticks {
+  color: var(--tg-sidebar-active-sub);
+}
+
+#ns-tg-root .tg-chat-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+#ns-tg-root .tg-chat-subline {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--tg-ink-3);
+  overflow: hidden;
+}
+
+#ns-tg-root .tg-chat-author {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 118px;
+}
+
+#ns-tg-root .tg-chat-cat {
+  font-size: 11px;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 4px;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink-2);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-chat-views {
+  font-size: 11.5px;
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-chat-snippet {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--tg-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-snippet-me {
+  color: var(--tg-accent);
+  font-weight: 500;
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-chat-subline,
+#ns-tg-root .tg-chat-row.is-active .tg-chat-author,
+#ns-tg-root .tg-chat-row.is-active .tg-chat-views,
+#ns-tg-root .tg-chat-row.is-active .tg-chat-snippet,
+#ns-tg-root .tg-chat-row.is-active .tg-snippet-me {
+  color: var(--tg-sidebar-active-sub);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-chat-cat,
+#ns-tg-root .tg-chat-row.is-active .ns-user-lv-tag,
+#ns-tg-root .tg-chat-row.is-active .ns-role-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-chat-avatar {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+#ns-tg-root .tg-chat-badges {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+#ns-tg-root .tg-unread-pill {
+  min-width: 21px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-unread-pill.is-accent {
+  background: var(--tg-badge-unread);
+  color: #ffffff;
+}
+
+#ns-tg-root .tg-unread-pill.is-muted {
+  background: var(--tg-badge-muted);
+  color: #ffffff;
+}
+
+#ns-tg-root[data-theme="dark"] .tg-unread-pill.is-muted {
+  background: var(--tg-badge-muted);
+  color: #d8e5f2;
+}
+
+#ns-tg-root .tg-unread-pill.is-dot {
+  min-width: 10px;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  background: var(--tg-badge-unread);
+}
+
+#ns-tg-root .tg-chat-row.is-active .tg-unread-pill.is-accent,
+#ns-tg-root .tg-chat-row.is-active .tg-unread-pill.is-muted {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* Skeletons & Empty States */
+#ns-tg-root .tg-skel-list {
+  padding: 4px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#ns-tg-root .tg-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 0;
+}
+
+#ns-tg-root .tg-skel-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--tg-input-bg);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-skel-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-skel-line {
+  height: 13px;
+  border-radius: 6px;
+  background: var(--tg-input-bg);
+}
+
+#ns-tg-root .tg-skel-line.is-sm {
+  height: 11px;
+}
+
+#ns-tg-root .tg-list-empty,
+#ns-tg-root .tg-list-error {
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+#ns-tg-root .tg-empty-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-empty-desc {
+  font-size: 12.5px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-empty-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-list-more {
+  padding: 12px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#ns-tg-root .tg-load-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--tg-accent);
+  background: var(--tg-accent-soft);
+}
+
+#ns-tg-root .tg-load-btn:hover:not(:disabled) {
+  background: var(--tg-accent);
+  color: var(--tg-accent-text);
+}
+
+#ns-tg-root .tg-end-hint {
+  font-size: 12px;
+  color: var(--tg-ink-3);
+}
+
+/* ── Resizer ──────────────────────────────────────────────────────────────── */
+#ns-tg-root .tg-resizer {
+  width: 5px;
+  margin-left: -2px;
+  margin-right: -3px;
+  cursor: col-resize;
+  position: relative;
+  z-index: 6;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+#ns-tg-root .tg-resizer:hover::after,
+#ns-tg-root .tg-resizer.is-dragging::after {
+  background: var(--tg-accent);
+}
+
+/* ==========================================================================
+   Column 3: Telegram Wallpaper Chat Canvas
+   ========================================================================== */
+#ns-tg-root .tg-stage-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: var(--tg-chat-bg);
+}
+
+#ns-tg-root .tg-chat-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    var(--tg-chat-grad-1) 0%,
+    var(--tg-chat-grad-2) 52%,
+    var(--tg-chat-grad-3) 100%
+  );
+}
+
+#ns-tg-root .tg-chat-canvas[data-wallpaper="solid"] {
+  background: var(--tg-chat-solid);
+}
+
+/* Authentic Telegram Tiled Doodle Pattern Overlay */
+#ns-tg-root .tg-chat-canvas[data-wallpaper="pattern"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.42;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%234f7948' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 30l20-8-7 20-4-8-9-4z' opacity='.42'/%3E%3Ccircle cx='88' cy='28' r='9' opacity='.28'/%3E%3Cpath d='M84 28h8M88 24v8' opacity='.25'/%3E%3Crect x='132' y='18' width='24' height='16' rx='5' opacity='.35'/%3E%3Cpath d='M138 34l-3 5 7-5' opacity='.35'/%3E%3Cpath d='M36 92c0-7 6-12 14-12 5 0 9 3 11 7 5 0 9 4 9 9s-4 9-9 9H42c-4 0-6-3-6-6v-7z' opacity='.28'/%3E%3Cpath d='M104 82l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z' opacity='.36'/%3E%3Cpath d='M148 96l14-6-5 14-3-6-6-2z' opacity='.32'/%3E%3Crect x='20' y='138' width='22' height='18' rx='4' opacity='.32'/%3E%3Cpath d='M26 145l3 3-3 3M32 151h5' opacity='.32'/%3E%3Ccircle cx='88' cy='148' r='11' opacity='.26'/%3E%3Cpath d='M88 137v22M77 148h22' opacity='.2'/%3E%3Cpath d='M138 144a10 10 0 1 1 12 12l-13 3 3-13a9 9 0 0 1-2-2z' opacity='.34'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+#ns-tg-root[data-theme="dark"] .tg-chat-canvas[data-wallpaper="pattern"]::before {
+  opacity: 0.24;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%237aa8d6' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 30l20-8-7 20-4-8-9-4z' opacity='.42'/%3E%3Ccircle cx='88' cy='28' r='9' opacity='.28'/%3E%3Cpath d='M84 28h8M88 24v8' opacity='.25'/%3E%3Crect x='132' y='18' width='24' height='16' rx='5' opacity='.35'/%3E%3Cpath d='M138 34l-3 5 7-5' opacity='.35'/%3E%3Cpath d='M36 92c0-7 6-12 14-12 5 0 9 3 11 7 5 0 9 4 9 9s-4 9-9 9H42c-4 0-6-3-6-6v-7z' opacity='.28'/%3E%3Cpath d='M104 82l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z' opacity='.36'/%3E%3Cpath d='M148 96l14-6-5 14-3-6-6-2z' opacity='.32'/%3E%3Crect x='20' y='138' width='22' height='18' rx='4' opacity='.32'/%3E%3Cpath d='M26 145l3 3-3 3M32 151h5' opacity='.32'/%3E%3Ccircle cx='88' cy='148' r='11' opacity='.26'/%3E%3Cpath d='M88 137v22M77 148h22' opacity='.2'/%3E%3Cpath d='M138 144a10 10 0 1 1 12 12l-13 3 3-13a9 9 0 0 1-2-2z' opacity='.34'/%3E%3C/svg%3E");
+}
+
+#ns-tg-root .tg-chat-canvas > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 56px Telegram Chat Header */
+#ns-tg-root .tg-chat-header {
+  height: var(--tg-header-h);
+  flex: 0 0 var(--tg-header-h);
+  padding: 0 12px;
+  background: var(--tg-header-bg);
+  border-bottom: 1px solid var(--tg-header-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  position: relative;
+  z-index: 4;
+}
+
+#ns-tg-root .tg-chat-hdr-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-hdr-peer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 10px;
+  transition: background 110ms ease;
+}
+
+#ns-tg-root .tg-hdr-peer:hover {
+  background: var(--tg-sidebar-hover);
+}
+
+#ns-tg-root .tg-hdr-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--tg-input-bg);
+}
+
+#ns-tg-root .tg-hdr-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+#ns-tg-root .tg-hdr-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--tg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+#ns-tg-root .tg-hdr-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--tg-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-chat-hdr-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#ns-tg-root .tg-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--tg-accent);
+  transform-origin: left center;
+}
+
+/* In-Post Search Strip */
+#ns-tg-root .tg-post-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--tg-header-bg);
+  border-bottom: 1px solid var(--tg-header-border);
+  color: var(--tg-ink-3);
+  z-index: 3;
+}
+
+#ns-tg-root .tg-post-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-search-stat {
+  font-size: 12px;
+  color: var(--tg-ink-3);
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-search-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Scrollable Message Stream */
+#ns-tg-root .tg-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 20px 28px;
+}
+
+#ns-tg-root .tg-stream-inner {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#ns-tg-root .tg-stream-inner.tg-dm-stream {
+  max-width: 760px;
+  min-height: 100%;
+  justify-content: flex-end;
+}
+
+/* Service Pills (Date / Category / Section Dividers) */
+#ns-tg-root .tg-service-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+#ns-tg-root .tg-comments-divider {
+  margin-top: 8px;
+}
+
+#ns-tg-root .tg-service-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--tg-service-pill-bg);
+  color: var(--tg-service-pill-ink);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+#ns-tg-root.is-low-memory .tg-service-pill {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#ns-tg-root .tg-service-pill.is-clickable {
+  transition: filter 120ms ease, transform 120ms ease;
+}
+
+#ns-tg-root .tg-service-pill.is-clickable:hover {
+  filter: brightness(1.12);
+}
+
+/* Wide Channel-Post OP Card */
+#ns-tg-root .tg-channel-card {
+  width: 100%;
+  background: var(--tg-channel-card);
+  border-radius: 14px;
+  box-shadow: var(--tg-channel-card-shadow);
+  padding: 20px 24px 16px;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 32px 24px;
+}
+
+#ns-tg-root .tg-op-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+#ns-tg-root .tg-op-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--tg-ink);
+  word-break: break-word;
+}
+
+#ns-tg-root .tg-op-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding-top: 3px;
+}
+
+#ns-tg-root .tg-op-author-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ns-border-hairline);
+}
+
+#ns-tg-root .tg-author-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+}
+
+#ns-tg-root .tg-op-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-op-author-meta {
+  min-width: 0;
+}
+
+#ns-tg-root .tg-op-author-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#ns-tg-root .tg-peer-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+#ns-tg-root .tg-peer-name:hover {
+  text-decoration: underline;
+}
+
+#ns-tg-root .tg-op-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-op-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--tg-ink-3);
+  margin-top: 2px;
+}
+
+#ns-tg-root .tg-channel-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-op-prose {
+  font-size: 15px;
+  line-height: 1.72;
+}
+
+#ns-tg-root .tg-vote-fallback {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--tg-input-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+#ns-tg-root .tg-op-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ns-border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Authentic Telegram Reaction Pills */
+#ns-tg-root .tg-react-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#ns-tg-root .tg-react-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 550;
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  transition: background 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+#ns-tg-root .tg-react-pill.is-sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  background: rgba(112, 117, 121, 0.11);
+  color: var(--tg-ink-2);
+}
+
+#ns-tg-root .tg-react-pill:hover {
+  background: rgba(51, 144, 236, 0.2);
+  color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-react-pill.is-active {
+  background: var(--tg-accent);
+  color: var(--tg-accent-text);
+}
+
+#ns-tg-root .tg-react-pill.is-amber {
+  background: var(--tg-warn-soft);
+  color: var(--tg-warn);
+}
+
+#ns-tg-root .tg-react-pill.is-danger {
+  background: var(--tg-hot-soft);
+  color: var(--tg-hot);
+}
+
+#ns-tg-root .tg-op-actions,
+#ns-tg-root .tg-bubble-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#ns-tg-root .tg-msg-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--tg-ink-2);
+  transition: background 110ms ease, color 110ms ease;
+}
+
+#ns-tg-root .tg-msg-act.is-sm {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+#ns-tg-root .tg-msg-act:hover {
+  background: var(--tg-sidebar-hover);
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-msg-act.is-primary {
+  color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-msg-act.is-primary:hover {
+  background: var(--tg-accent-soft);
+}
+
+/* ==========================================================================
+   Telegram Reply & DM Message Bubbles
+   ========================================================================== */
+#ns-tg-root .tg-bubbles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#ns-tg-root .tg-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+#ns-tg-root .tg-msg-row.is-in {
+  justify-content: flex-start;
+}
+
+#ns-tg-root .tg-msg-row.is-out {
+  justify-content: flex-end;
+}
+
+#ns-tg-root .tg-msg-avatar-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+#ns-tg-root .tg-msg-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+#ns-tg-root .tg-bubble {
+  position: relative;
+  min-width: min(260px, 78%);
+  max-width: min(760px, calc(100% - 44px));
+  padding: 10px 14px 8px;
+  border-radius: 14px;
+  box-shadow: var(--tg-bubble-in-shadow);
+  transition: box-shadow 220ms ease, background 140ms ease;
+}
+
+#ns-tg-root .tg-bubble.tg-dm-bubble {
+  min-width: 120px;
+  max-width: min(560px, 82%);
+  padding: 9px 13px 7px;
+}
+
+#ns-tg-root .tg-bubble.is-in {
+  background: var(--tg-bubble-in);
+  border: 1px solid var(--tg-bubble-in-border);
+  border-bottom-left-radius: 4px;
+}
+
+/* Crisp bottom-left Telegram incoming tail */
+#ns-tg-root .tg-bubble.is-in::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  bottom: 0;
+  width: 10px;
+  height: 12px;
+  background: var(--tg-bubble-in);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+#ns-tg-root .tg-bubble.is-out {
+  background: var(--tg-bubble-out);
+  border: 1px solid var(--tg-bubble-out-border);
+  border-bottom-right-radius: 4px;
+}
+
+/* Crisp bottom-right Telegram outgoing tail */
+#ns-tg-root .tg-bubble.is-out::before {
+  content: '';
+  position: absolute;
+  right: -6px;
+  bottom: 0;
+  width: 10px;
+  height: 12px;
+  background: var(--tg-bubble-out);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+#ns-tg-root .tg-msg-row.is-highlighted .tg-bubble {
+  box-shadow: 0 0 0 2.5px var(--tg-accent), 0 6px 22px rgba(51, 144, 236, 0.28);
+}
+
+#ns-tg-root .tg-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+#ns-tg-root .tg-bubble-sender {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+#ns-tg-root .tg-bubble.is-out .tg-peer-name {
+  color: var(--tg-bubble-out-meta);
+}
+
+#ns-tg-root .tg-bubble-floor {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-bubble.is-out .tg-bubble-floor {
+  color: var(--tg-bubble-out-meta);
+}
+
+#ns-tg-root .tg-bubble-prose {
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+#ns-tg-root .tg-bubble-prose > :first-child {
+  margin-top: 0;
+}
+
+#ns-tg-root .tg-bubble-prose > :last-child {
+  margin-bottom: 0;
+}
+
+#ns-tg-root .tg-bubble-foot {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(128, 138, 148, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-bubble-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+#ns-tg-root .tg-bubble-time,
+#ns-tg-root .tg-dm-bubble-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--tg-ink-3);
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-dm-bubble-meta {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+#ns-tg-root .tg-bubble.is-out .tg-bubble-time,
+#ns-tg-root .tg-bubble.is-out .tg-dm-bubble-meta,
+#ns-tg-root .tg-out-ticks {
+  color: var(--tg-bubble-out-meta);
+}
+
+#ns-tg-root .tg-bubble.is-out .tg-react-pill.is-sm {
+  background: rgba(79, 174, 78, 0.14);
+}
+
+#ns-tg-root[data-theme="dark"] .tg-bubble.is-out .tg-react-pill.is-sm {
+  background: rgba(255, 255, 255, 0.1);
+  color: #dce9f7;
+}
+
+#ns-tg-root[data-theme="dark"] .tg-bubble.is-out .tg-msg-act {
+  color: #c8ddf2;
+}
+
+#ns-tg-root[data-theme="dark"] .tg-bubble.is-out .tg-msg-act:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+#ns-tg-root .tg-more-row {
+  margin-top: 8px;
+}
+
+/* Floating Quick-Jump Capsule */
+#ns-tg-root .tg-quickjump {
+  position: absolute;
+  right: 18px;
+  bottom: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 6;
+}
+
+#ns-tg-root .tg-qj-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--tg-header-bg);
+  color: var(--tg-ink-2);
+  border: 1px solid var(--tg-sidebar-border);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 110ms ease, color 110ms ease, background 110ms ease;
+}
+
+#ns-tg-root .tg-qj-btn:hover {
+  color: var(--tg-accent);
+  transform: translateY(-1px);
+}
+
+/* Docked ReplyComposer Adaptation for Telegram Bottom Bar */
+#ns-tg-root .tg-composer-wrap {
+  background: var(--tg-header-bg);
+  border-top: 1px solid var(--tg-header-border);
+  z-index: 4;
+}
+
+#ns-tg-root .tg-composer-wrap .ns-composer-dock {
+  background: transparent;
+  border-top: none;
+  padding: 8px 16px 10px;
+  max-width: 892px;
+  margin: 0 auto;
+}
+
+#ns-tg-root .tg-composer-wrap .ns-composer-box {
+  border-radius: 16px;
+  background: var(--tg-input-bg);
+  border-color: transparent;
+}
+
+#ns-tg-root .tg-composer-wrap .ns-composer-box:focus-within {
+  background: var(--tg-input-focus-bg);
+  border-color: var(--tg-accent);
+}
+
+/* Telegram DM Bottom Composer */
+#ns-tg-root .tg-dm-composer {
+  background: var(--tg-header-bg);
+  border-top: 1px solid var(--tg-header-border);
+  padding: 9px 16px;
+  z-index: 4;
+}
+
+#ns-tg-root .tg-dm-composer-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-dm-input {
+  flex: 1;
+  min-height: 40px;
+  max-height: 140px;
+  padding: 9px 14px;
+  border-radius: 20px;
+  border: 1.5px solid transparent;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+
+#ns-tg-root .tg-dm-input:focus {
+  background: var(--tg-input-focus-bg);
+  border-color: var(--tg-accent);
+}
+
+#ns-tg-root .tg-send-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tg-accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 120ms ease, transform 100ms ease, opacity 120ms ease;
+}
+
+#ns-tg-root .tg-send-circle:hover:not(:disabled) {
+  background: var(--tg-accent-hover);
+  transform: scale(1.04);
+}
+
+#ns-tg-root .tg-send-circle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Telegram Welcome Empty Canvas
+   ========================================================================== */
+#ns-tg-root .tg-welcome-canvas {
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+#ns-tg-root .tg-welcome-top-actions {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 2;
+}
+
+#ns-tg-root .tg-welcome-center {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+#ns-tg-root .tg-welcome-hint {
+  font-size: 13px;
+  padding: 6px 16px;
+}
+
+#ns-tg-root .tg-welcome-card {
+  width: 100%;
+  background: var(--tg-channel-card);
+  border-radius: 16px;
+  box-shadow: var(--tg-channel-card-shadow);
+  padding: 20px 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#ns-tg-root .tg-welcome-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#ns-tg-root .tg-welcome-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#ns-tg-root .tg-welcome-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+#ns-tg-root .tg-welcome-orb {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--tg-accent);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-welcome-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-welcome-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--tg-ink-3);
+  margin-top: 2px;
+}
+
+#ns-tg-root .tg-inline-link {
+  color: var(--tg-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#ns-tg-root .tg-inline-link:hover {
+  text-decoration: underline;
+}
+
+#ns-tg-root .tg-inline-link.is-muted {
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-welcome-quick-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#ns-tg-root .tg-checked-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--tg-ok-soft);
+  color: var(--tg-ok);
+}
+
+#ns-tg-root .tg-welcome-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ns-border-hairline);
+}
+
+#ns-tg-root .tg-welcome-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+#ns-tg-root .tg-welcome-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+#ns-tg-root .tg-welcome-col-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-welcome-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#ns-tg-root .tg-welcome-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 110ms ease;
+}
+
+#ns-tg-root .tg-welcome-row:hover {
+  background: var(--tg-sidebar-hover);
+}
+
+#ns-tg-root .tg-welcome-rank {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-welcome-rank.is-top-1 { background: var(--tg-hot-soft); color: var(--tg-hot); }
+#ns-tg-root .tg-welcome-rank.is-top-2 { background: var(--tg-warn-soft); color: var(--tg-warn); }
+#ns-tg-root .tg-welcome-rank.is-top-3 { background: var(--tg-accent-soft); color: var(--tg-accent); }
+
+#ns-tg-root .tg-welcome-row-cat {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tg-input-bg);
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-welcome-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--tg-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ns-tg-root .tg-welcome-row-meta {
+  font-size: 11.5px;
+  color: var(--tg-ink-3);
+  flex-shrink: 0;
+}
+
+#ns-tg-root .tg-welcome-shortcuts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ns-border-hairline);
+  font-size: 12px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-welcome-shortcuts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   Tier 3 Floating Top Bar (/setting, /invite, /lucky)
+   ========================================================================== */
+#ns-tg-root .tg-tier3-bar {
+  height: 54px;
+  padding: 0 18px;
+  background: var(--tg-header-bg);
+  border-bottom: 1px solid var(--tg-header-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#ns-tg-root .tg-tier3-left,
+#ns-tg-root .tg-tier3-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#ns-tg-root .tg-tier3-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--tg-ink);
+}
+
+#ns-tg-root .tg-tier3-orb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tg-accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ns-tg-root .tg-tier3-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--tg-ink-3);
+}
+
+#ns-tg-root .tg-tier3-crumb strong {
+  color: var(--tg-ink);
+  font-weight: 600;
+}
+
+#ns-tg-root .tg-tier3-user img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+/* CommunityView inside TG right stage */
+#ns-tg-root .tg-stage-pane .ns-community-wrap {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--ns-bg-canvas);
+}
+
+/* ==========================================================================
+   Responsive Tablet & Mobile Layout
+   ========================================================================== */
+@media (max-width: 960px) {
+  #ns-tg-root .tg-folder-rail {
+    display: none;
+  }
+
+  #ns-tg-root .tg-mobile-only {
+    display: inline-flex;
+  }
+
+  #ns-tg-root .tg-resizer {
+    display: none;
+  }
+
+  #ns-tg-root .tg-list-pane {
+    width: 100%;
+    flex: 1 1 100%;
+    border-right: none;
+  }
+
+  #ns-tg-root .tg-stage-pane {
+    display: none;
+  }
+
+  #ns-tg-root.has-active-canvas .tg-list-pane {
+    display: none;
+  }
+
+  #ns-tg-root.has-active-canvas .tg-stage-pane {
+    display: flex;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  #ns-tg-root .tg-chat-scroll {
+    padding: 12px 10px 20px;
+  }
+
+  #ns-tg-root .tg-channel-card {
+    padding: 16px 14px 12px;
+  }
+
+  #ns-tg-root .tg-bubble {
+    max-width: calc(100% - 40px);
+  }
+}

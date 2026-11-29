@@ -73,6 +73,27 @@ Click any theme below to expand or collapse live NodeSeek screenshots:
 
 </details>
 
+<details>
+<summary><strong>nodeseek-tg</strong> (v1.0.0 · Telegram Desktop / Web A Three-Column Client / Doodle Wallpaper / Message Bubbles & Native DMs) — Click to expand</summary>
+<br />
+
+<p align="center">
+  <img src="themes/tg/assets/screenshots/tg-chat-light.png" alt="nodeseek-tg Day Classic Chat Canvas" width="49%" />
+  <img src="themes/tg/assets/screenshots/tg-chat-dark.png" alt="nodeseek-tg Night Deep Chat Canvas" width="49%" />
+</p>
+<p align="center">
+  <img src="themes/tg/assets/screenshots/tg-welcome-light.png" alt="nodeseek-tg Welcome Quick Hub" width="49%" />
+  <img src="themes/tg/assets/screenshots/tg-inbox-dm-light.png" alt="nodeseek-tg Native Direct Messages" width="49%" />
+</p>
+<p align="center">
+  <img src="themes/tg/assets/screenshots/tg-hot-light.png" alt="nodeseek-tg Hot Trends" width="49%" />
+  <img src="themes/tg/assets/screenshots/tg-drawer-dark.png" alt="nodeseek-tg Slide-Over Navigation Drawer" width="49%" />
+</p>
+
+> For full documentation and keyboard shortcuts, see **[`themes/tg/README.md`](themes/tg/README.md)**.
+
+</details>
+
 ---
 
 ## Theme Registry
@@ -83,6 +104,7 @@ Each theme lives under `themes/<theme-id>/` and compiles into a self-contained s
 | :--- | :--- | :---: | :---: | :---: |
 | **`nodeseek-apple-ui`** | Minimalist Apple aesthetic · Ceramic Light / Obsidian Dark, Liquid Glass TopBar, Floating Reading Sheet, Left Benchmark Split-Workbench, Auto Check-In & Full SPA | `v1.5.7` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [Read Guide](themes/apple-ui/README.md) |
 | **`nodeseek-modern-board`** | Edge-to-edge Linear-style Split Workbench · Studio Paper / Linear Graphite + Electric Cobalt, collapsible rail, resizable stream, inline right-pane thread reader, Auto Check-In & Today Cockpit | `v2.0.4` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [Read Guide](themes/modern-board/README.md) |
+| **`nodeseek-tg`** | Telegram Desktop / Web A Three-Column Client · Vertical folder rail, avatar chat-row stream, classic doodle wallpaper canvas, channel-post OP cards, tailed message bubbles & native DMs/notifications | `v1.0.0` | [**Install**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/tg/dist/nodeseek-tg.user.js) | [Read Guide](themes/tg/README.md) |
 | *Community Themes* | Contributions welcome for Linear, Notion, Terminal, Material, or Minimal themes | — | — | [Create a Theme](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 ---
@@ -129,6 +151,7 @@ npm install
 
 npm run dev:apple-ui      # Start apple-ui theme with HMR
 npm run dev:modern-board  # Start modern-board theme with HMR
+npm run dev:tg            # Start tg (Telegram client) theme with HMR
 npm run typecheck:all     # Strict TypeScript check across all themes
 npm run build:all         # Typecheck + production single-file builds for all themes
 ```

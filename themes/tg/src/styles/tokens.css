@@ -1,0 +1,278 @@
+/* ==========================================================================
+   NodeSeek TG — Telegram Desktop / Web A Authentic Design Tokens
+   Day Classic (#ffffff / #3390ec / #eeffde / #d4e3cc wallpaper)
+   Night Authentic (#17212b / #0e1621 / #5288c1 / #2b5278 / #182533)
+   ========================================================================== */
+
+#ns-tg-root {
+  /* Telegram Desktop / Web A — Day Classic Palette */
+  --tg-rail-bg: #293a4c;
+  --tg-rail-hover: rgba(255, 255, 255, 0.08);
+  --tg-rail-active-bg: rgba(82, 136, 193, 0.22);
+  --tg-rail-ink: #8fa3b7;
+  --tg-rail-ink-active: #64b5f6;
+  --tg-rail-border: #1e2c3a;
+
+  --tg-sidebar-bg: #ffffff;
+  --tg-sidebar-hover: #f4f4f5;
+  --tg-sidebar-active: #3390ec;
+  --tg-sidebar-active-ink: #ffffff;
+  --tg-sidebar-active-sub: rgba(255, 255, 255, 0.86);
+  --tg-sidebar-border: #dfe1e5;
+
+  --tg-input-bg: #f4f4f5;
+  --tg-input-focus-bg: #ffffff;
+
+  --tg-chat-bg: #d9e5d1;
+  --tg-chat-grad-1: #dbebce;
+  --tg-chat-grad-2: #c9deb9;
+  --tg-chat-grad-3: #dbe8d8;
+  --tg-chat-solid: #e8eef4;
+  --tg-pattern-color: rgba(82, 126, 76, 0.14);
+
+  --tg-header-bg: #ffffff;
+  --tg-header-border: #dfe1e5;
+
+  --tg-bubble-in: #ffffff;
+  --tg-bubble-in-hover: #f8fafc;
+  --tg-bubble-in-border: rgba(16, 24, 40, 0.06);
+  --tg-bubble-in-shadow: 0 1px 2px rgba(16, 35, 47, 0.12);
+
+  --tg-bubble-out: #eeffde;
+  --tg-bubble-out-hover: #e5fad1;
+  --tg-bubble-out-border: rgba(79, 174, 78, 0.18);
+  --tg-bubble-out-meta: #4fae4e;
+
+  --tg-channel-card: #ffffff;
+  --tg-channel-card-shadow: 0 1px 3px rgba(16, 35, 47, 0.14), 0 0 0 0.5px rgba(16, 35, 47, 0.06);
+
+  --tg-service-pill-bg: rgba(33, 47, 61, 0.44);
+  --tg-service-pill-ink: #ffffff;
+
+  --tg-ink: #000000;
+  --tg-ink-2: #525d69;
+  --tg-ink-3: #707579;
+  --tg-ink-read: #7c858e;
+
+  --tg-accent: #3390ec;
+  --tg-accent-hover: #257ed6;
+  --tg-accent-soft: rgba(51, 144, 236, 0.12);
+  --tg-accent-text: #ffffff;
+
+  --tg-badge-unread: #3390ec;
+  --tg-badge-muted: #c4c9cc;
+  --tg-badge-online: #4dcd5e;
+
+  --tg-hot: #e53935;
+  --tg-hot-soft: rgba(229, 57, 53, 0.12);
+  --tg-warn: #e58e09;
+  --tg-warn-soft: rgba(229, 142, 9, 0.13);
+  --tg-ok: #4fae4e;
+  --tg-ok-soft: rgba(79, 174, 78, 0.14);
+
+  /* Sender name palette (Authentic Telegram Peer Name Colors) */
+  --tg-peer-0: #e17076;
+  --tg-peer-1: #eaa33b;
+  --tg-peer-2: #7c69e8;
+  --tg-peer-3: #3fa857;
+  --tg-peer-4: #249ec7;
+  --tg-peer-5: #3390ec;
+  --tg-peer-6: #d65b9c;
+
+  /* Shared --ns-* tokens mapped cleanly for modals/sheets/prose/buttons */
+  --ns-bg-canvas: #f4f4f5;
+  --ns-bg-surface: #ffffff;
+  --ns-bg-elevated: #f4f4f5;
+  --ns-bg-hover: #eceef1;
+  --ns-bg-active: rgba(51, 144, 236, 0.12);
+  --ns-bg-glass: rgba(255, 255, 255, 0.96);
+  --ns-bg-glass-strong: #ffffff;
+  --ns-bg-scrim: rgba(14, 22, 33, 0.45);
+  --ns-bg-seg-track: #ebedf0;
+  --ns-bg-seg-thumb: #ffffff;
+
+  --ns-border-hairline: #e4e6eb;
+  --ns-border-subtle: #d2d6dc;
+  --ns-border-glass: #dfe1e5;
+  --ns-inner-highlight: none;
+
+  --ns-text-primary: var(--tg-ink);
+  --ns-text-secondary: var(--tg-ink-2);
+  --ns-text-tertiary: var(--tg-ink-3);
+  --ns-text-read: var(--tg-ink-read);
+
+  --ns-accent: var(--tg-accent);
+  --ns-accent-hover: var(--tg-accent-hover);
+  --ns-accent-soft: var(--tg-accent-soft);
+  --ns-accent-text: var(--tg-accent-text);
+
+  --ns-amber: var(--tg-warn);
+  --ns-amber-soft: var(--tg-warn-soft);
+  --ns-green: var(--tg-ok);
+  --ns-green-soft: var(--tg-ok-soft);
+  --ns-danger: var(--tg-hot);
+  --ns-danger-soft: var(--tg-hot-soft);
+
+  --ns-shadow-card: 0 1px 2px rgba(16, 35, 47, 0.08);
+  --ns-shadow-sheet: -12px 0 36px rgba(14, 22, 33, 0.16);
+  --ns-shadow-popover: 0 10px 28px rgba(14, 22, 33, 0.18), 0 0 0 1px var(--tg-sidebar-border);
+  --ns-shadow-pill: 0 1px 2px rgba(14, 22, 33, 0.1);
+
+  /* Typography */
+  --ns-font-sans: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --ns-font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Telegram Friendly Radii */
+  --ns-radius-sm: 6px;
+  --ns-radius-md: 10px;
+  --ns-radius-lg: 14px;
+  --ns-radius-xl: 16px;
+  --ns-radius-pill: 999px;
+
+  /* Motion */
+  --ns-ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ns-ease-seg: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ns-dur-sheet-in: 190ms;
+  --ns-dur-sheet-out: 150ms;
+  --ns-dur-fast: 110ms;
+
+  /* Dimensions */
+  --tg-rail-w: 72px;
+  --tg-header-h: 56px;
+  --ns-topbar-h: 56px;
+
+  font-family: var(--ns-font-sans);
+  color: var(--tg-ink);
+  background: var(--tg-sidebar-bg);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+#ns-tg-root[data-theme="dark"] {
+  color-scheme: dark;
+  /* Authentic Telegram Desktop Night Palette */
+  --tg-rail-bg: #0e1621;
+  --tg-rail-hover: rgba(255, 255, 255, 0.06);
+  --tg-rail-active-bg: rgba(94, 181, 247, 0.14);
+  --tg-rail-ink: #6c7883;
+  --tg-rail-ink-active: #5eb5f7;
+  --tg-rail-border: #101921;
+
+  --tg-sidebar-bg: #17212b;
+  --tg-sidebar-hover: #202b36;
+  --tg-sidebar-active: #2b5278;
+  --tg-sidebar-active-ink: #f5f5f5;
+  --tg-sidebar-active-sub: #c6d8ea;
+  --tg-sidebar-border: #101921;
+
+  --tg-input-bg: #242f3d;
+  --tg-input-focus-bg: #242f3d;
+
+  --tg-chat-bg: #0e1621;
+  --tg-chat-grad-1: #0e1621;
+  --tg-chat-grad-2: #0c141d;
+  --tg-chat-grad-3: #101a27;
+  --tg-chat-solid: #0e1621;
+  --tg-pattern-color: rgba(110, 152, 196, 0.085);
+
+  --tg-header-bg: #17212b;
+  --tg-header-border: #101921;
+
+  --tg-bubble-in: #182533;
+  --tg-bubble-in-hover: #1d2c3d;
+  --tg-bubble-in-border: rgba(255, 255, 255, 0.05);
+  --tg-bubble-in-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+
+  --tg-bubble-out: #2b5278;
+  --tg-bubble-out-hover: #325e89;
+  --tg-bubble-out-border: rgba(113, 186, 255, 0.14);
+  --tg-bubble-out-meta: #7eb7e8;
+
+  --tg-channel-card: #182533;
+  --tg-channel-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.05);
+
+  --tg-service-pill-bg: rgba(24, 37, 51, 0.78);
+  --tg-service-pill-ink: #dce6f0;
+
+  --tg-ink: #f5f5f5;
+  --tg-ink-2: #a8b7c7;
+  --tg-ink-3: #6c7883;
+  --tg-ink-read: #7c8b99;
+
+  --tg-accent: #5eb5f7;
+  --tg-accent-hover: #7bc3fa;
+  --tg-accent-soft: rgba(94, 181, 247, 0.15);
+  --tg-accent-text: #0b1622;
+
+  --tg-badge-unread: #5eb5f7;
+  --tg-badge-muted: #3e546a;
+  --tg-badge-online: #5bd16e;
+
+  --tg-hot: #ff6b6b;
+  --tg-hot-soft: rgba(255, 107, 107, 0.16);
+  --tg-warn: #f5a623;
+  --tg-warn-soft: rgba(245, 166, 35, 0.16);
+  --tg-ok: #5bd16e;
+  --tg-ok-soft: rgba(91, 209, 110, 0.15);
+
+  --tg-peer-0: #ff8489;
+  --tg-peer-1: #ffb85c;
+  --tg-peer-2: #a495ff;
+  --tg-peer-3: #6dd97e;
+  --tg-peer-4: #5ac8ea;
+  --tg-peer-5: #6bbcff;
+  --tg-peer-6: #ff8cc6;
+
+  --ns-bg-canvas: #0e1621;
+  --ns-bg-surface: #17212b;
+  --ns-bg-elevated: #202b36;
+  --ns-bg-hover: #24313f;
+  --ns-bg-active: rgba(94, 181, 247, 0.16);
+  --ns-bg-glass: rgba(23, 33, 43, 0.96);
+  --ns-bg-glass-strong: #17212b;
+  --ns-bg-scrim: rgba(6, 10, 16, 0.68);
+  --ns-bg-seg-track: #0e1621;
+  --ns-bg-seg-thumb: #242f3d;
+
+  --ns-border-hairline: #101921;
+  --ns-border-subtle: #283645;
+  --ns-border-glass: #101921;
+
+  --ns-shadow-sheet: -16px 0 48px rgba(0, 0, 0, 0.58);
+  --ns-shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 0 1px #243342;
+  --ns-shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Hide original NodeSeek chrome cleanly when TG Client is active */
+html.ns-tg-active,
+html.ns-tg-active body {
+  background: #ffffff !important;
+  background-image: none !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.ns-tg-active[data-ns-theme="dark"],
+html.ns-tg-active[data-ns-theme="dark"] body {
+  background: #0e1621 !important;
+}
+
+html.ns-tg-active body > header,
+html.ns-tg-active body > section#nsk-frame,
+html.ns-tg-active body > footer,
+html.ns-tg-active body > #fast-nav-button-group,
+html.ns-tg-active body > .hover-user-card,
+html.ns-tg-active body > .image-box {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ns-tg-root,
+  #ns-tg-root * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

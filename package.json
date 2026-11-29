@@ -28,15 +28,18 @@
   "scripts": {
     "dev": "npm run dev:apple-ui",
     "build": "npm run build:apple-ui",
-    "build:all": "npm run build:apple-ui && npm run build:modern-board",
+    "build:all": "npm run build:apple-ui && npm run build:modern-board && npm run build:tg",
     "typecheck": "npm run typecheck:apple-ui",
-    "typecheck:all": "npm run typecheck:apple-ui && npm run typecheck:modern-board",
+    "typecheck:all": "npm run typecheck:apple-ui && npm run typecheck:modern-board && npm run typecheck:tg",
     "dev:apple-ui": "vite --config themes/apple-ui/vite.config.ts",
     "build:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit && vite build --config themes/apple-ui/vite.config.ts",
     "typecheck:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit",
     "dev:modern-board": "vite --config themes/modern-board/vite.config.ts",
     "build:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit && vite build --config themes/modern-board/vite.config.ts",
-    "typecheck:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit"
+    "typecheck:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit",
+    "dev:tg": "vite --config themes/tg/vite.config.ts",
+    "build:tg": "tsc -p themes/tg/tsconfig.json --noEmit && vite build --config themes/tg/vite.config.ts",
+    "typecheck:tg": "tsc -p themes/tg/tsconfig.json --noEmit"
   },
   "dependencies": {
     "preact": "^10.25.4"
