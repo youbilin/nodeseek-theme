@@ -31,6 +31,7 @@ import {
 } from '@ns-shared/services/nodeseek-api';
 import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
 import { VoteCard } from './VoteCard';
+import { TgMessageBubble } from './TgMessageBubble';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '@ns-shared/services/user-badges';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
@@ -197,7 +198,10 @@ export function TgChatCanvas({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
-  const [showQuickJump, setShowQuickJump] = useState(false);
+  // Quick-jump visibility is driven straight off the scroll container's
+  // data attribute: setState here would re-render the entire message list on
+  // every scroll frame.
+  const quickJumpRef = useRef<HTMLDivElement>(null);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
 
@@ -300,7 +304,7 @@ export function TgChatCanvas({
       setReplyTarget(null);
       setOnlyOp(false);
       if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
-      setShowQuickJump(false);
+      quickJumpRef.current?.classList.remove('is-visible');
       setExportMenuOpen(false);
       setPostSearchOpen(false);
       setPostSearchQuery('');
@@ -463,15 +467,65 @@ export function TgChatCanvas({
     [activePost?.postId, loadedPages, activeComments.length]
   );
 
-  // Enhance rich prose: tabs, ANSI reports, code fold/copy
+  // Enhance rich prose: tabs, ANSI reports, code fold/copy.
+  // Runs once per *newly mounted* comment instead of rescanning the whole
+  // scroll container: each bubble is enhanced inside an idle slot, and the
+  // enhancement helper is idempotent (`[data-ns-tabs-enhanced]` guard).
+  const enhancedCommentsRef = useRef(new Set<number>());
+  const enhancedPostIdRef = useRef<number | null>(null);
+
+  // Post switch invalidates the per-comment enhancement ledger.
+  useEffect(() => {
+    if (enhancedPostIdRef.current !== (activePost?.postId ?? null)) {
+      enhancedPostIdRef.current = activePost?.postId ?? null;
+      enhancedCommentsRef.current.clear();
+    }
+  }, [activePost?.postId]);
+
   useEffect(() => {
     const root = scrollRef.current;
     if (!root || !activePost) return;
-    enhanceRichProse(root, {
-      autoFoldLongCode: settings.autoFoldLongCode,
-      reportRenderSize: settings.reportRenderSize,
-      onToast,
+
+    const pending = activeComments
+      .filter((c) => !enhancedCommentsRef.current.has(c.commentId))
+      .map((c) => c.commentId);
+    if (pending.length === 0) {
+      // Only the OP chrome changed (e.g. title/edits) — a single cheap pass.
+      enhanceRichProse(root.querySelector('.tg-channel-card') as HTMLElement || root, {
+        autoFoldLongCode: settings.autoFoldLongCode,
+        reportRenderSize: settings.reportRenderSize,
+        onToast,
+      });
+      return;
+    }
+
+    for (const id of pending) enhancedCommentsRef.current.add(id);
+    const idle = (cb: () => void): number => {
+      const ric = (window as unknown as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number })
+        .requestIdleCallback;
+      return ric ? ric(cb, { timeout: 400 }) : window.setTimeout(cb, 0);
+    };
+    let cancelled = false;
+    const timer = idle(() => {
+      if (cancelled) return;
+      for (const id of pending) {
+        const row = root.querySelector<HTMLElement>(`.tg-msg-row[data-comment-id="${id}"]`);
+        if (row) enhanceRichProse(row, {
+          autoFoldLongCode: settings.autoFoldLongCode,
+          reportRenderSize: settings.reportRenderSize,
+          onToast,
+        });
+      }
     });
+
+    const opCard = root.querySelector<HTMLElement>('.tg-channel-card');
+    if (opCard) {
+      enhanceRichProse(opCard, {
+        autoFoldLongCode: settings.autoFoldLongCode,
+        reportRenderSize: settings.reportRenderSize,
+        onToast,
+      });
+    }
     const raf = requestAnimationFrame(() => applyReportAnsiSizing(root, settings.reportRenderSize));
 
     let ro: ResizeObserver | null = null;
@@ -491,6 +545,8 @@ export function TgChatCanvas({
       ro.observe(root);
     }
     return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
       cancelAnimationFrame(raf);
       if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
       ro?.disconnect();
@@ -739,7 +795,8 @@ export function TgChatCanvas({
   };
 
   // Reaction handlers
-  const handleUpvote = async (c: NsCommentItem) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handleUpvote = useCallback(async (c: NsCommentItem) => {
     if (!user) {
       onToast('请先登录后再点赞', 'warning');
       return;
@@ -762,9 +819,9 @@ export function TgChatCanvas({
     } catch (e) {
       onToast(e instanceof Error ? e.message : '操作失败', 'error');
     }
-  };
-
-  const handleChickenLeg = async (c: NsCommentItem) => {
+  }, [user, onToast, post, onUpdateUser]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handleChickenLeg = useCallback(async (c: NsCommentItem) => {
     if (!user) {
       onToast('请先登录后再投喂鸡腿', 'warning');
       return;
@@ -794,9 +851,9 @@ export function TgChatCanvas({
     } catch (e) {
       onToast(e instanceof Error ? e.message : '操作失败', 'error');
     }
-  };
-
-  const handleDislike = async (c: NsCommentItem) => {
+  }, [user, onToast, post, onUpdateUser]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handleDislike = useCallback(async (c: NsCommentItem) => {
     if (!user) {
       onToast('请先登录后操作', 'warning');
       return;
@@ -821,8 +878,7 @@ export function TgChatCanvas({
     } catch (e) {
       onToast(e instanceof Error ? e.message : '操作失败', 'error');
     }
-  };
-
+  }, [user, onToast, post, onUpdateUser]);
   const handleCollect = async () => {
     if (!user || !post) {
       onToast('请先登录后收藏', 'warning');
@@ -846,7 +902,8 @@ export function TgChatCanvas({
     }
   };
 
-  const handlePin = async (c: NsCommentItem) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handlePin = useCallback(async (c: NsCommentItem) => {
     if (!post) return;
     const msg = c.pined ? '确认取消置顶该评论？' : '确认置顶该评论？（将消耗 5 鸡腿）';
     if (!confirm(msg)) return;
@@ -867,8 +924,7 @@ export function TgChatCanvas({
     } catch (e) {
       onToast(e instanceof Error ? e.message : '置顶失败', 'error');
     }
-  };
-
+  }, [user, onToast, post, onUpdateUser]);
   const handleSubmitComment = async (content: string, editCommentId?: number): Promise<boolean> => {
     try {
       if (editCommentId) {
@@ -1415,7 +1471,11 @@ export function TgChatCanvas({
             if (!el) return;
             const top = el.scrollTop;
             const nextJump = top > 280;
-            setShowQuickJump((prev) => (prev === nextJump ? prev : nextJump));
+            const qj = quickJumpRef.current;
+            if (qj) {
+              const visible = qj.classList.contains('is-visible');
+              if (visible !== nextJump) qj.classList.toggle('is-visible', nextJump);
+            }
             const maxScroll = el.scrollHeight - el.clientHeight;
             const ratio = maxScroll > 16 ? Math.min(1, Math.max(0, top / maxScroll)) : 1;
             if (progressBarRef.current) {
@@ -1726,179 +1786,24 @@ export function TgChatCanvas({
                 </div>
               ) : (
                 <div class="tg-bubbles-list">
-                  {replyComments.map((c) => {
-                    const isOutgoing = Boolean(alignMeRight && c.poster.isMe);
-                    return (
-                      <div
-                        key={c.commentId}
-                        data-floor={c.floorIndex}
-                        data-comment-id={c.commentId}
-                        class={`tg-msg-row${isOutgoing ? ' is-out' : ' is-in'}${highlightedFloor === c.floorIndex ? ' is-highlighted' : ''}`}
-                      >
-                        {!isOutgoing && (
-                          <button
-                            type="button"
-                            class="tg-msg-avatar-btn"
-                            onClick={() => onOpenSpace(c.poster.uid)}
-                            title={`查看 ${c.poster.name}`}
-                          >
-                            <img
-                              src={c.poster.avatar || `/avatar/${c.poster.uid}.png`}
-                              alt={c.poster.name}
-                              class="tg-msg-avatar"
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          </button>
-                        )}
-
-                        <div class={`tg-bubble${isOutgoing ? ' is-out' : ' is-in'}`}>
-                          {/* Bubble Header: Peer Name + Badges + Floor */}
-                          <div class="tg-bubble-head">
-                            <div class="tg-bubble-sender">
-                              <button
-                                type="button"
-                                class="tg-peer-name"
-                                style={isOutgoing ? undefined : { color: peerColorVar(c.poster.uid) }}
-                                onClick={() => onOpenSpace(c.poster.uid)}
-                              >
-                                {c.poster.name}
-                              </button>
-                              {c.poster.isOp && <span class="tg-op-tag">楼主</span>}
-                              <UserInlineBadges
-                                uid={c.poster.uid}
-                                fallbackRoles={c.poster.roles}
-                                extendedLevelEnabled={settings.extendedLevelEnabled}
-                                compact
-                              />
-                              {c.pined && <span class="ns-micro-badge is-pin">已置顶</span>}
-                              {c.hot && <span class="ns-micro-badge is-award">热评</span>}
-                            </div>
-                            <span class="tg-bubble-floor ns-num">#{c.floorIndex}</span>
-                          </div>
-
-                          {/* Bubble Prose Body */}
-                          <div
-                            class="ns-prose tg-bubble-prose"
-                            dangerouslySetInnerHTML={{ __html: c.html }}
-                          />
-
-                          {settings.showSignatures && c.signature && (
-                            <div
-                              class="ns-comment-signature"
-                              dangerouslySetInnerHTML={{ __html: c.signature }}
-                            />
-                          )}
-
-                          {/* Bubble Footer: Reactions + Actions + Timestamp */}
-                          <div class="tg-bubble-foot">
-                            <div class="tg-react-pills ns-num">
-                              <button
-                                type="button"
-                                class={`tg-react-pill is-sm${c.upvoted ? ' is-active' : ''}`}
-                                onClick={() => void handleUpvote(c)}
-                                title="点赞（星辰）"
-                              >
-                                <IconThumbUp size={12} />
-                                {c.upvoteCount > 0 && <span>{c.upvoteCount}</span>}
-                              </button>
-                              <button
-                                type="button"
-                                class={`tg-react-pill is-sm${c.liked ? ' is-amber' : ''}`}
-                                onClick={() => void handleChickenLeg(c)}
-                                title="加鸡腿"
-                              >
-                                <IconDrumstick size={12} />
-                                {c.likeCount > 0 && <span>{c.likeCount}</span>}
-                              </button>
-                              <button
-                                type="button"
-                                class={`tg-react-pill is-sm${c.disliked ? ' is-danger' : ''}`}
-                                onClick={() => void handleDislike(c)}
-                                title="反对"
-                              >
-                                <IconThumbDown size={12} />
-                                {c.dislikeCount > 0 && <span>{c.dislikeCount}</span>}
-                              </button>
-                            </div>
-
-                            <div class="tg-bubble-foot-right">
-                              <div class="tg-bubble-acts">
-                                {isPostOwner && (
-                                  <button
-                                    type="button"
-                                    class="tg-msg-act is-sm"
-                                    onClick={() => void handlePin(c)}
-                                    title={c.pined ? '取消置顶' : '置顶评论'}
-                                  >
-                                    <IconPin size={12} />
-                                    <span>{c.pined ? '取消' : '置顶'}</span>
-                                  </button>
-                                )}
-                                {c.poster.isMe && (
-                                  <button
-                                    type="button"
-                                    class="tg-msg-act is-sm"
-                                    onClick={() =>
-                                      setReplyTarget({
-                                        mode: 'edit',
-                                        floorIndex: c.floorIndex,
-                                        commentId: c.commentId,
-                                        authorName: c.poster.name,
-                                        initialMarkdown: c.markdown,
-                                      })
-                                    }
-                                  >
-                                    <IconEdit size={12} />
-                                    <span>编辑</span>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  class="tg-msg-act is-sm"
-                                  onClick={() =>
-                                    setReplyTarget({
-                                      mode: 'quote',
-                                      floorIndex: c.floorIndex,
-                                      commentId: c.commentId,
-                                      authorName: c.poster.name,
-                                      snippet: (c.markdown || '').slice(0, 120),
-                                    })
-                                  }
-                                >
-                                  <IconQuote size={12} />
-                                  <span>引用</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  class="tg-msg-act is-sm"
-                                  onClick={() =>
-                                    setReplyTarget({
-                                      mode: 'reply',
-                                      floorIndex: c.floorIndex,
-                                      commentId: c.commentId,
-                                      authorName: c.poster.name,
-                                    })
-                                  }
-                                >
-                                  <IconReply size={12} />
-                                  <span>回复</span>
-                                </button>
-                              </div>
-
-                              <span
-                                class="tg-bubble-time ns-num"
-                                title={formatExactTime(c.time.createdDate)}
-                              >
-                                {formatRelativeTime(c.time.createdDate, c.time.createdDateRel)}
-                                {isOutgoing && <IconDoubleCheck size={13} class="tg-out-ticks" />}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {replyComments.map((c) => (
+                    <TgMessageBubble
+                      key={c.commentId}
+                      comment={c}
+                      isOutgoing={Boolean(alignMeRight && c.poster.isMe)}
+                      highlighted={highlightedFloor === c.floorIndex}
+                      isPostOwner={isPostOwner}
+                      alignMeRight={alignMeRight}
+                      settings={settings}
+                      user={user}
+                      onOpenSpace={onOpenSpace}
+                      onSetReplyTarget={setReplyTarget}
+                      onUpvote={handleUpvote}
+                      onChickenLeg={handleChickenLeg}
+                      onDislike={handleDislike}
+                      onPin={handlePin}
+                    />
+                  ))}
                 </div>
               )}
 
@@ -1921,9 +1826,9 @@ export function TgChatCanvas({
         </div>
       </div>
 
-      {/* Floating Quick-Jump Buttons */}
-      {activePost && showQuickJump && (
-        <div class="tg-quickjump" role="group" aria-label="快捷滚动">
+      {/* Floating Quick-Jump Buttons (CSS-toggled, zero React renders) */}
+      {activePost && (
+        <div class="tg-quickjump" ref={quickJumpRef} role="group" aria-label="快捷滚动">
           <button
             type="button"
             class="tg-qj-btn"

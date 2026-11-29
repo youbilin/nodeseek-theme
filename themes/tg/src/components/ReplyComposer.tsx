@@ -284,7 +284,7 @@ export function ReplyComposer({
 
         {(expanded || content.trim().length > 0) && (
           <div class="ns-composer-toolbar">
-            <div class="ns-composer-tools">
+            <div class="ns-composer-tools ns-composer-tools-anchor">
               <button
                 type="button"
                 class="ns-icon-btn"
@@ -361,18 +361,34 @@ export function ReplyComposer({
           </div>
         )}
 
-        {showStickers && (
-          <div class="ns-sticker-panel">
-            <div class="ns-sticker-tabs">
+      </div>
+
+      {showStickers && (
+        <div class="ns-sticker-panel" role="dialog" aria-label="官方表情包">
+          <div class="ns-sticker-head">
+            <span class="ns-sticker-title">官方表情包</span>
+            <button
+              type="button"
+              class="ns-sticker-close"
+              onClick={() => setShowStickers(false)}
+              aria-label="关闭表情面板"
+            >
+              <IconClose size={13} />
+            </button>
+          </div>
+          <div class="ns-sticker-body">
+            <div class="ns-sticker-tabs" role="tablist" aria-label="表情分类">
               {STICKER_GROUPS.map((g, idx) => (
                 <button
                   key={g.group}
                   type="button"
-                  class={`ns-chip-btn${idx === stickerGroupIdx ? ' is-active' : ''}`}
-                  style={{ height: '25px', fontSize: '12px' }}
+                  role="tab"
+                  aria-selected={idx === stickerGroupIdx}
+                  class={`ns-sticker-tab${idx === stickerGroupIdx ? ' is-active' : ''}`}
+                  title={g.cn_text}
                   onClick={() => setStickerGroupIdx(idx)}
                 >
-                  {g.cn_text}
+                  {g.cn_text.slice(0, 2)}
                 </button>
               ))}
             </div>
@@ -389,7 +405,7 @@ export function ReplyComposer({
                     onClick={() => insertAtCursor(` ${md} `)}
                   >
                     {activeStickerGroup.is_video ? (
-                      <video src={url} muted loop playsInline width={52} height={52} />
+                      <video src={url} muted loop playsInline width={44} height={44} />
                     ) : (
                       <img src={url} alt={md} loading="lazy" decoding="async" />
                     )}
@@ -398,8 +414,8 @@ export function ReplyComposer({
               })}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

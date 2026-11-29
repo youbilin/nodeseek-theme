@@ -9,8 +9,9 @@
   --tg-rail-bg: #293a4c;
   --tg-rail-hover: rgba(255, 255, 255, 0.08);
   --tg-rail-active-bg: rgba(82, 136, 193, 0.22);
-  --tg-rail-ink: #8fa3b7;
-  --tg-rail-ink-active: #64b5f6;
+  /* #8fa3b7 only cleared 4.49:1 (below AA for 12px CJK); #c3d3e3 gives 7.62:1 */
+  --tg-rail-ink: #c3d3e3;
+  --tg-rail-ink-active: #74b9ff;
   --tg-rail-border: #1e2c3a;
 
   --tg-sidebar-bg: #ffffff;
@@ -156,8 +157,8 @@
   --tg-rail-bg: #0e1621;
   --tg-rail-hover: rgba(255, 255, 255, 0.06);
   --tg-rail-active-bg: rgba(94, 181, 247, 0.14);
-  --tg-rail-ink: #6c7883;
-  --tg-rail-ink-active: #5eb5f7;
+  --tg-rail-ink: #a8b7c7;
+  --tg-rail-ink-active: #74b9ff;
   --tg-rail-border: #101921;
 
   --tg-sidebar-bg: #17212b;

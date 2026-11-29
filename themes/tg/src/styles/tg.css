@@ -230,12 +230,17 @@
 
 #ns-tg-root .tg-folder-btn:hover {
   background: var(--tg-rail-hover);
-  color: #dce6f0;
+  color: #ffffff;
 }
 
 #ns-tg-root .tg-folder-btn.is-active {
   background: var(--tg-rail-active-bg);
   color: var(--tg-rail-ink-active);
+}
+
+#ns-tg-root .tg-folder-btn.is-active .tg-folder-label {
+  color: var(--tg-rail-ink-active);
+  font-weight: 700;
 }
 
 #ns-tg-root .tg-folder-btn.is-active::before {
@@ -285,13 +290,17 @@
 }
 
 #ns-tg-root .tg-folder-label {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
   line-height: 1.15;
-  max-width: 56px;
+  max-width: 58px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Small CJK glyphs on a saturated rail need real contrast, not just AA text */
+  color: inherit;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
 }
 
 #ns-tg-root .tg-rail-divider {
@@ -1382,7 +1391,15 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180' fill='none' stroke='%237aa8d6' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 30l20-8-7 20-4-8-9-4z' opacity='.42'/%3E%3Ccircle cx='88' cy='28' r='9' opacity='.28'/%3E%3Cpath d='M84 28h8M88 24v8' opacity='.25'/%3E%3Crect x='132' y='18' width='24' height='16' rx='5' opacity='.35'/%3E%3Cpath d='M138 34l-3 5 7-5' opacity='.35'/%3E%3Cpath d='M36 92c0-7 6-12 14-12 5 0 9 3 11 7 5 0 9 4 9 9s-4 9-9 9H42c-4 0-6-3-6-6v-7z' opacity='.28'/%3E%3Cpath d='M104 82l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z' opacity='.36'/%3E%3Cpath d='M148 96l14-6-5 14-3-6-6-2z' opacity='.32'/%3E%3Crect x='20' y='138' width='22' height='18' rx='4' opacity='.32'/%3E%3Cpath d='M26 145l3 3-3 3M32 151h5' opacity='.32'/%3E%3Ccircle cx='88' cy='148' r='11' opacity='.26'/%3E%3Cpath d='M88 137v22M77 148h22' opacity='.2'/%3E%3Cpath d='M138 144a10 10 0 1 1 12 12l-13 3 3-13a9 9 0 0 1-2-2z' opacity='.34'/%3E%3C/svg%3E");
 }
 
-#ns-tg-root .tg-chat-canvas > * {
+/* Only the vertical layout children get a stacking context. A blanket `> *`
+   rule also matched portalled popovers (.ns-popover), forcing them from
+   `position: fixed` to `relative` and pinning the MD export menu to the
+   scrolled canvas instead of the viewport. */
+#ns-tg-root .tg-chat-canvas > .tg-chat-header,
+#ns-tg-root .tg-chat-canvas > .tg-progress-track,
+#ns-tg-root .tg-chat-canvas > .tg-chat-scroll,
+#ns-tg-root .tg-chat-canvas > .tg-composer-wrap,
+#ns-tg-root .tg-chat-canvas > .tg-dm-composer {
   position: relative;
   z-index: 1;
 }
@@ -1520,6 +1537,9 @@
 }
 
 /* Scrollable Message Stream */
+/* Telegram Desktop uses the full chat width; it only clamps the *message*
+   column on ultra-wide screens. The old fixed 860px centered rail left ~200px
+   of dead wallpaper on each side of a 1255px canvas. */
 #ns-tg-root .tg-chat-scroll {
   flex: 1;
   min-height: 0;
@@ -1530,15 +1550,24 @@
 
 #ns-tg-root .tg-stream-inner {
   width: 100%;
-  max-width: 860px;
+  max-width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+/* Bubbles hug the canvas edges (Telegram docked layout), only bounded on
+   very wide displays so line length stays readable. */
+@media (min-width: 1400px) {
+  #ns-tg-root .tg-chat-scroll {
+    padding-left: max(20px, calc((100% - 1180px) / 2));
+    padding-right: max(20px, calc((100% - 1180px) / 2));
+  }
+}
+
 #ns-tg-root .tg-stream-inner.tg-dm-stream {
-  max-width: 760px;
+  max-width: 100%;
   min-height: 100%;
   justify-content: flex-end;
 }
@@ -1719,14 +1748,25 @@
 }
 
 #ns-tg-root .tg-op-footer {
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--ns-border-hairline);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 10px;
+}
+
+/* Reactions lead, text actions follow immediately — no stretched space-between
+   that strands the reply/transfer buttons on the far right of a wide card. */
+#ns-tg-root .tg-op-footer .tg-react-pills {
+  order: 1;
+  margin: 0;
+}
+
+#ns-tg-root .tg-op-footer .tg-op-actions {
+  order: 2;
+  margin-left: 0;
 }
 
 /* Authentic Telegram Reaction Pills */
@@ -1825,14 +1865,17 @@
 #ns-tg-root .tg-bubbles-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 #ns-tg-root .tg-msg-row {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
+  /* Telegram rows never add side padding: the avatar sits flush against the
+     bubble, and the last bubble in a group tucks its tail into the gutter. */
+  padding: 0;
 }
 
 #ns-tg-root .tg-msg-row.is-in {
@@ -1862,36 +1905,45 @@
 
 #ns-tg-root .tg-bubble {
   position: relative;
-  min-width: min(260px, 78%);
-  max-width: min(760px, calc(100% - 44px));
-  padding: 10px 14px 8px;
+  /* Telegram bubbles size to their content: no forced 260px floor, and a long
+     line may use up to ~70% of the column before wrapping. */
+  min-width: 0;
+  width: fit-content;
+  max-width: min(720px, 72%);
+  padding: 8px 12px 7px;
   border-radius: 14px;
   box-shadow: var(--tg-bubble-in-shadow);
   transition: box-shadow 220ms ease, background 140ms ease;
+  overflow-wrap: anywhere;
 }
 
 #ns-tg-root .tg-bubble.tg-dm-bubble {
-  min-width: 120px;
-  max-width: min(560px, 82%);
-  padding: 9px 13px 7px;
+  min-width: 0;
+  max-width: min(620px, 78%);
+  padding: 8px 12px 6px;
 }
 
 #ns-tg-root .tg-bubble.is-in {
   background: var(--tg-bubble-in);
   border: 1px solid var(--tg-bubble-in-border);
   border-bottom-left-radius: 4px;
+  border-left-color: var(--tg-bubble-in);
 }
 
-/* Crisp bottom-left Telegram incoming tail */
+/* Telegram incoming tail: a small notch that continues the bubble body into
+   the avatar gutter, flush with the bottom edge (no detached triangle). */
 #ns-tg-root .tg-bubble.is-in::before {
   content: '';
   position: absolute;
   left: -6px;
   bottom: 0;
-  width: 10px;
-  height: 12px;
+  width: 11px;
+  height: 13px;
   background: var(--tg-bubble-in);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  /* Concave curve: the notch flows out of the bubble's bottom-left corner
+     exactly like Telegram's tail (not a detached right triangle). */
+  clip-path: path('M 11 0 C 11 7 7 13 0 13 L 11 13 Z');
+  pointer-events: none;
 }
 
 #ns-tg-root .tg-bubble.is-out {
@@ -1900,16 +1952,17 @@
   border-bottom-right-radius: 4px;
 }
 
-/* Crisp bottom-right Telegram outgoing tail */
+/* Telegram outgoing tail mirrored into the right gutter */
 #ns-tg-root .tg-bubble.is-out::before {
   content: '';
   position: absolute;
   right: -6px;
   bottom: 0;
-  width: 10px;
-  height: 12px;
+  width: 11px;
+  height: 13px;
   background: var(--tg-bubble-out);
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  clip-path: path('M 0 0 C 0 7 4 13 11 13 L 0 13 Z');
+  pointer-events: none;
 }
 
 #ns-tg-root .tg-msg-row.is-highlighted .tg-bubble {
@@ -1921,7 +1974,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 5px;
+  margin-bottom: 3px;
+  line-height: 1.2;
 }
 
 #ns-tg-root .tg-bubble-sender {
@@ -1947,9 +2001,21 @@
   color: var(--tg-bubble-out-meta);
 }
 
+/* Long threads: let the browser skip layout/paint for off-screen bubbles.
+   `contain-intrinsic-size` keeps the scrollbar honest while an element is
+   skipped, so jumping to a floor still lands in the right place. */
+#ns-tg-root .tg-msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+
+#ns-tg-root .tg-msg-row.is-highlighted {
+  content-visibility: visible;
+}
+
 #ns-tg-root .tg-bubble-prose {
   font-size: 14.5px;
-  line-height: 1.65;
+  line-height: 1.55;
 }
 
 #ns-tg-root .tg-bubble-prose > :first-child {
@@ -1960,22 +2026,81 @@
   margin-bottom: 0;
 }
 
+/* Telegram Desktop bubble footer.
+   The clock hugs the right edge of the last line, reactions + hover actions
+   trail it as inline chips — no stretched 3-column grid, so a short reply stays
+   a compact bubble instead of a wide card with a hole in the middle. */
 #ns-tg-root .tg-bubble-foot {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(128, 138, 148, 0.12);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+  min-height: 18px;
   flex-wrap: wrap;
-  gap: 8px;
 }
 
-#ns-tg-root .tg-bubble-foot-right {
+#ns-tg-root .tg-bubble-foot-left {
+  display: contents;
+}
+
+#ns-tg-root .tg-react-pills {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
+  flex-wrap: nowrap;
+  order: 2;
+}
+
+#ns-tg-root .tg-bubble-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  order: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms ease;
+}
+
+#ns-tg-root .tg-msg-row:hover .tg-bubble-acts,
+#ns-tg-root .tg-msg-row:focus-within .tg-bubble-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  #ns-tg-root .tg-bubble-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Clock first, hugging the content's right edge (Telegram order) */
+#ns-tg-root .tg-bubble-time {
+  order: 1;
   margin-left: auto;
+  margin-right: 2px;
+}
+
+#ns-tg-root .tg-react-pill.is-sm {
+  height: 19px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  gap: 3px;
+  border-radius: 999px;
+}
+
+/* Icon-only hover actions stay compact, like Telegram's message context row */
+#ns-tg-root .tg-msg-act.is-sm {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+#ns-tg-root .tg-msg-act.is-sm span {
+  display: none;
 }
 
 #ns-tg-root .tg-bubble-time,
@@ -2030,6 +2155,20 @@
   flex-direction: column;
   gap: 6px;
   z-index: 6;
+  /* Visibility is toggled by the scroll handler through .is-visible so that
+     scrolling never triggers a React state update for the whole message list. */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px) scale(0.94);
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms linear;
+  pointer-events: none;
+}
+
+#ns-tg-root .tg-quickjump.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 
 #ns-tg-root .tg-qj-btn {
@@ -2062,7 +2201,7 @@
   background: transparent;
   border-top: none;
   padding: 8px 16px 10px;
-  max-width: 892px;
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -2086,7 +2225,7 @@
 }
 
 #ns-tg-root .tg-dm-composer-inner {
-  max-width: 760px;
+  max-width: 100%;
   margin: 0 auto;
   display: flex;
   align-items: flex-end;

@@ -4,6 +4,66 @@
 
 ---
 
+## [nodeseek-tg v1.1.1] - 2026-11-29
+
+### Fixed
+- **右侧阅读区两侧大量空白修复（贴近 Telegram 真实布局）**：
+  - 消息流原先被 `max-width: 860px; margin: 0 auto` 锁死并在 1255px 画布中居中，两侧各留下约 **197px** 空壁纸。改为铺满画布，仅在 `≥1400px` 超宽屏用对称 `padding` 把行宽收到 1180px 以保持可读行长；实测内容区由 860px 提升到 1173px，两侧留白降至 20px。
+  - 底部输入区（`892px`）与私信输入区（`760px`）同步取消固定宽度，与消息列左对齐；私信画布同样解除 `760px` 限制。
+- **回帖气泡 UI 重做**：
+  - 移除 `min-width: min(260px, 78%)` —— 短回复不再被强行撑成 260px 的宽卡片；改为 `width: fit-content` + `max-width: min(720px, 72%)`，长文本才扩展到 72% 后换行，并加 `overflow-wrap: anywhere`。
+  - 底部区域从「纵向三段（胶囊一行 / 操作一行 / 时间一行）」改为 Telegram 的单行内联：`时间戳 → 反应胶囊 → 悬停操作`，`order` 排序 + `margin-left:auto` 让时钟贴住内容右边缘。气泡高度由 **122px 降到 80px**，时钟不再独占一行。
+  - 悬停操作按钮改为 **20px 图标圆钮**（隐藏文字标签），默认 `opacity: 0`，悬停或键盘 `:focus-within` 淡入，触屏设备常驻。
+  - 气泡尾部重做为 Telegram 的 **凹弧 notch**（`clip-path: path()` 贝塞尔曲线，11×13px，紧贴底边），替代原先的悬浮直角三角形。
+  - 头像与气泡间距 `6px → 4px`，气泡行间距 `10px → 6px`，气泡内边距 `10px 14px 8px → 8px 12px 7px`，标题行与正文行高同步收紧。
+  - 主帖 Channel Post 卡片的底部从 `space-between`（反应区在最左、回复/转账被推到卡片最右）改为 **反应区 → 操作按钮紧邻排列**，不再被拉伸到两端。
+
+### Verified
+- 画布 1255px 下：内容区 1173px、两侧各 20px；气泡 `height: 80px`、`width: fit-content`、`min-width: 0`；头像右缘到气泡左缘 4px；气泡尾 `::before` 正常渲染于 `bottom: 0`。
+- `npm run typecheck:all` 与 `npm run build:all` 全通过，控制台无报错。
+
+---
+
+## [nodeseek-tg v1.1.0] - 2026-11-29
+
+### Fixed
+- **帖子内 Markdown 导出下拉菜单错位修复**：
+  - 根因是 `#ns-tg-root .tg-chat-canvas > *` 这条为画布子元素建立层叠上下文的通配规则，同时命中了挂在画布内的 `.ns-popover`，把弹层从 `position: fixed` 覆盖成 `relative`，于是菜单跟着滚动容器一起偏移。
+  - 改为只对 `.tg-chat-header / .tg-progress-track / .tg-chat-scroll / .tg-composer-wrap / .tg-dm-composer` 五个布局子节点生效，弹层恢复 `fixed` 定位并正确锚定在 MD 按钮下方。
+- **左侧文件夹导轨文字看不清修复**：
+  - `--tg-rail-ink` 在浅色模式为 `#8fa3b7`，对 `#293a4c` 导轨底仅 4.49:1，12px 中文字号下明显吃力；提升为 `#c3d3e3`（7.62:1），高亮态改用 `#74b9ff`（5.61:1）。深色模式同步由 `#6c7883` 提升为 `#a8b7c7`。
+  - 根因之二是全局链接重置 `#ns-tg-root a:visited { color: inherit }` 与 `.tg-folder-btn` 同为 `(1,1,1)` 特异性，Chrome 的 `:visited` 颜色不会暴露给 `getComputedStyle`，导致**已访问过的**文件夹（如 `/#hot`）被 `--tg-ink` 覆盖成纯黑，表现为“只有某几个标签看不清”。改用 `:where()` 把该重置降为 `(1,0,0)`。
+  - 标签字号 11px → 12px、字重 500 → 600，激活态字重 700；移除在深色描边图标上会发糊的 `text-shadow`。
+  - **同一 `:visited` 特异性缺陷在 `nodeseek-apple-ui` 与 `nodeseek-modern-board` 中同样存在，已一并修复。**
+
+### Changed
+- **表情面板改为 Telegram 原生形态**：从原先把输入框整体撑高的内联区块，改为锚定在输入区上方、从右侧向左展开的浮动托盘（344px，`transform-origin: bottom right`，140ms 弹入）。分类标签从横向 chip 改为**右侧竖排图标条**（`row-reverse`），表情网格改为固定 5 列、单元格等比、悬停不再 `scale` 抖动，并新增标题栏与关闭按钮。
+- **消息气泡反应区改为右侧展开**：`.tg-bubble-foot` 从 `space-between` 横排改为纵向右对齐 —— 表情/点赞胶囊贴齐气泡右下角，时间戳在其下方最右，操作按钮（置顶/编辑/引用/回复）默认隐藏、悬停或键盘聚焦时淡入，移动端（`hover: none`）常驻显示。
+
+### Improved
+- **消息行组件化与渲染隔离**：把 1975 行的 `TgChatCanvas` 中内联的气泡 JSX（约 8.9 KB）抽出为 `TgMessageBubble.tsx` 并用 `memo()` 包裹；`handleUpvote / handleChickenLeg / handleDislike / handlePin` 改为 `useCallback` 固定引用，使滚动、帖内搜索输入、悬停等高频父级状态变化不再触发整条消息列表 reconcile。
+- **滚动路径零 React 更新**：快捷跳转按钮（回到顶部/跳至讨论/直达底部）的显隐原本走 `setState`，每个滚动帧都会重渲染整个画布；改为滚动 handler 直接 `classList.toggle('is-visible')`，配合 CSS `opacity/visibility/transform` 过渡。
+- **富文本增强改为增量执行**：原先每加载一页就用 `enhanceRichProse` 全量扫描整个滚动容器；现在按 `commentId` 记账（`enhancedCommentsRef`），只处理新增楼层，并在 `requestIdleCallback`（400ms 兜底）中执行；切换帖子时自动失效该账本。
+- **长帖渲染开销**：`.tg-msg-row` 增加 `content-visibility: auto` + `contain-intrinsic-size: auto 132px`，屏幕外气泡跳过布局与绘制，高亮楼层强制 `visible`。
+- 实测 120 次滚动事件派发总耗时 0.4 ms，长帖（81 页 / 全量表情包）滚动无掉帧。
+
+### Added
+- `dev/` 本地真机调试工具链（不参与构建）：`run.mjs` 通过 CDP 以 `document-start` 注入 `dist` 产物（附 `GM_*` shim），支持注入 + 交互步骤 + JSON 报告 + 截图；`clip.mjs` 支持区域高倍放大截图。
+
+---
+
+## [1.5.8] - 2026-11-29
+
+### Added
+- **官方邮箱入口 `https://seek.li/`（NodeSeek Mail）三主题同步接入**：
+  - 新增共享模块 `shared/utils/official-links.ts`，集中维护官方服务外链常量（`OFFICIAL_MAIL_URL` / `OFFICIAL_MAIL_LABEL` / `OFFICIAL_MAIL_DESC` / `OFFICIAL_LINKS` / `getOfficialLink` / `openOfficialMail`），三套主题通过 `@ns-shared/utils/official-links` 复用，避免同一地址在多处硬编码漂移。
+  - **`nodeseek-apple-ui` v1.5.8**：顶栏「更多版块」菜单新增「关于与外链 → 官方邮箱」、账户头像浮层新增「官方邮箱 · seek.li」、信息流工具栏新增常驻邮箱图标按钮、页脚新增「官方邮箱」链接、`Spotlight`（`⌘K`）新增「官方邮箱（NodeSeek Mail）」命令、偏好设置「NodeSeek 账号与官方设置」区块新增邮箱卡片。
+  - **`nodeseek-modern-board` v2.0.5**：左侧导轨用户菜单、工作台页脚、`Spotlight` 命令面板与偏好设置官方区块同步新增官方邮箱入口。
+  - **`nodeseek-tg` v1.0.1**：Telegram 侧滑抽屉菜单、页脚、`Spotlight` 命令面板与偏好设置官方区块同步新增官方邮箱入口。
+  - 三套主题 `Icons.tsx` 新增统一 `IconMail` 线性信封图标（24px 视窗，与既有图标 stroke 规格一致），所有邮箱入口均为 `target="_blank" rel="noopener noreferrer"` 新标签打开。
+
+---
+
 ## [nodeseek-tg v1.0.0] - 2026-11-29
 
 ### Added

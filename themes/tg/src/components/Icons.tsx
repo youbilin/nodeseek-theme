@@ -493,3 +493,10 @@ export const IconMoreVert = ({ size = 17, class: cls }: IconProps) =>
     </>
   ), cls);
 
+export const IconMail = ({ size = 15, class: cls }: IconProps) =>
+  base(size, (
+    <>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+      <path d="m3 7 8.15 5.5a1.5 1.5 0 0 0 1.7 0L21 7" />
+    </>
+  ), cls);

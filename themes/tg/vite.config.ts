@@ -21,7 +21,7 @@ export default defineConfig({
       userscript: {
         name: 'nodeseek-tg',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
-        version: '1.0.0',
+        version: '1.1.1',
         description:
           'Telegram Desktop / Web A inspired native three-column client for NodeSeek: vertical folder rail, chat-style discussion list, inline TG wallpaper chat canvas with wide channel OP card & message bubbles, seamless native DM & notifications folder, Day/Night themes, Zero-FOUC first paint & full SPA parity.',
         author: 'youbilin',

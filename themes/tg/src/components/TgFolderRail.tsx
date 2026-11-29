@@ -17,6 +17,11 @@ import {
 import { apiAttendance, apiSignOut } from '@ns-shared/services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
 import {
+  OFFICIAL_MAIL_DESC,
+  OFFICIAL_MAIL_LABEL,
+  OFFICIAL_MAIL_URL,
+} from '@ns-shared/utils/official-links';
+import {
   IconBell,
   IconChats,
   IconCheck,
@@ -29,6 +34,7 @@ import {
   IconFolder,
   IconGift,
   IconKey,
+  IconMail,
   IconMenu,
   IconMoon,
   IconPaperPlane,
@@ -596,6 +602,18 @@ export function TgFolderRail({
 
               {user && (
                 <>
+                  <a
+                    href={OFFICIAL_MAIL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="tg-drawer-item"
+                    onClick={onCloseDrawer}
+                    title={OFFICIAL_MAIL_DESC}
+                  >
+                    <IconMail size={18} class="tg-drawer-ico" />
+                    <span>{OFFICIAL_MAIL_LABEL}</span>
+                    <IconExternal size={13} class="tg-drawer-ext" />
+                  </a>
                   <a href="/setting" class="tg-drawer-item" onClick={onCloseDrawer}>
                     <IconKey size={18} class="tg-drawer-ico" />
                     <span>官方账号设置</span>
