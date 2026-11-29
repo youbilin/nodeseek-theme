@@ -4,6 +4,16 @@
 
 ---
 
+## [1.5.7] - 2026-11-29
+
+### Added
+- **每日自动签到（`nodeseek-apple-ui` v1.5.7 & `nodeseek-modern-board` v2.0.4 双主题同步上线）**：
+  - 在共享内核 `shared/` 新增 `useAutoCheckin` Hook 与 `autoCheckinEnabled` / `autoCheckinMode`（`random` 随机签到 / `fixed` 固定 +5）配置项，默认关闭，开启后登录状态下自动按北京时间（UTC+8）每日执行一次签到。
+  - 内置跨标签页 `localStorage` 短租约锁防并发重复签到、页面切回前台（`visibilitychange`）与跨零点定时检查自动补签、以及失败 5 分钟冷却重试保护；若当日已在其他端签到过，静默同步本地已签状态不弹打扰提示。
+  - 两套主题的「偏好设置」弹窗新增专属 **每日自动签到** 区块（开关 + 随机/固定 +5 切换），`Spotlight`（`⌘K`）命令面板同步新增「开启 / 关闭每日自动签到」快捷命令。
+
+---
+
 ## [1.5.6] - 2026-11-28
 
 ### Added

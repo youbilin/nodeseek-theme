@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
+  AutoCheckinMode,
   ExportMdMode,
   KeywordFilterRule,
   NsCategory,
@@ -408,6 +409,60 @@ export function SettingsModal({
                   </div>
                 )}
               </div>
+            </div>
+          </section>
+
+          {/* 1.5 每日自动签到 */}
+          <section>
+            <h3 class="ns-settings-section-title">每日自动签到</h3>
+            <div class="ns-settings-group">
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">打开 NodeSeek 时自动每日签到</div>
+                  <div class="ns-setting-desc">
+                    按北京时间（UTC+8）每天仅自动签到一次，跨标签页防重复；支持跨零点自动补签
+                  </div>
+                </div>
+                <Switch
+                  on={settings.autoCheckinEnabled}
+                  label="开启每日自动签到"
+                  onToggle={() => {
+                    const next = !settings.autoCheckinEnabled;
+                    onUpdateSettings({ autoCheckinEnabled: next });
+                    onToast(
+                      next
+                        ? `已开启每日自动签到（${settings.autoCheckinMode === 'fixed' ? '固定 +5' : '随机'}）`
+                        : '已关闭每日自动签到',
+                      next ? 'success' : 'default'
+                    );
+                  }}
+                />
+              </div>
+              {settings.autoCheckinEnabled && (
+                <div class="ns-setting-row" style={{ flexWrap: 'wrap' }}>
+                  <div>
+                    <div class="ns-setting-label">自动签到奖励方式</div>
+                    <div class="ns-setting-desc">选择自动签到时领取随机鸡腿或保底固定 +5 鸡腿</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    {(
+                      [
+                        { id: 'random', label: '随机签到' },
+                        { id: 'fixed', label: '固定 +5' },
+                      ] as Array<{ id: AutoCheckinMode; label: string }>
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        class={`ns-chip-btn${settings.autoCheckinMode === m.id ? ' is-active' : ''}`}
+                        onClick={() => onUpdateSettings({ autoCheckinMode: m.id })}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 

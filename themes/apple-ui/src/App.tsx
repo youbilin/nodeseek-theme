@@ -51,6 +51,7 @@ import {
 import { computeLevelInfo } from './utils/level';
 import { makeFeedKey, parseCurrentRoute, resolveTheme } from './router/routes';
 import { useUnreadCounts } from './hooks/useUnreadCounts';
+import { useAutoCheckin } from './hooks/useAutoCheckin';
 import { TopBar, getCategoryHref } from './components/TopBar';
 import { FeedView } from './components/FeedView';
 import { CommunityView } from './components/CommunityView';
@@ -365,6 +366,16 @@ export function App() {
   useEffect(() => {
     if (user) seedFromCurrentUser(user);
   }, [user]);
+
+  // Daily automatic check-in (Beijing UTC+8, once per day, cross-tab deduped)
+  useAutoCheckin({
+    user,
+    enabled: settings.enabled,
+    autoCheckinEnabled: settings.autoCheckinEnabled,
+    mode: settings.autoCheckinMode,
+    onUpdateUser: updateUser,
+    onToast: pushToast,
+  });
 
   // Load official block-list once when logged in
   useEffect(() => {

@@ -4,7 +4,7 @@
 
 **面向 [NodeSeek](https://www.nodeseek.com/) 的极简 Apple 风格全站重构油猴主题**
 
-[![Version](https://img.shields.io/badge/Version-v1.5.6-0071E3?style=flat-square)](../../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-v1.5.7-0071E3?style=flat-square)](../../CHANGELOG.md)
 [![Zero FOUC](https://img.shields.io/badge/Paint-Zero--FOUC-1d8a3a?style=flat-square)](#核心特性)
 [![Dual Theme](https://img.shields.io/badge/Theme-Ceramic_Light_%7C_Obsidian_Dark-1d1d1f?style=flat-square)](#效果预览)
 [![License](https://img.shields.io/badge/License-MIT-6e6e73?style=flat-square)](../../LICENSE)
@@ -94,6 +94,7 @@
 ### 4. 全员实时等级（Lv7+）、收件箱同步与本地净化
 - **全员实时等级与头衔**：按公式 $\text{Coin} = 100 \times \text{Lv}^2$ 突破官方 Lv6 封顶自动续算 Lv7 / Lv8 / Lv9…，通过按 UID 隔离的细粒度订阅队列在列表行、楼层、顶栏胶囊、个人空间与用户搜索全链路同步展示且避免整表重绘。
 - **统一收件箱与精准已读同步**：聚合「回复我的」「@我」「私信」，打开时自动定位当前有未读的频道；点击单条通知或阅读私信即时乐观消红点，并按官方协议回写服务端，刷新不回弹。
+- **每日自动签到**：支持在「偏好设置 → 每日自动签到」或 Spotlight（`⌘K` 搜索「自动签到」）中一键开启，按北京时间（UTC+8）每日自动领取**随机鸡腿**或**固定 +5 鸡腿**，内置跨标签页租约锁防重复请求与跨零点自动补签，签到后实时更新鸡腿数并同步所有签到按钮状态。
 - **社区全覆盖**：接管管理记录 `/ruling`、合作商家 `/providers`、友站 `/friends`、查找用户 `/member`、个人空间（含用户签名/Readme 与私密/等级受限帖徽章），以及成长与资产抽屉（今日进度 / 鸡腿账簿 / 星辰流水 / 关注粉丝 / 签到榜）。
 - **多维本地净化**：内置原生广告屏蔽、一键隐藏推广/已出/已读帖子、自定义标题/作者关键词与正则表达式过滤规则，并同步官方屏蔽名单。
 

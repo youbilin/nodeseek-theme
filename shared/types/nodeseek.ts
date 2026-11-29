@@ -345,6 +345,7 @@ export interface NsPageConfig {
 }
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
+export type AutoCheckinMode = 'random' | 'fixed';
 export type SortMode = 'replyTime' | 'postTime';
 export type HotSortMode = 'composite' | 'comments' | 'views' | 'award';
 export type HotTimeRange = '6h' | '24h' | '3d' | '7d' | 'all';
@@ -400,6 +401,10 @@ export interface ThemeBaseSettings {
   autoFoldLongCode: boolean;
   showTopBarLevel: boolean;
   extendedLevelEnabled: boolean;
+  /** Automatically perform daily check-in when logged in (Beijing UTC+8, once per day) */
+  autoCheckinEnabled: boolean;
+  /** Check-in reward mode when autoCheckinEnabled is true: 'random' or 'fixed' (+5) */
+  autoCheckinMode: AutoCheckinMode;
   defaultMdExportMode: ExportMdMode;
   postSheetExpanded: boolean;
   /** Reduce GPU/VRAM & RAM usage by disabling backdrop blur and shrinking in-memory cache */

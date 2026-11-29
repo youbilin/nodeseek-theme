@@ -52,6 +52,7 @@ import { getCategoryHref } from '@ns-shared/utils/categories';
 import { computeLevelInfo } from '@ns-shared/utils/level';
 import { makeFeedKey, parseCurrentRoute, resolveTheme } from '@ns-shared/router/routes';
 import { useUnreadCounts } from '@ns-shared/hooks/useUnreadCounts';
+import { useAutoCheckin } from '@ns-shared/hooks/useAutoCheckin';
 import { AppRail, Tier3WorkbenchBar } from './components/AppRail';
 import { StreamPane } from './components/StreamPane';
 import { WorkbenchCockpit } from './components/WorkbenchCockpit';
@@ -448,6 +449,16 @@ export function App() {
   useEffect(() => {
     if (user) seedFromCurrentUser(user);
   }, [user]);
+
+  // Daily automatic check-in (Beijing UTC+8, once per day, cross-tab deduped)
+  useAutoCheckin({
+    user,
+    enabled: settings.enabled,
+    autoCheckinEnabled: settings.autoCheckinEnabled,
+    mode: settings.autoCheckinMode,
+    onUpdateUser: updateUser,
+    onToast: pushToast,
+  });
 
   useEffect(() => {
     if (!user) {

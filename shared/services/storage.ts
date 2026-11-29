@@ -1,5 +1,6 @@
 import type {
   AppleUiSettings,
+  AutoCheckinMode,
   ExportMdMode,
   KeywordFilterRule,
   ReadingHistoryItem,
@@ -65,6 +66,8 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   autoFoldLongCode: true,
   showTopBarLevel: true,
   extendedLevelEnabled: true,
+  autoCheckinEnabled: false,
+  autoCheckinMode: 'random',
   defaultMdExportMode: 'op-replies',
   postSheetExpanded: false,
   lowMemoryMode: false,
@@ -150,6 +153,11 @@ function normalizeTheme(v: unknown): ThemeMode {
   return DEFAULT_SETTINGS.theme;
 }
 
+function normalizeAutoCheckinMode(v: unknown): AutoCheckinMode {
+  if (v === 'random' || v === 'fixed') return v;
+  return DEFAULT_SETTINGS.autoCheckinMode;
+}
+
 export function loadSettings(): AppleUiSettings {
   const rawSaved = gmGet<unknown>(kSettings(), {});
   const saved: Partial<AppleUiSettings> = isPlainRecord(rawSaved) ? (rawSaved as Partial<AppleUiSettings>) : {};
@@ -176,6 +184,8 @@ export function loadSettings(): AppleUiSettings {
     ...DEFAULT_SETTINGS,
     ...saved,
     theme: normalizeTheme(saved.theme),
+    autoCheckinEnabled: Boolean(saved.autoCheckinEnabled),
+    autoCheckinMode: normalizeAutoCheckinMode(saved.autoCheckinMode),
     primaryNavKeys: resolvedNavKeys,
     defaultMdExportMode: normalizeMdMode(saved.defaultMdExportMode),
     reportRenderSize: normalizeReportRenderSize(saved.reportRenderSize),
@@ -289,6 +299,41 @@ export function markCheckedInToday(uid?: number): void {
       // ignore
     }
   });
+}
+
+const AUTO_CHECKIN_LOCK_KEY = 'ns_auto_checkin_lock_v1';
+const AUTO_CHECKIN_LOCK_TTL_MS = 15_000;
+
+/**
+ * Cross-tab short lease lock (via localStorage) to prevent duplicate `/api/attendance`
+ * requests when multiple NodeSeek tabs open simultaneously on a new Beijing day.
+ */
+export function tryAcquireAutoCheckinLock(uid: number, dateKey: string): boolean {
+  if (!uid) return false;
+  try {
+    const key = `${AUTO_CHECKIN_LOCK_KEY}:${uid}`;
+    const raw = localStorage.getItem(key);
+    const now = Date.now();
+    if (raw) {
+      const parsed = JSON.parse(raw) as { date?: string; ts?: number } | null;
+      if (parsed && parsed.date === dateKey && typeof parsed.ts === 'number' && now - parsed.ts < AUTO_CHECKIN_LOCK_TTL_MS) {
+        return false;
+      }
+    }
+    localStorage.setItem(key, JSON.stringify({ date: dateKey, ts: now }));
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function releaseAutoCheckinLock(uid: number): void {
+  if (!uid) return;
+  try {
+    localStorage.removeItem(`${AUTO_CHECKIN_LOCK_KEY}:${uid}`);
+  } catch {
+    // ignore
+  }
 }
 
 /* ── Composer Drafts ──────────────────────────────────────────────────────── */

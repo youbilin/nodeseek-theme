@@ -483,6 +483,25 @@ export function Spotlight({
         run: () => onChangeTheme('dark'),
       },
       {
+        id: 'toggle-auto-checkin',
+        label: settings.autoCheckinEnabled ? '关闭每日自动签到' : '开启每日自动签到',
+        hint: settings.autoCheckinEnabled
+          ? `已开启（${settings.autoCheckinMode === 'fixed' ? '固定 +5' : '随机'}）`
+          : '已关闭',
+        keywords: 'zdqd auto checkin 自动 签到 鸡腿',
+        icon: <IconDrumstick size={15} />,
+        run: () => {
+          const next = !settings.autoCheckinEnabled;
+          onToggleSetting({ autoCheckinEnabled: next });
+          onToast(
+            next
+              ? `已开启每日自动签到（${settings.autoCheckinMode === 'fixed' ? '固定 +5' : '随机'}）`
+              : '已关闭每日自动签到',
+            next ? 'success' : 'default'
+          );
+        },
+      },
+      {
         id: 'toggle-adblock',
         label: settings.adBlockEnabled ? '暂停广告屏蔽' : '开启广告屏蔽',
         hint: settings.adBlockEnabled ? '已开启' : '已关闭',
