@@ -4,6 +4,29 @@
 
 ---
 
+## [nodeseek-tg v1.1.2] / [1.5.9] / [2.0.6] - 2026-11-29
+
+### Fixed
+- **三主题统一修复：`:::: tabs` 内行内代码白底白字不可读**：
+  - 根因是 `.ns-prose code` 与 `.ns-prose pre` 只用 `--ns-bg-elevated` 画了底衬，**从未声明 `color`**。`code` 于是继承祖先的文字色——一旦父级带着深色模式的浅色字（被增强后的 tabs 容器、深色主题外层、或原站深色模式），就会变成浅灰底上的近白文字。
+  - 浅色模式下实测对比度低至 **1.07:1**（WCAG AA 要求 ≥ 4.5），肉眼看就是「白块里什么都看不见」。
+  - 修复：三套主题的 `.ns-prose code` 显式绑定 `color: var(--ns-text-primary)` 并补 `-webkit-text-fill-color`；`.ns-prose pre` 同样绑定前景色，`pre code` 用 `color: inherit` 跟随所属代码块。同时给这三条规则补上主题根节点前缀（`#ns-tg-root` / `#ns-board-root` / `#ns-apple-root`），避免多主题共存时互相覆盖。
+  - ANSI 终端块（NodeQuality / TcpQuality / HardwareQuality / IPQuality）不受影响：其 `#… pre.ns-ansi-pre code { color: inherit !important }` 特异性与 `!important` 均更高，深底浅字的终端配色原样保留。
+
+### Verified
+- 修复后对比度（行内代码 / 代码块，最坏情况取「tab body 继承浅色字」）：
+
+  | 主题 | 浅色模式 | 深色模式 |
+  | :--- | ---: | ---: |
+  | `nodeseek-tg` | `19.11` | `13.19` |
+  | `nodeseek-modern-board` | `17.04` | `14.46` |
+  | `nodeseek-apple-ui` | `15.60` | `14.04` |
+
+- 真实站点（`post-1092092-1` 含 ANSI 报告、`post-1089094-1` 含大量行内代码）复测无回归。
+- `npm run typecheck:all` 与 `npm run build:all` 全通过。
+
+---
+
 ## [nodeseek-tg v1.1.1] - 2026-11-29
 
 ### Fixed

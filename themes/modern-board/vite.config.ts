@@ -21,7 +21,7 @@ export default defineConfig({
       userscript: {
         name: 'nodeseek-modern-board',
         namespace: 'https://github.com/youbilin/nodeseek-theme',
-        version: '2.0.5',
+        version: '2.0.6',
         description:
           'Edge-to-edge Linear-inspired split-pane workbench for NodeSeek: collapsible workspace rail, draggable resizable discussion stream, inline right-pane thread reader (zero modal popups), Today Community Cockpit (check-in, Lv7+ progress, live hot trends), Studio Paper Light & Linear Graphite Dark, Zero-FOUC first paint & real-time inbox.',
         author: 'youbilin',

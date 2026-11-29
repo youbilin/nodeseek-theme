@@ -1615,15 +1615,21 @@
   margin-bottom: 4px;
 }
 
-.ns-prose code {
+#ns-apple-root .ns-prose code {
   font-family: var(--ns-font-mono);
   font-size: 13px;
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--ns-bg-elevated);
+  /* An explicit colour is required: the pill is painted with --ns-bg-elevated
+     but `code` otherwise inherits whatever ink the ancestor carries. Inside
+     enhanced `:::: tabs` (and any dark-mode wrapper) that inherited colour can
+     be light, producing white text on a near-white pill. */
+  color: var(--ns-text-primary);
+  -webkit-text-fill-color: var(--ns-text-primary);
 }
 
-.ns-prose pre {
+#ns-apple-root .ns-prose pre {
   position: relative;
   margin: 12px 0;
   padding: 14px 16px;
@@ -1634,13 +1640,18 @@
   font-family: var(--ns-font-mono);
   font-size: 13px;
   line-height: 1.55;
+  /* Same reason as inline `code`: the block paints its own surface, so it must
+     also own its ink instead of inheriting a light colour from a dark wrapper. */
+  color: var(--ns-text-primary);
 }
 
-.ns-prose pre code {
+#ns-apple-root .ns-prose pre code {
   background: transparent;
   padding: 0;
   font-size: inherit;
   white-space: pre;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
 }
 
 /* macOS Terminal Rendering for NodeQuality / Check.Place / HardwareQuality / IPQuality ANSI blocks */
