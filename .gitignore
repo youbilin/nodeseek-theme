@@ -2,8 +2,9 @@ node_modules/
 .playwright-cli/
 *.log
 .DS_Store
-docs/FORUM_SHOWCASE.md
-docs/FORUM_SHOWCASE_MODERN_BOARD.md
+
+# 论坛宣传/发帖草稿仅在本地维护，不入库
+docs/FORUM_SHOWCASE*.md
 
 # Local CDP/真机调试工具（不参与构建与发布）
 dev/
