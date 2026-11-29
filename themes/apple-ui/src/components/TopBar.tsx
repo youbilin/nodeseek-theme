@@ -16,6 +16,11 @@ import {
   subscribeCheckinStatus,
 } from '../services/storage';
 import { apiAttendance, apiSignOut, apiTodayProgress } from '../services/nodeseek-api';
+import {
+  OFFICIAL_MAIL_DESC,
+  OFFICIAL_MAIL_LABEL,
+  OFFICIAL_MAIL_URL,
+} from '@ns-shared/utils/official-links';
 import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
 import {
   IconBell,
@@ -29,6 +34,7 @@ import {
   IconGlobe,
   IconKey,
   IconLink,
+  IconMail,
   IconMoon,
   IconPlus,
   IconScale,
@@ -719,6 +725,20 @@ export function TopBar({
                 <div class="ns-menu-divider" />
                 <div class="ns-spotlight-group-label">关于与外链</div>
                 <a
+                  href={OFFICIAL_MAIL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ns-menu-item"
+                  onClick={() => setMoreOpen(false)}
+                  title={OFFICIAL_MAIL_DESC}
+                >
+                  <span class="ns-menu-item-left">
+                    <IconMail size={15} />
+                    <span>{OFFICIAL_MAIL_LABEL}</span>
+                  </span>
+                  <IconExternal size={12} />
+                </a>
+                <a
                   href="https://www.deepflood.com"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1140,6 +1160,21 @@ export function TopBar({
                 <span>顶栏自定义、屏蔽与图床设置</span>
               </span>
             </button>
+
+            <a
+              href={OFFICIAL_MAIL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ns-menu-item"
+              onClick={() => setAccountOpen(false)}
+              title={OFFICIAL_MAIL_DESC}
+            >
+              <span class="ns-menu-item-left">
+                <IconMail size={15} />
+                <span>{OFFICIAL_MAIL_LABEL} · seek.li</span>
+              </span>
+              <IconExternal size={13} />
+            </a>
 
             <a href="/invite" class="ns-menu-item" onClick={() => setAccountOpen(false)}>
               <span class="ns-menu-item-left">

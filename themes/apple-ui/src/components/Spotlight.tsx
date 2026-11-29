@@ -20,6 +20,7 @@ import {
   getCachedPostsPool,
 } from '../services/nodeseek-api';
 import { hasCheckedInToday, markCheckedInToday } from '../services/storage';
+import { OFFICIAL_MAIL_URL } from '@ns-shared/utils/official-links';
 import {
   fuzzyMatch,
   fuzzyMatchMultiField,
@@ -36,6 +37,7 @@ import {
   IconHistory,
   IconKey,
   IconLink,
+  IconMail,
   IconMoon,
   IconPlus,
   IconScale,
@@ -413,6 +415,16 @@ export function Spotlight({
         keywords: 'gl ruling 管理 小黑屋',
         icon: <IconScale size={15} />,
         run: () => goCommunity('ruling'),
+      },
+      {
+        id: 'official-mail',
+        label: '官方邮箱（NodeSeek Mail）',
+        hint: 'seek.li',
+        keywords: 'yxyx mail seek.li 邮箱 邮件 别名 imap smtp',
+        icon: <IconMail size={15} />,
+        run: () => {
+          window.open(OFFICIAL_MAIL_URL, '_blank', 'noopener,noreferrer');
+        },
       },
       {
         id: 'lucky',

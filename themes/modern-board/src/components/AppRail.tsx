@@ -17,6 +17,11 @@ import {
 import { apiAttendance, apiSignOut } from '@ns-shared/services/nodeseek-api';
 import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
 import {
+  OFFICIAL_MAIL_DESC,
+  OFFICIAL_MAIL_LABEL,
+  OFFICIAL_MAIL_URL,
+} from '@ns-shared/utils/official-links';
+import {
   IconBell,
   IconCheck,
   IconClose,
@@ -27,6 +32,7 @@ import {
   IconGift,
   IconGlobe,
   IconKey,
+  IconMail,
   IconMoon,
   IconPlus,
   IconScale,
@@ -536,6 +542,17 @@ export function AppRail({
 
                   <div class="wb-pop-sep" />
 
+                  <a
+                    href={OFFICIAL_MAIL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="wb-pop-item"
+                    onClick={() => setUserMenuOpen(false)}
+                    title={OFFICIAL_MAIL_DESC}
+                  >
+                    <IconMail size={14} /> {OFFICIAL_MAIL_LABEL}
+                    <IconExternal size={11} class="wb-rail-ext" />
+                  </a>
                   <a href="/setting" class="wb-pop-item" onClick={() => setUserMenuOpen(false)}>
                     <IconKey size={14} /> 官方账号设置
                     <IconExternal size={11} class="wb-rail-ext" />

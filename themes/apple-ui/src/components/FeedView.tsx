@@ -23,6 +23,7 @@ import {
   sortHotItems,
 } from '../services/nodeseek-api';
 import { requestUserBadges } from '../services/user-badges';
+import { OFFICIAL_MAIL_DESC, OFFICIAL_MAIL_LABEL, OFFICIAL_MAIL_URL } from '@ns-shared/utils/official-links';
 import { UserInlineBadges } from './UserInlineBadges';
 import { SiteFooter } from './SiteFooter';
 import {
@@ -34,6 +35,7 @@ import {
   IconGift,
   IconGlobe,
   IconLock,
+  IconMail,
   IconRefresh,
   IconSearch,
   IconTrending,
@@ -459,6 +461,17 @@ export function FeedView({
                 ))}
               </div>
             )}
+
+            <a
+              href={OFFICIAL_MAIL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ns-icon-btn ns-feed-mail-btn"
+              title={`${OFFICIAL_MAIL_LABEL} · ${OFFICIAL_MAIL_DESC}`}
+              aria-label="打开官方邮箱 seek.li"
+            >
+              <IconMail size={15} />
+            </a>
 
             <button
               type="button"

@@ -21,11 +21,11 @@
   box-sizing: border-box;
 }
 
-#ns-board-root a,
-#ns-board-root a:visited,
-#ns-board-root a:hover,
-#ns-board-root a:active,
-#ns-board-root a:focus {
+/* Base link reset wrapped in :where() so it scores (1,0,0), not (1,1,1).
+   At full strength it tied with component classes and — because Chrome applies
+   :visited colours that getComputedStyle cannot report — silently won the
+   cascade on visited anchors, repainting rail/menu labels with inherited ink. */
+#ns-board-root :where(a, a:visited, a:hover, a:active, a:focus) {
   color: inherit;
   text-decoration: none;
 }

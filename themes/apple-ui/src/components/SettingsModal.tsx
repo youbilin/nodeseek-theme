@@ -10,6 +10,11 @@ import type {
 import { DEFAULT_PRIMARY_NAV_KEYS, DEFAULT_SETTINGS } from '../services/storage';
 import { fetchNodeImageApiKey } from '../services/nodeimage';
 import { REPORT_DOCK_WIDTH_OPTIONS, REPORT_RENDER_SIZE_OPTIONS } from '../utils/report-tabs';
+import {
+  OFFICIAL_MAIL_DESC,
+  OFFICIAL_MAIL_LABEL,
+  OFFICIAL_MAIL_URL,
+} from '@ns-shared/utils/official-links';
 import { getAllNavCategoryOptions } from './TopBar';
 import {
   IconChevronLeft,
@@ -973,6 +978,21 @@ export function SettingsModal({
                     {item.label}
                   </a>
                 ))}
+              </div>
+              <div class="ns-setting-row">
+                <div>
+                  <div class="ns-setting-label">{OFFICIAL_MAIL_LABEL} · seek.li</div>
+                  <div class="ns-setting-desc">{OFFICIAL_MAIL_DESC}</div>
+                </div>
+                <a
+                  href={OFFICIAL_MAIL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ns-btn ns-btn-secondary ns-btn-sm"
+                >
+                  <span>打开邮箱</span>
+                  <IconExternal size={12} />
+                </a>
               </div>
             </div>
           </section>

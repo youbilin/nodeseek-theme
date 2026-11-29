@@ -4,3 +4,6 @@ node_modules/
 .DS_Store
 docs/FORUM_SHOWCASE.md
 docs/FORUM_SHOWCASE_MODERN_BOARD.md
+
+# Local CDP/真机调试工具（不参与构建与发布）
+dev/
