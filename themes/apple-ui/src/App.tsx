@@ -46,6 +46,7 @@ import {
   markPostRead,
   recordReadingHistory,
   saveSettings,
+  subscribeExternalSettings,
   type ReadRecord,
 } from './services/storage';
 import { computeLevelInfo } from './utils/level';
@@ -245,6 +246,8 @@ export function App() {
       return next;
     });
   }, []);
+
+  useEffect(() => subscribeExternalSettings((fresh) => setSettings(fresh)), []);
 
   const updateUser = useCallback(
     (patch: Partial<NsUser>) => {

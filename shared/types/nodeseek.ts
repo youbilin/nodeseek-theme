@@ -449,6 +449,8 @@ export interface ThemeOfficialStickerGroup {
   coverFile: string;
   /** Ordered sticker filenames */
   files: string[];
+  /** Optional per-file fast CDN / NodeImage URLs; falls back to repo GitHub raw + jsDelivr */
+  hostedUrls?: Record<string, string>;
   /** Primary raw base URL (defaults to repo GitHub raw main) */
   rawBase?: string;
   /** Fallback CDN base URL (defaults to jsDelivr main) */
@@ -460,7 +462,17 @@ export interface CustomStickerItem {
   name: string;
   url: string;
   addedAt: number;
-  /** True when stored as a local Data URL (preview/debug only until uploaded to NodeImage) */
+  /** Optional custom group/category label (defaults to '默认') */
+  group?: string;
+  /** Optional SHA-256 hex digest of original image bytes for deduplication */
+  sha256?: string;
+  /** Original image MIME type (e.g. 'image/gif', 'image/png', 'image/webp') */
+  mimeType?: string;
+  /** Original image file size in bytes */
+  size?: number;
+  /** True when the original lossless image binary is cached in extension local backup vault */
+  hasLocalBackup?: boolean;
+  /** True when stored as a local Data URL (legacy/debug only) */
   localOnly?: boolean;
 }
 

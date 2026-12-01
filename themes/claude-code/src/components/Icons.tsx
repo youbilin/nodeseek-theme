@@ -338,3 +338,36 @@ export function IconCompass({ size = 15, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconThumbUp({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M7 10v12H4a2 2 0 01-2-2v-8a2 2 0 012-2h3zm0 0l4-7a2 2 0 013 1.7V9h5.2a2 2 0 012 2.3l-1.3 8a2 2 0 01-2 1.7H7" />
+    </svg>
+  );
+}
+
+export function IconThumbDown({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M17 14V2h3a2 2 0 012 2v8a2 2 0 01-2 2h-3zm0 0l-4 7a2 2 0 01-3-1.7V15H4.8a2 2 0 01-2-2.3l1.3-8a2 2 0 012-1.7H17" />
+    </svg>
+  );
+}
+
+export function IconDrumstick({ size = 14, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23" />
+      <path d="m8.29 12.71-2.6 2.6a2.5 2.5 0 1 0-1.65 4.65A2.5 2.5 0 1 0 8.7 18.3l2.59-2.59" />
+    </svg>
+  );
+}
+
+export function IconSparkle({ size = 13, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+    </svg>
+  );
+}

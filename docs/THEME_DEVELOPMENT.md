@@ -348,7 +348,49 @@ npm run verify
 
 ---
 
-## 8. Chrome CDP 真机联调与发布流程
+## 8. 更新与新增内置表情包
+
+所有内置表情包存放在 `assets/stickers/<pack-id>/`，采用 **目录即清单（`pack.json`）** 模式，由 [`scripts/stickers.mjs`](../scripts/stickers.mjs) 自动生成 [`shared/services/generated-sticker-packs.ts`](../shared/services/generated-sticker-packs.ts)，全部油猴主题与 Chrome 扩展会自动发现，无需手改硬编码数组。
+
+### 常用脚手架命令
+
+```bash
+# 查看当前内置表情包列表（张数、总体积、链接托管方式）
+npm run sticker:list
+
+# 从本地目录一键新建内置表情包（支持 --rename-seq 顺序重命名、--description 描述）
+npm run sticker:create -- capoo "猫猫虫咖波" --from="D:/Downloads/capoo" --rename-seq
+
+# 增删或替换已有包内的图片后，一键重扫并刷新 pack.json 与 generated-sticker-packs.ts
+npm run sticker:sync
+
+# （可选）为某个内置包批量上传 NodeImage 加速直链写入 pack.json#hostedUrls
+# 原图依然保留在仓库中作为永久备份；未配置 hostedUrls 时自动回退 GitHub Raw + jsDelivr
+npm run sticker:upload -- capoo --api-key="你的NodeImageKey"
+# 也可使用环境变量 NODEIMAGE_API_KEY，或在 sticker:create 时直接追加 --upload-nodeimage
+```
+
+### `pack.json` 结构示例
+
+```json
+{
+  "id": "lulu18",
+  "name": "噜噜18",
+  "description": "内置动态表情包 · 24 张 GIF 动态表情",
+  "coverFile": "01.gif",
+  "files": ["01.gif", "02.gif"],
+  "hostedUrls": {
+    "01.gif": "https://cdn.nodeimage.com/..."
+  }
+}
+```
+
+- **图片格式与体积**：支持 `png` / `jpg` / `jpeg` / `gif` / `webp` / `avif`，单张超过 5MB 时脚手架会给出告警。
+- **同步到全仓库与扩展**：执行 `npm run sticker:sync && npm run typecheck` 验证无误后提交；扩展侧运行 `npm run verify`（或 `npm run pack`）即可自动打包新增表情包资源。
+
+---
+
+## 9. Chrome CDP 真机联调与发布流程
 
 在真实登录态的 NodeSeek 页面上验证脚本是最可靠的验收方式，推荐使用带远程调试端口的独立 Chrome Profile：
 

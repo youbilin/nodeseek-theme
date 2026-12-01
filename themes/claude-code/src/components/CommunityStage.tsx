@@ -16,7 +16,7 @@ import {
   formatRelativeTime,
   formatRulingAction,
 } from '@ns-shared/services/nodeseek-api';
-import { IconExternal, IconSearch } from './Icons';
+import { IconDrumstick, IconExternal, IconSearch } from './Icons';
 
 export interface CommunityStageProps {
   view: Exclude<MainViewKind, 'feed'>;
@@ -35,11 +35,23 @@ export function CommunityStage(props: CommunityStageProps) {
   const [rulings, setRulings] = useState<NsRulingItem[]>([]);
   const [rulingPage, setRulingPage] = useState(1);
   const [rulingTotalPages, setRulingTotalPages] = useState(1);
+  const [rulingSearchInput, setRulingSearchInput] = useState('');
   const [rulingSearch, setRulingSearch] = useState('');
   const [providers, setProviders] = useState<NsProviderItem[]>([]);
   const [friends, setFriends] = useState<NsFriendItem[]>([]);
+  const [memberInput, setMemberInput] = useState(initialMemberQuery);
   const [memberQuery, setMemberQuery] = useState(initialMemberQuery);
   const [members, setMembers] = useState<NsMemberCardItem[]>([]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setRulingSearch(rulingSearchInput), 300);
+    return () => window.clearTimeout(t);
+  }, [rulingSearchInput]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setMemberQuery(memberInput), 320);
+    return () => window.clearTimeout(t);
+  }, [memberInput]);
 
   useEffect(() => {
     let active = true;
@@ -106,10 +118,16 @@ export function CommunityStage(props: CommunityStageProps) {
               type="text"
               className="ns-claude-code-launcher-input"
               placeholder="按用户名、理由或关键字筛选管理记录…"
-              value={rulingSearch}
+              value={rulingSearchInput}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setRulingPage(1);
+                  setRulingSearch((e.target as HTMLInputElement).value);
+                }
+              }}
               onInput={(e) => {
                 setRulingPage(1);
-                setRulingSearch((e.target as HTMLInputElement).value);
+                setRulingSearchInput((e.target as HTMLInputElement).value);
               }}
             />
           </div>
@@ -124,11 +142,11 @@ export function CommunityStage(props: CommunityStageProps) {
               type="text"
               className="ns-claude-code-launcher-input"
               placeholder="输入用户名关键词查找坛友，回车查询…"
-              value={memberQuery}
+              value={memberInput}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') setMemberQuery((e.target as HTMLInputElement).value);
               }}
-              onInput={(e) => setMemberQuery((e.target as HTMLInputElement).value)}
+              onInput={(e) => setMemberInput((e.target as HTMLInputElement).value)}
             />
           </div>
         </div>
@@ -243,8 +261,15 @@ export function CommunityStage(props: CommunityStageProps) {
               <img src={m.avatar} alt={m.name} className="ns-claude-code-avatar" />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>{m.name}</div>
-                <div className="ns-claude-code-feed-sub">
-                  Lv{m.rank ?? 0} · 🍗{m.coin ?? '-'} · 帖{m.nPost ?? '-'}
+                <div className="ns-claude-code-feed-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span>Lv{m.rank ?? 0}</span>
+                  <span>·</span>
+                  <span className="ns-claude-code-inline-stat">
+                    <IconDrumstick size={11} />
+                    {m.coin ?? '-'}
+                  </span>
+                  <span>·</span>
+                  <span>帖{m.nPost ?? '-'}</span>
                 </div>
               </div>
             </button>

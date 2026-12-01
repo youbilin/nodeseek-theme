@@ -19,7 +19,7 @@ import { BrandLogo } from './BrandLogo';
 import { HighlightText } from './HighlightText';
 import { UserBadge } from './UserBadge';
 import type { ClaudeLogoConfig } from '../services/preferences';
-import { IconPlus, IconRefresh, IconSearch, IconTerminal } from './Icons';
+import { IconClaudeStarburst, IconPlus, IconRefresh, IconSearch, IconTerminal } from './Icons';
 
 export interface FeedStageProps {
   logo: ClaudeLogoConfig;
@@ -169,11 +169,22 @@ export function FeedStage(props: FeedStageProps) {
     }
   };
 
+  useEffect(() => cancelPrefetch, []);
+
   return (
     <section className="ns-claude-code-feed-wrap">
       <div className="ns-claude-code-feed-hero">
         <h1 className="ns-claude-code-feed-greeting">
-          <BrandLogo config={logo} size={28} showWordmark={false} busy={loading} />
+          {logo.mode === 'claude-code' || logo.mode === 'claude-spark' ? (
+            <span className="ns-claude-code-hero-starburst" aria-hidden="true">
+              <IconClaudeStarburst
+                size={28}
+                className={loading ? 'ns-claude-code-spark-busy' : undefined}
+              />
+            </span>
+          ) : (
+            <BrandLogo config={logo} size={28} showWordmark={false} busy={loading} />
+          )}
           <span>{category === 'all' ? getGreeting(user?.member_name) : activeCatLabel}</span>
         </h1>
         <span className="ns-claude-code-feed-sub">
@@ -370,7 +381,14 @@ export function FeedStage(props: FeedStageProps) {
       )}
 
       {showDelayedSkeleton && (
-        <div className="ns-claude-code-state">正在同步讨论流…</div>
+        <div className="ns-claude-code-skel-stack" aria-busy="true" aria-label="正在同步讨论流">
+          {[76, 62, 84, 58, 70].map((w, i) => (
+            <div key={i} className="ns-claude-code-skel-row">
+              <div className="ns-claude-code-skel-bar" style={{ width: `${w}%`, height: '14px' }} />
+              <div className="ns-claude-code-skel-bar" style={{ width: `${Math.max(28, w - 34)}%`, height: '10px' }} />
+            </div>
+          ))}
+        </div>
       )}
 
       {!loading && !error && filtered.visible.length === 0 && (

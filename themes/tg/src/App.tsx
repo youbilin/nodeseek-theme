@@ -46,6 +46,7 @@ import {
   markPostRead,
   recordReadingHistory,
   saveSettings,
+  subscribeExternalSettings,
   type ReadRecord,
 } from '@ns-shared/services/storage';
 import { getCategoryHref } from '@ns-shared/utils/categories';
@@ -382,6 +383,18 @@ export function App() {
       saveSettings(next);
       return next;
     });
+  }, []);
+
+  useEffect(() => subscribeExternalSettings((fresh) => setSettings(fresh)), []);
+
+  useEffect(() => {
+    const onMirrorSync = () => {
+      setListWidth(loadListWidth());
+      setWallpaper(loadWallpaper());
+      setAlignMeRight(loadAlignMeRight());
+    };
+    window.addEventListener('ns-ext:ls-mirror-sync', onMirrorSync);
+    return () => window.removeEventListener('ns-ext:ls-mirror-sync', onMirrorSync);
   }, []);
 
   const updateUser = useCallback(

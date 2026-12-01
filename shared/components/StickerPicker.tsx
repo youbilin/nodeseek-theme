@@ -60,7 +60,6 @@ export function StickerPicker({
       list.push({
         key: `theme:${tg.id}`,
         label: tg.name,
-        badge: '官方',
         kind: 'theme',
       });
     }
@@ -78,6 +77,7 @@ export function StickerPicker({
   const [urlInput, setUrlInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -105,29 +105,31 @@ export function StickerPicker({
     const imgs = files.filter((f) => f.type.startsWith('image/'));
     if (imgs.length === 0 || uploading) return;
     setUploading(true);
+    setUploadProgress(`0/${imgs.length}`);
     try {
       const res = await addFromFiles(imgs, {
-        allowLocalFallback: true,
+        allowLocalFallback: false,
         customName: nameInput.trim() || undefined,
+        onProgress: (done, total) => setUploadProgress(`${done}/${total}`),
       });
       setNameInput('');
-      if (res.uploadedCount > 0 && res.localCount === 0) {
-        onToast?.(`已上传 ${res.uploadedCount} 个自定义表情至 NodeImage`, 'success');
-      } else if (res.uploadedCount > 0 && res.localCount > 0) {
+      if (res.uploadedCount > 0 && res.errors.length === 0) {
+        const dedupSuffix =
+          res.deduplicatedCount > 0 ? `（另有 ${res.deduplicatedCount} 张重复已跳过）` : '';
+        onToast?.(`已直传 ${res.uploadedCount} 个表情至 NodeImage${dedupSuffix}`, 'success');
+      } else if (res.deduplicatedCount > 0 && res.uploadedCount === 0 && res.errors.length === 0) {
+        onToast?.(`检测到 ${res.deduplicatedCount} 张相同表情已存在，已自动去重`, 'default');
+      } else if (res.uploadedCount > 0 && res.errors.length > 0) {
         onToast?.(
-          `已上传 ${res.uploadedCount} 个至图床，另 ${res.localCount} 个已本地保存（可用于预览/调试）`,
-          'warning'
-        );
-      } else if (res.localCount > 0) {
-        onToast?.(
-          `已添加 ${res.localCount} 个本地调试表情（未配置 NodeImage 时仅本地预览，配置后可一键上传图床）`,
+          `成功上传 ${res.uploadedCount} 张，失败 ${res.errors.length} 张：${res.errors[0]}`,
           'warning'
         );
       } else if (res.errors.length > 0) {
-        onToast?.(res.errors[0], 'error');
+        onToast?.(`上传 NodeImage 失败：${res.errors[0]}`, 'error');
       }
     } finally {
       setUploading(false);
+      setUploadProgress('');
     }
   };
 
@@ -272,6 +274,20 @@ export function StickerPicker({
             const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
             if (files.length > 0) void handleLocalFiles(files);
           }}
+          onPaste={(e) => {
+            const items = e.clipboardData?.items ? Array.from(e.clipboardData.items) : [];
+            const pastedImages: File[] = [];
+            for (const it of items) {
+              if (it.kind === 'file' && it.type.startsWith('image/')) {
+                const f = it.getAsFile();
+                if (f) pastedImages.push(f);
+              }
+            }
+            if (pastedImages.length > 0) {
+              e.preventDefault();
+              void handleLocalFiles(pastedImages);
+            }
+          }}
         >
           {customStickers.length > 0 && (
             <div class="ns-spk-custom-row" style={{ justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -322,7 +338,7 @@ export function StickerPicker({
               </div>
               <div class="ns-spk-custom-row" style={{ justifyContent: 'space-between' }}>
                 <span class="ns-spk-hint">
-                  支持选图 / 拖拽图片（优先上传 NodeImage，未配置时本地保存供调试）
+                  选图 / 拖拽 / Ctrl+V 粘贴将直传 NodeImage（可在扩展侧边栏「表情包」打包备份原图）
                 </span>
                 <div>
                   <input
@@ -344,7 +360,7 @@ export function StickerPicker({
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    {uploading ? '处理中…' : '选择本地图片'}
+                    {uploading ? `直传图床 ${uploadProgress}…` : '本地选图直传'}
                   </button>
                 </div>
               </div>

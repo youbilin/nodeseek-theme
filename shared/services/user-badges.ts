@@ -34,6 +34,17 @@ let notifyTimer: number | null = null;
 let retryPumpTimer: number | null = null;
 let activeWorkers = 0;
 let globalBackoffUntil = 0;
+let visibilityResumeBound = false;
+
+function ensureVisibilityResumeListener(): void {
+  if (visibilityResumeBound || typeof document === 'undefined') return;
+  visibilityResumeBound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (pendingUrgent.length > 0 || pendingHigh.length > 0 || pendingNormal.length > 0)) {
+      pumpQueue();
+    }
+  });
+}
 
 function setBadgeEntry(uid: number, info: NsUserBadgeInfo): void {
   if (badgeMap.has(uid)) {
@@ -286,6 +297,10 @@ function dequeueNextUid(): { uid: number; urgent: boolean } | null {
 }
 
 function pumpQueue(): void {
+  if (typeof document !== 'undefined' && document.hidden) {
+    ensureVisibilityResumeListener();
+    return;
+  }
   while (activeWorkers < BASE_CONCURRENCY) {
     const next = dequeueNextUid();
     if (next === null) break;

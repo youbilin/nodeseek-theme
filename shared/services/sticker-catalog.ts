@@ -7,6 +7,9 @@ import type {
   StickerGroup,
   ThemeOfficialStickerGroup,
 } from '../types/nodeseek';
+import { THEME_OFFICIAL_STICKER_GROUPS } from './generated-sticker-packs';
+
+export { THEME_OFFICIAL_STICKER_GROUPS };
 
 export const THEME_STICKERS_RAW_BASE =
   'https://raw.githubusercontent.com/youbilin/nodeseek-theme/main';
@@ -57,18 +60,7 @@ export function stickerPreviewUrl(group: string, file: string, isVideo?: boolean
   return `/static/image/sticker/${group}/${file}`;
 }
 
-/* ── 2. Official Theme Sticker Packs ──────────────────────────────────────── */
-export const THEME_OFFICIAL_STICKER_GROUPS: ThemeOfficialStickerGroup[] = [
-  {
-    id: 'lulu18',
-    name: '噜噜18',
-    description: '主题官方动态表情组 · 24 张 GIF 动态表情',
-    basePath: 'assets/stickers/lulu18',
-    coverFile: '01.gif',
-    files: Array.from({ length: 24 }, (_, i) => `${String(i + 1).padStart(2, '0')}.gif`),
-  },
-];
-
+/* ── 2. Official Theme Sticker Packs (Auto-Generated from assets/stickers/*) ─ */
 export const DEFAULT_ENABLED_THEME_STICKER_GROUPS: string[] =
   THEME_OFFICIAL_STICKER_GROUPS.map((g) => g.id);
 
@@ -108,8 +100,14 @@ function getDevStickerBaseOverride(): string {
   return '';
 }
 
-/** Public permanent URL inserted into posted Markdown so all NodeSeek users see it. */
+/** Public permanent URL inserted into posted Markdown so all NodeSeek users see it.
+ *  Prefers optional fast NodeImage/CDN URL from `pack.json#hostedUrls` when present,
+ *  falling back to GitHub raw (with jsDelivr mirror). */
 export function themeStickerPublicUrl(group: ThemeOfficialStickerGroup, file: string): string {
+  const hosted = group.hostedUrls?.[file];
+  if (typeof hosted === 'string' && /^https?:\/\/\S+$/i.test(hosted.trim())) {
+    return hosted.trim();
+  }
   const base = (group.rawBase || THEME_STICKERS_RAW_BASE).replace(/\/+$/, '');
   const rel = group.basePath.replace(/^\/+|\/+$/g, '');
   return `${base}/${rel}/${file}`;

@@ -5,21 +5,23 @@
 html.ns-claude-code-active,
 html.ns-claude-code-tier3 {
   --cc-canvas: #faf9f5;
-  --cc-sidebar: #f4f2ec;
-  --cc-chrome: #f6f4ee;
+  --cc-sidebar: #f5f4ee;
+  --cc-chrome: rgba(250, 249, 245, 0.86);
+  --cc-chrome-solid: #f6f4ee;
   --cc-surface: #ffffff;
-  --cc-surface-2: #f1efe8;
+  --cc-surface-2: #f0eee6;
+  --cc-card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --cc-hover: rgba(20, 20, 19, 0.045);
   --cc-active-row: rgba(20, 20, 19, 0.075);
-  --cc-border: rgba(20, 20, 19, 0.09);
-  --cc-border-strong: rgba(20, 20, 19, 0.16);
+  --cc-border: rgba(31, 30, 29, 0.085);
+  --cc-border-strong: rgba(31, 30, 29, 0.15);
   --cc-ink: #141413;
-  --cc-ink-2: #5d5a53;
-  --cc-ink-3: #8a857c;
+  --cc-ink-2: #525049;
+  --cc-ink-3: #837f76;
   --cc-accent: #d97757;
   --cc-accent-hover: #c6613f;
   --cc-accent-soft: rgba(217, 119, 87, 0.12);
-  --cc-accent-ring: rgba(217, 119, 87, 0.24);
+  --cc-accent-ring: rgba(217, 119, 87, 0.22);
   --cc-sage: #2e7d5b;
   --cc-sage-soft: rgba(46, 125, 91, 0.12);
   --cc-amber: #a86b15;
@@ -28,9 +30,14 @@ html.ns-claude-code-tier3 {
   --cc-crimson-soft: rgba(190, 58, 43, 0.11);
   --cc-slate: #35679b;
   --cc-slate-soft: rgba(53, 103, 155, 0.12);
-  --cc-shadow-composer: 0 2px 14px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
-  --cc-shadow-popover: 0 10px 32px rgba(20, 20, 19, 0.11), 0 2px 6px rgba(20, 20, 19, 0.05);
-  --cc-scrim: rgba(20, 20, 19, 0.34);
+  --cc-shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04), 0 0 0 0.5px rgba(20, 20, 19, 0.03);
+  --cc-shadow-composer: 0 4px 20px rgba(20, 20, 19, 0.055), 0 1px 3px rgba(20, 20, 19, 0.04);
+  --cc-shadow-composer-focus: 0 8px 28px rgba(217, 119, 87, 0.12), 0 2px 6px rgba(20, 20, 19, 0.05), 0 0 0 3px var(--cc-accent-ring);
+  --cc-shadow-popover: 0 14px 40px rgba(20, 20, 19, 0.12), 0 2px 8px rgba(20, 20, 19, 0.05);
+  --cc-scrim: rgba(20, 20, 19, 0.32);
+  --cc-blur: blur(12px) saturate(1.15);
+  --cc-shimmer-a: rgba(20, 20, 19, 0.055);
+  --cc-shimmer-b: rgba(20, 20, 19, 0.11);
   --cc-code-bg: #f3f1ea;
   --cc-ansi-bg: #1c1b19;
   --cc-ansi-ink: #ebe8e0;
@@ -40,13 +47,15 @@ html.ns-claude-code-tier3 {
   --cc-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --cc-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --cc-dur-fast: 110ms;
-  --cc-dur-mid: 180ms;
-  --cc-dur-slow: 240ms;
+  --cc-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --cc-spring-bounce: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --cc-dur-fast: 120ms;
+  --cc-dur-mid: 220ms;
+  --cc-dur-slow: 280ms;
   --cc-radius-sm: 8px;
   --cc-radius-md: 12px;
   --cc-radius-lg: 16px;
-  --cc-radius-composer: 20px;
+  --cc-radius-composer: 22px;
 
   --cc-titlebar-h: 44px;
   --cc-sidebar-w: 256px;
@@ -60,20 +69,22 @@ html.ns-claude-code-active[data-ns-theme="dark"],
 html.ns-claude-code-tier3[data-ns-theme="dark"] {
   --cc-canvas: #262624;
   --cc-sidebar: #1f1e1d;
-  --cc-chrome: #21201e;
+  --cc-chrome: rgba(33, 32, 30, 0.86);
+  --cc-chrome-solid: #21201e;
   --cc-surface: #30302e;
-  --cc-surface-2: #2c2b29;
+  --cc-surface-2: #2b2a28;
+  --cc-card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
   --cc-hover: rgba(250, 249, 245, 0.055);
   --cc-active-row: rgba(250, 249, 245, 0.095);
-  --cc-border: rgba(250, 249, 245, 0.085);
-  --cc-border-strong: rgba(250, 249, 245, 0.16);
-  --cc-ink: #eceae4;
-  --cc-ink-2: #aba69d;
-  --cc-ink-3: #7d7870;
+  --cc-border: rgba(250, 249, 245, 0.08);
+  --cc-border-strong: rgba(250, 249, 245, 0.15);
+  --cc-ink: #eeece6;
+  --cc-ink-2: #b1aca2;
+  --cc-ink-3: #827d74;
   --cc-accent: #da7756;
   --cc-accent-hover: #e58868;
   --cc-accent-soft: rgba(218, 119, 86, 0.16);
-  --cc-accent-ring: rgba(218, 119, 86, 0.32);
+  --cc-accent-ring: rgba(218, 119, 86, 0.3);
   --cc-sage: #5ec492;
   --cc-sage-soft: rgba(94, 196, 146, 0.15);
   --cc-amber: #e2a94d;
@@ -82,14 +93,24 @@ html.ns-claude-code-tier3[data-ns-theme="dark"] {
   --cc-crimson-soft: rgba(230, 118, 104, 0.16);
   --cc-slate: #7bb2eb;
   --cc-slate-soft: rgba(123, 178, 235, 0.15);
-  --cc-shadow-composer: 0 4px 20px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
-  --cc-shadow-popover: 0 14px 40px rgba(0, 0, 0, 0.44), 0 2px 8px rgba(0, 0, 0, 0.24);
-  --cc-scrim: rgba(0, 0, 0, 0.54);
+  --cc-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.22);
+  --cc-shadow-composer: 0 6px 24px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --cc-shadow-composer-focus: 0 10px 34px rgba(0, 0, 0, 0.38), 0 0 0 3px var(--cc-accent-ring);
+  --cc-shadow-popover: 0 18px 46px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.26);
+  --cc-scrim: rgba(0, 0, 0, 0.56);
+  --cc-blur: blur(12px) saturate(1.1);
+  --cc-shimmer-a: rgba(250, 249, 245, 0.05);
+  --cc-shimmer-b: rgba(250, 249, 245, 0.11);
   --cc-code-bg: #1e1d1b;
   --cc-ansi-bg: #181715;
   --cc-ansi-ink: #ebe8e0;
 
   color-scheme: dark;
+}
+
+#ns-claude-code-root[data-low-memory="1"] {
+  --cc-blur: none;
+  --cc-chrome: var(--cc-chrome-solid);
 }
 
 html.ns-claude-code-active,
@@ -254,20 +275,58 @@ html.ns-claude-code-active body > *:not(#ns-claude-code-mount) {
   background: var(--cc-crimson-soft);
 }
 
-/* Anthropic thinking/loading pulse — only mounted while loading */
+/* Authentic Anthropic thinking/loading starburst & warm parchment shimmer */
 @keyframes ns-claude-code-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.94); }
-  50% { opacity: 1; transform: scale(1.06); }
+  0% { opacity: 0.72; transform: scale(0.95) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.06) rotate(90deg); }
+  100% { opacity: 0.72; transform: scale(0.95) rotate(180deg); }
 }
 
 @keyframes ns-claude-code-fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ns-claude-code-modal-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.972); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ns-claude-code-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 #ns-claude-code-root .ns-claude-code-spark-busy {
-  animation: ns-claude-code-pulse 1.3s ease-in-out infinite;
+  animation: ns-claude-code-pulse 2.2s var(--cc-ease) infinite;
   color: var(--cc-accent);
+  transform-origin: center;
+}
+
+#ns-claude-code-root .ns-claude-code-skel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 4px;
+}
+
+#ns-claude-code-root .ns-claude-code-skel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-highlight);
+}
+
+#ns-claude-code-root .ns-claude-code-skel-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--cc-shimmer-a) 25%, var(--cc-shimmer-b) 50%, var(--cc-shimmer-a) 75%);
+  background-size: 200% 100%;
+  animation: ns-claude-code-shimmer 1.5s linear infinite;
 }
 
 /* Shared rich prose, ANSI terminal & Magic Tabs inside Claude Code canvas & inspector */

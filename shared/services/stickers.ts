@@ -11,10 +11,13 @@ export * from './sticker-catalog';
 
 /* ── Custom Stickers Storage & Management ─────────────────────────────────── */
 const CUSTOM_STICKERS_SUFFIX = 'custom_stickers_v1';
-const MAX_CUSTOM_STICKERS = 120;
+export const MAX_CUSTOM_STICKERS = 500;
+export const DEFAULT_STICKER_GROUP = '默认';
+export const EXTERNAL_CUSTOM_STICKERS_SYNC_EVENT = 'ns-ext:custom-stickers-sync';
 
 const customStickerListeners = new Set<() => void>();
 let cachedCustomUrlSet: Set<string> | null = null;
+let externalSyncInstalled = false;
 
 function notifyCustomStickerListeners(items: CustomStickerItem[]): void {
   cachedCustomUrlSet = new Set(items.map((x) => x.url));
@@ -27,7 +30,21 @@ function notifyCustomStickerListeners(items: CustomStickerItem[]): void {
   });
 }
 
+function ensureExternalSyncListener(): void {
+  if (externalSyncInstalled || typeof window === 'undefined') return;
+  externalSyncInstalled = true;
+  window.addEventListener(EXTERNAL_CUSTOM_STICKERS_SYNC_EVENT, () => {
+    try {
+      const fresh = loadCustomStickers();
+      notifyCustomStickerListeners(fresh);
+    } catch {
+      // ignore
+    }
+  });
+}
+
 export function subscribeCustomStickers(cb: () => void): () => void {
+  ensureExternalSyncListener();
   customStickerListeners.add(cb);
   return () => {
     customStickerListeners.delete(cb);
@@ -45,13 +62,13 @@ export function isSafeStickerUrl(url: string, allowDataUrl = false): boolean {
   return false;
 }
 
-export function loadCustomStickers(): CustomStickerItem[] {
-  let raw: unknown = [];
-  try {
-    raw = readNamespacedValue<unknown>(CUSTOM_STICKERS_SUFFIX, []);
-  } catch {
-    return [];
-  }
+function normalizeGroupName(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_STICKER_GROUP;
+  const cleaned = raw.trim().slice(0, 24);
+  return cleaned || DEFAULT_STICKER_GROUP;
+}
+
+export function normalizeCustomStickerList(raw: unknown): CustomStickerItem[] {
   if (!Array.isArray(raw)) return [];
   const valid: CustomStickerItem[] = [];
   const seen = new Set<string>();
@@ -66,29 +83,32 @@ export function loadCustomStickers(): CustomStickerItem[] {
       name: typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim().slice(0, 40) : '自定义表情',
       url,
       addedAt: typeof rec.addedAt === 'number' && Number.isFinite(rec.addedAt) ? rec.addedAt : Date.now(),
+      group: normalizeGroupName(rec.group),
+      ...(typeof rec.sha256 === 'string' && rec.sha256 ? { sha256: rec.sha256 } : {}),
+      ...(typeof rec.mimeType === 'string' && rec.mimeType ? { mimeType: rec.mimeType } : {}),
+      ...(typeof rec.size === 'number' && Number.isFinite(rec.size) ? { size: rec.size } : {}),
+      ...(rec.hasLocalBackup ? { hasLocalBackup: true } : {}),
       localOnly: Boolean(rec.localOnly || url.startsWith('data:image/')),
     });
+    if (valid.length >= MAX_CUSTOM_STICKERS) break;
   }
+  return valid;
+}
+
+export function loadCustomStickers(): CustomStickerItem[] {
+  let raw: unknown = [];
+  try {
+    raw = readNamespacedValue<unknown>(CUSTOM_STICKERS_SUFFIX, []);
+  } catch {
+    return [];
+  }
+  const valid = normalizeCustomStickerList(raw);
   cachedCustomUrlSet = new Set(valid.map((x) => x.url));
   return valid;
 }
 
 export function saveCustomStickers(items: CustomStickerItem[]): CustomStickerItem[] {
-  const deduped: CustomStickerItem[] = [];
-  const seen = new Set<string>();
-  for (const item of items) {
-    const url = (item.url || '').trim();
-    if (!url || !isSafeStickerUrl(url, true) || seen.has(url)) continue;
-    seen.add(url);
-    deduped.push({
-      id: item.id || `cs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: (item.name || '自定义表情').trim().slice(0, 40) || '自定义表情',
-      url,
-      addedAt: item.addedAt || Date.now(),
-      localOnly: Boolean(item.localOnly || url.startsWith('data:image/')),
-    });
-    if (deduped.length >= MAX_CUSTOM_STICKERS) break;
-  }
+  const deduped = normalizeCustomStickerList(items);
   writeNamespacedValue(CUSTOM_STICKERS_SUFFIX, deduped);
   notifyCustomStickerListeners(deduped);
   return deduped;
@@ -110,6 +130,11 @@ function inferNameFromUrl(url: string): string {
 export function addCustomSticker(input: {
   name?: string;
   url: string;
+  group?: string;
+  sha256?: string;
+  mimeType?: string;
+  size?: number;
+  hasLocalBackup?: boolean;
   localOnly?: boolean;
 }): { added: boolean; item?: CustomStickerItem; items: CustomStickerItem[] } {
   const url = input.url.trim();
@@ -126,6 +151,11 @@ export function addCustomSticker(input: {
     name: (input.name || '').trim().slice(0, 40) || inferNameFromUrl(url),
     url,
     addedAt: Date.now(),
+    group: normalizeGroupName(input.group),
+    ...(input.sha256 ? { sha256: input.sha256 } : {}),
+    ...(input.mimeType ? { mimeType: input.mimeType } : {}),
+    ...(typeof input.size === 'number' ? { size: input.size } : {}),
+    ...(input.hasLocalBackup ? { hasLocalBackup: true } : {}),
     localOnly: Boolean(input.localOnly || url.startsWith('data:image/')),
   };
   const next = saveCustomStickers([item, ...prev]);
@@ -138,7 +168,8 @@ export function addCustomSticker(input: {
  */
 export function addCustomStickersFromText(
   rawText: string,
-  defaultName?: string
+  defaultName?: string,
+  group?: string
 ): { added: number; items: CustomStickerItem[] } {
   const lines = rawText
     .split(/\r?\n/)
@@ -147,6 +178,7 @@ export function addCustomStickersFromText(
   const prev = loadCustomStickers();
   const seen = new Set(prev.map((x) => x.url));
   const created: CustomStickerItem[] = [];
+  const targetGroup = normalizeGroupName(group);
 
   for (const line of lines) {
     let name = (defaultName || '').trim();
@@ -177,6 +209,7 @@ export function addCustomStickersFromText(
       name: (name || inferNameFromUrl(url)).slice(0, 40),
       url,
       addedAt: Date.now() - created.length,
+      group: targetGroup,
       localOnly: false,
     });
   }
@@ -198,6 +231,19 @@ export function pinCustomSticker(id: string): CustomStickerItem[] {
   return saveCustomStickers([target, ...prev.filter((x) => x.id !== id)]);
 }
 
+export function renameCustomSticker(id: string, name: string): CustomStickerItem[] {
+  const cleaned = name.trim().slice(0, 40);
+  if (!cleaned) return loadCustomStickers();
+  const prev = loadCustomStickers();
+  return saveCustomStickers(prev.map((x) => (x.id === id ? { ...x, name: cleaned } : x)));
+}
+
+export function setCustomStickerGroup(id: string, group: string): CustomStickerItem[] {
+  const nextGroup = normalizeGroupName(group);
+  const prev = loadCustomStickers();
+  return saveCustomStickers(prev.map((x) => (x.id === id ? { ...x, group: nextGroup } : x)));
+}
+
 export function updateCustomStickerUrl(
   id: string,
   url: string,
@@ -214,9 +260,11 @@ export function clearCustomStickers(): CustomStickerItem[] {
 }
 
 export function exportCustomStickersJson(): string {
-  const items = loadCustomStickers().map(({ name, url, localOnly }) => ({
+  const items = loadCustomStickers().map(({ name, url, group, sha256, localOnly }) => ({
     name,
     url,
+    ...(group && group !== DEFAULT_STICKER_GROUP ? { group } : {}),
+    ...(sha256 ? { sha256 } : {}),
     ...(localOnly ? { localOnly: true } : {}),
   }));
   return JSON.stringify(items, null, 2);
@@ -244,7 +292,13 @@ export function importCustomStickersJson(
 
   for (const entry of arr) {
     if (!entry || typeof entry !== 'object') continue;
-    const rec = entry as { name?: unknown; url?: unknown; localOnly?: unknown };
+    const rec = entry as {
+      name?: unknown;
+      url?: unknown;
+      group?: unknown;
+      sha256?: unknown;
+      localOnly?: unknown;
+    };
     const url = typeof rec.url === 'string' ? rec.url.trim() : '';
     if (!url || !isSafeStickerUrl(url, true) || seen.has(url)) continue;
     seen.add(url);
@@ -256,6 +310,8 @@ export function importCustomStickersJson(
           : inferNameFromUrl(url),
       url,
       addedAt: Date.now() - created.length,
+      group: normalizeGroupName(rec.group),
+      ...(typeof rec.sha256 === 'string' && rec.sha256 ? { sha256: rec.sha256 } : {}),
       localOnly: Boolean(rec.localOnly || url.startsWith('data:image/')),
     });
   }
@@ -265,8 +321,102 @@ export function importCustomStickersJson(
   return { added: created.length, items: next };
 }
 
-/* ── Local Image Upload / Debug Fallback ──────────────────────────────────── */
+/* ── Hashing, Animation-Safe Preprocessing & Direct NodeImage Upload ──────── */
 const MAX_LOCAL_GIF_BYTES = 720 * 1024;
+
+export async function computeBlobSha256(blob: Blob): Promise<string> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return '';
+    const buf = await blob.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    const bytes = new Uint8Array(digest);
+    let hex = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      hex += bytes[i].toString(16).padStart(2, '0');
+    }
+    return hex;
+  } catch {
+    return '';
+  }
+}
+
+async function isAnimatedWebp(blob: Blob): Promise<boolean> {
+  if (blob.type !== 'image/webp') return false;
+  try {
+    const header = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+    // Look for ASCII 'ANIM' or 'ANMF' chunk inside RIFF WEBP header
+    for (let i = 12; i + 4 <= header.length; i += 1) {
+      if (
+        header[i] === 0x41 &&
+        header[i + 1] === 0x4e &&
+        header[i + 2] === 0x49 &&
+        header[i + 3] === 0x4d
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    // assume animated if unreadable
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Optionally resizes very large static images (> 2MB) while ALWAYS keeping
+ * animated GIFs and animated WebPs 100% lossless and untouched.
+ */
+export async function prepareStickerFileForUpload(
+  file: File,
+  options?: { compressLargeStatic?: boolean; maxStaticBytes?: number; maxSide?: number }
+): Promise<File> {
+  if (!options?.compressLargeStatic) return file;
+  if (file.type === 'image/gif' || file.type === 'image/avif') return file;
+  if (file.type === 'image/webp' && (await isAnimatedWebp(file))) return file;
+
+  const maxBytes = options.maxStaticBytes ?? 2 * 1024 * 1024;
+  if (file.size <= maxBytes) return file;
+
+  const maxSide = options.maxSide ?? 512;
+  return new Promise<File>((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const outMime = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+            return;
+          }
+          const ext = outMime === 'image/jpeg' ? 'jpg' : 'webp';
+          const stem = file.name.replace(/\.[^.]+$/, '') || 'sticker';
+          resolve(new File([blob], `${stem}.${ext}`, { type: outMime }));
+        },
+        outMime,
+        0.9
+      );
+    };
+    img.src = objectUrl;
+  });
+}
 
 export function compressFileToLocalStickerDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -328,23 +478,58 @@ export async function addCustomStickerFromFile(
   settings: ThemeBaseSettings,
   options?: {
     customName?: string;
+    group?: string;
+    compressLargeStatic?: boolean;
     onSaveNodeImageKey?: (key: string) => void;
+    /** Defaults to false: local stickers upload directly to NodeImage instead of creating broken ns-local-sticker:// links. */
     allowLocalFallback?: boolean;
   }
-): Promise<{ item?: CustomStickerItem; uploaded: boolean; fallbackReason?: string }> {
+): Promise<{
+  item?: CustomStickerItem;
+  uploaded: boolean;
+  deduplicated?: boolean;
+  fallbackReason?: string;
+}> {
   const name = (options?.customName || '').trim() || cleanFileStem(file.name || '');
+  const uploadFile = await prepareStickerFileForUpload(file, {
+    compressLargeStatic: options?.compressLargeStatic,
+  });
+  const sha256 = await computeBlobSha256(uploadFile);
+
+  if (sha256) {
+    const existing = loadCustomStickers().find((x) => x.sha256 === sha256 && !x.localOnly);
+    if (existing) {
+      return { item: existing, uploaded: false, deduplicated: true };
+    }
+  }
 
   try {
-    const res = await uploadToNodeImage(file, settings, options?.onSaveNodeImageKey);
-    const { item } = addCustomSticker({ name, url: res.directUrl, localOnly: false });
+    const res = await uploadToNodeImage(uploadFile, settings, options?.onSaveNodeImageKey);
+    const { item } = addCustomSticker({
+      name,
+      url: res.directUrl,
+      group: options?.group,
+      sha256: sha256 || undefined,
+      mimeType: uploadFile.type || file.type || 'image/png',
+      size: uploadFile.size,
+      localOnly: false,
+    });
     return { item, uploaded: true };
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'NodeImage 上传失败';
     if (!options?.allowLocalFallback) {
       throw new Error(reason);
     }
-    const dataUrl = await compressFileToLocalStickerDataUrl(file);
-    const { item } = addCustomSticker({ name, url: dataUrl, localOnly: true });
+    const dataUrl = await compressFileToLocalStickerDataUrl(uploadFile);
+    const { item } = addCustomSticker({
+      name,
+      url: dataUrl,
+      group: options?.group,
+      sha256: sha256 || undefined,
+      mimeType: uploadFile.type || file.type || 'image/png',
+      size: uploadFile.size,
+      localOnly: true,
+    });
     return { item, uploaded: false, fallbackReason: reason };
   }
 }

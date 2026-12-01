@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AssetTab, MainViewKind, NsCategory, NsUser } from '@ns-shared/types/nodeseek';
 import { getAllNavCategoryOptions } from '@ns-shared/utils/categories';
 import { computeLevelInfo } from '@ns-shared/utils/level';
@@ -8,6 +8,7 @@ import {
   IconChevron,
   IconClose,
   IconCompass,
+  IconDrumstick,
   IconExternal,
   IconFlame,
   IconGift,
@@ -15,12 +16,14 @@ import {
   IconPin,
   IconPlus,
   IconSettings,
+  IconSparkle,
   IconUser,
   IconWallet,
 } from './Icons';
 
 export interface SessionSidebarProps {
   collapsed: boolean;
+  sessionsCollapsed: boolean;
   user: NsUser | null;
   extendedLevel: boolean;
   categories: NsCategory[];
@@ -28,6 +31,7 @@ export interface SessionSidebarProps {
   activeCategory: string;
   activePostId: number | null;
   sessions: ClaudeSessionItem[];
+  onToggleSessionsCollapsed: () => void;
   onNewPost: () => void;
   onSelectCategory: (key: string) => void;
   onSelectCommunity: (view: MainViewKind) => void;
@@ -44,6 +48,7 @@ export interface SessionSidebarProps {
 export function SessionSidebar(props: SessionSidebarProps) {
   const {
     collapsed,
+    sessionsCollapsed,
     user,
     extendedLevel,
     categories,
@@ -51,6 +56,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
     activeCategory,
     activePostId,
     sessions,
+    onToggleSessionsCollapsed,
     onNewPost,
     onSelectCategory,
     onSelectCommunity,
@@ -67,6 +73,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const [catsOpen, setCatsOpen] = useState(true);
   const [communityOpen, setCommunityOpen] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
+  const sessionsOpen = !sessionsCollapsed;
 
   const navOptions = getAllNavCategoryOptions(categories, user?.isAdmin);
   const boardCategories = navOptions.filter(
@@ -89,17 +96,22 @@ export function SessionSidebar(props: SessionSidebarProps) {
     }
   };
 
+  useEffect(() => cancelPrefetch, []);
+
   return (
     <aside className={`ns-claude-code-sidebar${collapsed ? ' is-collapsed' : ''}`} aria-label="会话与工作区侧栏">
-      <div className="ns-claude-code-sidebar-top">
-        <button type="button" className="ns-claude-code-new-session-btn" onClick={onNewPost}>
-          <span className="ns-claude-code-new-session-left">
-            <IconPlus size={15} />
-            <span>新讨论</span>
-          </span>
-          <span className="ns-claude-code-kbd">N</span>
-        </button>
-      </div>
+      <div className="ns-claude-code-sidebar-inner">
+        <div className="ns-claude-code-sidebar-top">
+          <button type="button" className="ns-claude-code-new-session-btn" onClick={onNewPost}>
+            <span className="ns-claude-code-new-session-left">
+              <span className="ns-claude-code-new-session-icon" aria-hidden="true">
+                <IconPlus size={13} />
+              </span>
+              <span>新讨论</span>
+            </span>
+            <span className="ns-claude-code-kbd">N</span>
+          </button>
+        </div>
 
       <div className="ns-claude-code-sidebar-scroll">
         {/* Workspace primary views */}
@@ -146,10 +158,21 @@ export function SessionSidebar(props: SessionSidebarProps) {
           </button>
         </div>
 
-        {/* Parallel Sessions Rail (Claude Code Desktop Core Metaphor) */}
+        {/* Parallel Sessions Rail (Claude Code Desktop Core Metaphor — Collapsible) */}
         <div className="ns-claude-code-side-group">
           <div className="ns-claude-code-side-heading">
-            <span>Sessions ({sessions.length})</span>
+            <button
+              type="button"
+              className="ns-claude-code-side-heading-btn"
+              aria-expanded={sessionsOpen}
+              onClick={onToggleSessionsCollapsed}
+            >
+              <IconChevron
+                size={12}
+                className={sessionsOpen ? undefined : 'ns-claude-code-chev-closed'}
+              />
+              <span>最近浏览 ({sessions.length})</span>
+            </button>
             {sessions.some((s) => !s.pinned) && (
               <button
                 type="button"
@@ -162,63 +185,64 @@ export function SessionSidebar(props: SessionSidebarProps) {
             )}
           </div>
 
-          {sessions.length === 0 ? (
-            <div className="ns-claude-code-sessions-empty">
-              点开任意帖子即会驻留于此，支持并行切换并自动保留滚动位置与草稿。
-            </div>
-          ) : (
-            sessions.map((s) => {
-              const isActive = activePostId === s.postId;
-              return (
-                <div
-                  key={s.postId}
-                  className={`ns-claude-code-session-item${isActive ? ' is-active' : ''}${s.pinned ? ' is-pinned' : ''}${s.hasDraft ? ' has-draft' : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  onMouseEnter={() => schedulePrefetch(s.postId)}
-                  onMouseLeave={cancelPrefetch}
-                  onClick={() => onOpenSession(s)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenSession(s);
-                    }
-                  }}
-                >
-                  <span className="ns-claude-code-session-dot" />
-                  <div className="ns-claude-code-session-body">
-                    <span className="ns-claude-code-session-title" title={s.title}>
-                      {s.title}
-                    </span>
-                    <span className="ns-claude-code-session-meta">
-                      <span>{s.categoryKey || 'post'}</span>
-                      <span>·</span>
-                      <span>{s.commentsCount}回</span>
-                      {s.hasDraft && <span className="ns-claude-code-session-draft-tag">草稿</span>}
-                    </span>
+          {sessionsOpen &&
+            (sessions.length === 0 ? (
+              <div className="ns-claude-code-sessions-empty">
+                点开任意帖子即会驻留于此，支持并行切换并自动保留滚动位置与草稿。
+              </div>
+            ) : (
+              sessions.map((s) => {
+                const isActive = activePostId === s.postId;
+                return (
+                  <div
+                    key={s.postId}
+                    className={`ns-claude-code-session-item${isActive ? ' is-active' : ''}${s.pinned ? ' is-pinned' : ''}${s.hasDraft ? ' has-draft' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    onMouseEnter={() => schedulePrefetch(s.postId)}
+                    onMouseLeave={cancelPrefetch}
+                    onClick={() => onOpenSession(s)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpenSession(s);
+                      }
+                    }}
+                  >
+                    <span className="ns-claude-code-session-dot" />
+                    <div className="ns-claude-code-session-body">
+                      <span className="ns-claude-code-session-title" title={s.title}>
+                        {s.title}
+                      </span>
+                      <span className="ns-claude-code-session-meta">
+                        <span>{s.categoryKey || 'post'}</span>
+                        <span>·</span>
+                        <span>{s.commentsCount}回</span>
+                        {s.hasDraft && <span className="ns-claude-code-session-draft-tag">草稿</span>}
+                      </span>
+                    </div>
+                    <div className="ns-claude-code-session-actions" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className={`ns-claude-code-session-act-btn${s.pinned ? ' is-pinned' : ''}`}
+                        title={s.pinned ? '取消钉选' : '钉选常驻'}
+                        onClick={() => onTogglePinSession(s.postId)}
+                      >
+                        <IconPin size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ns-claude-code-session-act-btn"
+                        title="归档移除"
+                        onClick={() => onArchiveSession(s.postId)}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="ns-claude-code-session-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      className={`ns-claude-code-session-act-btn${s.pinned ? ' is-pinned' : ''}`}
-                      title={s.pinned ? '取消钉选' : '钉选常驻'}
-                      onClick={() => onTogglePinSession(s.postId)}
-                    >
-                      <IconPin size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ns-claude-code-session-act-btn"
-                      title="归档移除"
-                      onClick={() => onArchiveSession(s.postId)}
-                    >
-                      <IconClose size={12} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            ))}
         </div>
 
         {/* Collapsible Categories */}
@@ -263,7 +287,10 @@ export function SessionSidebar(props: SessionSidebarProps) {
               className="ns-claude-code-side-heading-btn"
               onClick={() => setCommunityOpen((v) => !v)}
             >
-              <IconChevron size={12} />
+              <IconChevron
+                size={12}
+                className={communityOpen ? undefined : 'ns-claude-code-chev-closed'}
+              />
               <span>社区与工具</span>
             </button>
           </div>
@@ -337,7 +364,17 @@ export function SessionSidebar(props: SessionSidebarProps) {
             <span className="ns-claude-code-user-meta">
               <span className="ns-claude-code-user-name">{user.member_name}</span>
               <span className="ns-claude-code-user-sub">
-                Lv{userLv?.displayLevel ?? user.rank} · 🍗{user.coin} · ✦{user.stardust}
+                <span>Lv{userLv?.displayLevel ?? user.rank}</span>
+                <span>·</span>
+                <span className="ns-claude-code-inline-stat">
+                  <IconDrumstick size={11} />
+                  {user.coin}
+                </span>
+                <span>·</span>
+                <span className="ns-claude-code-inline-stat">
+                  <IconSparkle size={11} />
+                  {user.stardust}
+                </span>
               </span>
             </span>
           </button>
@@ -373,6 +410,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
             <IconSettings size={15} />
           </button>
         </div>
+      </div>
       </div>
     </aside>
   );

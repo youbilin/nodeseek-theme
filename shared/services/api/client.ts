@@ -105,6 +105,22 @@ let totalCacheBytes = 0;
 const htmlCache = new Map<string, CacheEntry<unknown>>();
 const inflightMap = new Map<string, Promise<unknown>>();
 
+// Free expired cached HTML/post payloads when a tab goes into the background
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && htmlCache.size > 0) {
+      pruneExpiredCache();
+      if (lowMemoryCacheMode) {
+        while (htmlCache.size > Math.floor(LOW_MEM_MAX_CACHE_ENTRIES / 2)) {
+          const oldest = htmlCache.keys().next().value;
+          if (oldest === undefined) break;
+          deleteCacheKey(oldest);
+        }
+      }
+    }
+  });
+}
+
 function estimateValueBytes(value: unknown): number {
   if (!value || typeof value !== 'object') return 256;
   const obj = value as Record<string, unknown>;

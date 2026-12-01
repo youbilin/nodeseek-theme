@@ -33,14 +33,18 @@ import { VoteCard } from './VoteCard';
 import {
   IconArrowLeft,
   IconBookmark,
+  IconClaudeStarburst,
   IconCode,
   IconCopy,
   IconDownload,
+  IconDrumstick,
   IconEdit,
   IconExternal,
   IconPin,
   IconRefresh,
   IconTerminal,
+  IconThumbDown,
+  IconThumbUp,
 } from './Icons';
 
 export interface ThreadCanvasProps {
@@ -107,9 +111,21 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
   const [onlyOp, setOnlyOp] = useState(false);
   const [collapseReportsInline, setCollapseReportsInline] = useState(artifactCollapseDefault);
   const [collected, setCollected] = useState(Boolean(post?.collected));
+  const [showBackTop, setShowBackTop] = useState(false);
   const [replyContext, setReplyContext] = useState<ReplyContextTarget | null>(null);
   const [localReactions, setLocalReactions] = useState<
-    Record<number, { upvoted?: boolean; upvoteCount?: number; liked?: boolean; likeCount?: number; disliked?: boolean; pined?: boolean }>
+    Record<
+      number,
+      {
+        upvoted?: boolean;
+        upvoteCount?: number;
+        liked?: boolean;
+        likeCount?: number;
+        disliked?: boolean;
+        dislikeCount?: number;
+        pined?: boolean;
+      }
+    >
   >({});
 
   useEffect(() => {
@@ -137,12 +153,14 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
     });
   }, [post?.postId, targetFloor, savedScrollTop]);
 
-  // Zero-VDOM GPU reading progress bar + volatile scroll memory
+  // Zero-VDOM GPU reading progress bar + volatile scroll memory + floating back-to-top pill
   useScrollTick(
     () => {
       const scroller = scrollerRef.current;
       if (!scroller || !post?.postId) return;
       onSaveScroll(post.postId, scroller.scrollTop);
+      const nextShowTop = scroller.scrollTop > 480;
+      setShowBackTop((prev) => (prev === nextShowTop ? prev : nextShowTop));
       const maxScroll = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
       const ratio = Math.max(0, Math.min(1, scroller.scrollTop / maxScroll));
       if (progressRef.current) {
@@ -223,17 +241,37 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
     if (!user) return onToast('请先登录', 'error');
     const cur = localReactions[c.commentId];
     if (cur?.upvoted ?? c.upvoted) return;
+    const prevUpvoted = cur?.upvoted;
+    const prevCount = cur?.upvoteCount;
     setLocalReactions((prev) => ({
       ...prev,
-      [c.commentId]: { ...prev[c.commentId], upvoted: true, upvoteCount: (cur?.upvoteCount ?? c.upvoteCount) + 1 },
+      [c.commentId]: {
+        ...prev[c.commentId],
+        upvoted: true,
+        upvoteCount: (cur?.upvoteCount ?? c.upvoteCount) + 1,
+      },
     }));
     const res = await apiUpvote(c.commentId).catch(() => ({ success: false, message: '请求失败' }));
-    if (res.success) onToast('点赞已送出', 'success');
-    else onToast(res.message || '点赞失败', 'error');
+    if (res.success) {
+      onToast('点赞成功（已赠送星辰）', 'success');
+    } else {
+      setLocalReactions((prev) => ({
+        ...prev,
+        [c.commentId]: {
+          ...prev[c.commentId],
+          upvoted: prevUpvoted ?? false,
+          upvoteCount: prevCount ?? c.upvoteCount,
+        },
+      }));
+      onToast(res.message || '点赞失败', 'error');
+    }
   };
 
   const handleLike = async (c: NsCommentItem, type: 'like' | 'dislike') => {
     if (!user) return onToast('请先登录', 'error');
+    const cur = localReactions[c.commentId];
+    if (type === 'like' && (cur?.liked ?? c.liked)) return;
+    if (type === 'dislike' && (cur?.disliked ?? c.disliked)) return;
     const res = await apiLikeOrDislike(c.commentId, type).catch(() => ({ success: false, message: '请求失败' }));
     if (res.success) {
       setLocalReactions((prev) => ({
@@ -242,10 +280,10 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
           ...prev[c.commentId],
           ...(type === 'like'
             ? { liked: true, likeCount: (prev[c.commentId]?.likeCount ?? c.likeCount) + 1 }
-            : { disliked: true }),
+            : { disliked: true, dislikeCount: (prev[c.commentId]?.dislikeCount ?? c.dislikeCount) + 1 }),
         },
       }));
-      onToast(type === 'like' ? '已投喂鸡腿' : '已表达反对', 'success');
+      onToast(type === 'like' ? '投喂鸡腿成功' : '已表达反对', 'success');
     } else {
       onToast(res.message || '操作失败', 'error');
     }
@@ -283,8 +321,23 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
 
   if (loading && !post) {
     return (
-      <div className="ns-claude-code-state">
-        <div className="ns-claude-code-state-title">正在打开会话…</div>
+      <div className="ns-claude-code-thread-body" aria-busy="true">
+        <div className="ns-claude-code-loading-banner">
+          <IconClaudeStarburst size={20} className="ns-claude-code-spark-busy" />
+          <span>正在打开会话…</span>
+        </div>
+        <div className="ns-claude-code-skel-stack">
+          <div className="ns-claude-code-skel-row">
+            <div className="ns-claude-code-skel-bar" style={{ width: '68%', height: '20px' }} />
+            <div className="ns-claude-code-skel-bar" style={{ width: '40%', height: '11px' }} />
+            <div className="ns-claude-code-skel-bar" style={{ width: '94%', height: '13px', marginTop: '6px' }} />
+            <div className="ns-claude-code-skel-bar" style={{ width: '82%', height: '13px' }} />
+          </div>
+          <div className="ns-claude-code-skel-row">
+            <div className="ns-claude-code-skel-bar" style={{ width: '32%', height: '12px' }} />
+            <div className="ns-claude-code-skel-bar" style={{ width: '88%', height: '13px' }} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -524,17 +577,30 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
               <div className="ns-claude-code-floor-actions">
                 <button
                   type="button"
+                  title="点赞（赠送星辰）"
                   className={`ns-claude-code-react-btn${(localReactions[opComment.commentId]?.upvoted ?? opComment.upvoted) ? ' is-on' : ''}`}
                   onClick={() => void handleUpvote(opComment)}
                 >
-                  ✦ {localReactions[opComment.commentId]?.upvoteCount ?? opComment.upvoteCount}
+                  <IconThumbUp size={13} />
+                  <span>{localReactions[opComment.commentId]?.upvoteCount ?? opComment.upvoteCount}</span>
                 </button>
                 <button
                   type="button"
-                  className={`ns-claude-code-react-btn${(localReactions[opComment.commentId]?.liked ?? opComment.liked) ? ' is-on' : ''}`}
+                  title="投喂鸡腿"
+                  className={`ns-claude-code-react-btn${(localReactions[opComment.commentId]?.liked ?? opComment.liked) ? ' is-amber' : ''}`}
                   onClick={() => void handleLike(opComment, 'like')}
                 >
-                  🍗 {localReactions[opComment.commentId]?.likeCount ?? opComment.likeCount}
+                  <IconDrumstick size={13} />
+                  <span>{localReactions[opComment.commentId]?.likeCount ?? opComment.likeCount}</span>
+                </button>
+                <button
+                  type="button"
+                  title="反对"
+                  className={`ns-claude-code-react-btn${(localReactions[opComment.commentId]?.disliked ?? opComment.disliked) ? ' is-danger' : ''}`}
+                  onClick={() => void handleLike(opComment, 'dislike')}
+                >
+                  <IconThumbDown size={13} />
+                  <span>{localReactions[opComment.commentId]?.dislikeCount ?? opComment.dislikeCount}</span>
                 </button>
                 <button
                   type="button"
@@ -610,17 +676,30 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                 <div className="ns-claude-code-floor-actions">
                   <button
                     type="button"
+                    title="点赞（赠送星辰）"
                     className={`ns-claude-code-react-btn${(rx?.upvoted ?? c.upvoted) ? ' is-on' : ''}`}
                     onClick={() => void handleUpvote(c)}
                   >
-                    ✦ {rx?.upvoteCount ?? c.upvoteCount}
+                    <IconThumbUp size={13} />
+                    <span>{rx?.upvoteCount ?? c.upvoteCount}</span>
                   </button>
                   <button
                     type="button"
-                    className={`ns-claude-code-react-btn${(rx?.liked ?? c.liked) ? ' is-on' : ''}`}
+                    title="投喂鸡腿"
+                    className={`ns-claude-code-react-btn${(rx?.liked ?? c.liked) ? ' is-amber' : ''}`}
                     onClick={() => void handleLike(c, 'like')}
                   >
-                    🍗 {rx?.likeCount ?? c.likeCount}
+                    <IconDrumstick size={13} />
+                    <span>{rx?.likeCount ?? c.likeCount}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="反对"
+                    className={`ns-claude-code-react-btn${(rx?.disliked ?? c.disliked) ? ' is-danger' : ''}`}
+                    onClick={() => void handleLike(c, 'dislike')}
+                  >
+                    <IconThumbDown size={13} />
+                    <span>{rx?.dislikeCount ?? c.dislikeCount}</span>
                   </button>
                   <button
                     type="button"
@@ -701,6 +780,17 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
           )}
         </article>
       </div>
+
+      {/* Floating Scroll-to-Top Warm Glass Pill */}
+      <button
+        type="button"
+        className={`ns-claude-code-top-pill${showBackTop ? ' is-visible' : ''}`}
+        title="回到主帖顶部"
+        aria-label="回到主帖顶部"
+        onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+      >
+        ↑ 顶部
+      </button>
 
       {/* Floating Capsule Composer */}
       <SessionComposer

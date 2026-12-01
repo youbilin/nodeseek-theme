@@ -112,12 +112,18 @@ export function InspectorPane(props: InspectorPaneProps) {
     requestAnimationFrame(() => applyReportAnsiSizing(el, settings.reportRenderSize));
   }, [open, tab, activeTabItem, settings.reportRenderSize, onToast]);
 
-  // Load Side Peek user profile & active sub-tab
+  // Load Side Peek user profile & reset stale tabs when switching target user
   useEffect(() => {
     if (!open || tab !== 'peek' || !peekUid) return;
     let active = true;
     const warm = peekCachedUserInfo(peekUid);
     setProfile(warm);
+    setDiscussions([]);
+    setUserComments([]);
+    setCollections([]);
+    if (!currentUser || peekUid !== currentUser.member_id) {
+      setSpaceTab((prev) => (prev === 'collections' ? 'discussions' : prev));
+    }
     setSpaceLoading(!warm);
     void apiUserInfo(peekUid)
       .then((info) => {
@@ -129,7 +135,7 @@ export function InspectorPane(props: InspectorPaneProps) {
     return () => {
       active = false;
     };
-  }, [open, tab, peekUid]);
+  }, [open, tab, peekUid, currentUser?.member_id]);
 
   useEffect(() => {
     if (!open || tab !== 'peek' || !peekUid) return;
@@ -182,7 +188,8 @@ export function InspectorPane(props: InspectorPaneProps) {
 
   return (
     <aside className={`ns-claude-code-inspector${open ? '' : ' is-closed'}`} aria-label="右侧 Artifact 与上下文面板">
-      <div className="ns-claude-code-inspector-head">
+      <div className="ns-claude-code-inspector-inner">
+        <div className="ns-claude-code-inspector-head">
         <div className="ns-claude-code-inspector-tabs">
           <button
             type="button"
@@ -620,6 +627,7 @@ export function InspectorPane(props: InspectorPaneProps) {
             )}
           </>
         )}
+      </div>
       </div>
     </aside>
   );

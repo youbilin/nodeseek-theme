@@ -72,18 +72,20 @@ export function StickerSettingsSection({
     if (imgs.length === 0 || uploading) return;
     setUploading(true);
     try {
-      const res = await addFromFiles(imgs, { allowLocalFallback: true });
-      if (res.uploadedCount > 0 && res.localCount === 0) {
-        onToast?.(`已上传 ${res.uploadedCount} 个自定义表情至 NodeImage`, 'success');
-      } else if (res.localCount > 0) {
+      const res = await addFromFiles(imgs, { allowLocalFallback: false });
+      if (res.uploadedCount > 0 && res.errors.length === 0) {
+        const dedupSuffix =
+          res.deduplicatedCount > 0 ? `（跳过 ${res.deduplicatedCount} 张重复）` : '';
+        onToast?.(`已直传 ${res.uploadedCount} 个自定义表情至 NodeImage${dedupSuffix}`, 'success');
+      } else if (res.deduplicatedCount > 0 && res.uploadedCount === 0 && res.errors.length === 0) {
+        onToast?.(`检测到 ${res.deduplicatedCount} 张相同表情已存在，已自动去重`, 'default');
+      } else if (res.uploadedCount > 0 && res.errors.length > 0) {
         onToast?.(
-          res.uploadedCount > 0
-            ? `已上传 ${res.uploadedCount} 个至图床，${res.localCount} 个已本地保存`
-            : `已添加 ${res.localCount} 个本地调试表情（可点击 ↑ 上传图床）`,
+          `成功上传 ${res.uploadedCount} 个，失败 ${res.errors.length} 个：${res.errors[0]}`,
           'warning'
         );
       } else if (res.errors.length > 0) {
-        onToast?.(res.errors[0], 'error');
+        onToast?.(`上传 NodeImage 失败：${res.errors[0]}`, 'error');
       }
     } finally {
       setUploading(false);
@@ -122,7 +124,7 @@ export function StickerSettingsSection({
       {/* 1. Theme Official Sticker Pack Checkboxes */}
       <div>
         <div class="ns-spk-hint" style={{ marginBottom: '6px' }}>
-          勾选需要在当前主题表情面板中显示的官方主题表情组：
+          勾选需要在当前主题表情面板中显示的内置表情包：
         </div>
         <div class="ns-spk-pack-list">
           {allThemeGroups.map((group) => {
@@ -160,7 +162,7 @@ export function StickerSettingsSection({
                   type="checkbox"
                   class="ns-spk-checkbox"
                   checked={checked}
-                  aria-label={`显示官方主题表情组 ${group.name}`}
+                  aria-label={`显示内置表情包 ${group.name}`}
                   onChange={() => toggleGroup(group.id)}
                 />
               </label>

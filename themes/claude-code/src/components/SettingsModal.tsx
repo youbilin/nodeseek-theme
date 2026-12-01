@@ -30,7 +30,7 @@ const LOGO_PRESETS: Array<{ mode: ClaudeLogoMode; label: string }> = [
   { mode: 'claude-code', label: 'Claude Code（默认）' },
   { mode: 'claude-spark', label: 'Claude 星芒' },
   { mode: 'terminal', label: '终端 Prompt' },
-  { mode: 'minimal-ns', label: '极简 NS' },
+  { mode: 'minimal-ns', label: '极简原版 Logo' },
   { mode: 'custom-text', label: '自定义文字/Emoji' },
   { mode: 'custom-url', label: '自定义图片' },
 ];

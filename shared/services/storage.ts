@@ -257,6 +257,31 @@ export function saveSettings(next: AppleUiSettings): void {
   gmSet(kSettings(), next);
 }
 
+/**
+ * Window event dispatched by host integrations (e.g., Chrome Extension Side Panel
+ * or cross-tab storage sync) when persisted settings change outside React state.
+ */
+export const EXTERNAL_SETTINGS_SYNC_EVENT = 'ns-ext:settings-sync';
+
+/**
+ * Subscribes a theme's root `App` to external settings updates so changes made
+ * in an extension Side Panel or another tab take effect immediately (0ms, zero reload).
+ */
+export function subscribeExternalSettings(cb: (next: AppleUiSettings) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onSync = () => {
+    try {
+      cb(loadSettings());
+    } catch {
+      // ignore if namespace is not yet initialized
+    }
+  };
+  window.addEventListener(EXTERNAL_SETTINGS_SYNC_EVENT, onSync);
+  return () => {
+    window.removeEventListener(EXTERNAL_SETTINGS_SYNC_EVENT, onSync);
+  };
+}
+
 export interface ReadRecord {
   comments: number;
   ts: number;

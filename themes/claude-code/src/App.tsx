@@ -23,6 +23,7 @@ import {
   loadReadMap,
   loadSettings,
   saveSettings,
+  subscribeExternalSettings,
   type ReadRecord,
 } from '@ns-shared/services/storage';
 import { seedFromCurrentUser } from '@ns-shared/services/user-badges';
@@ -127,6 +128,14 @@ export function App({ runtime }: AppProps) {
     });
   }, []);
 
+  useEffect(() => subscribeExternalSettings((fresh) => setSettings(fresh)), []);
+
+  useEffect(() => {
+    const onClaudePrefsSync = () => setPrefs(loadClaudePrefs());
+    window.addEventListener('ns-ext:claude-prefs-sync', onClaudePrefsSync);
+    return () => window.removeEventListener('ns-ext:claude-prefs-sync', onClaudePrefsSync);
+  }, []);
+
   const updatePrefs = useCallback((patch: Partial<ClaudePrefs>) => {
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
@@ -186,9 +195,13 @@ export function App({ runtime }: AppProps) {
     onToast: pushToast,
   });
 
-  // Config hydration fallback + fresh config sync
+  // Seed current user badge whenever account stats update
   useEffect(() => {
     if (user) seedFromCurrentUser(user);
+  }, [user]);
+
+  // Config hydration fallback + fresh config sync (subscribed once)
+  useEffect(() => {
     const unsub = subscribeFreshConfig((fresh) => {
       if (fresh.user) {
         setUser(fresh.user);
@@ -197,7 +210,7 @@ export function App({ runtime }: AppProps) {
       }
       if (fresh.allCategory && fresh.allCategory.length > 0) setCategories(fresh.allCategory);
     });
-    if (!user && !isNativePage) {
+    if (!cfg.user && !isNativePage) {
       void fetchRuntimePageConfigFallback().then((fb) => {
         if (fb?.user) {
           setUser(fb.user);
@@ -208,7 +221,7 @@ export function App({ runtime }: AppProps) {
       });
     }
     return unsub;
-  }, [isNativePage, syncFromConfig, user]);
+  }, [cfg.user, isNativePage, syncFromConfig]);
 
   useEffect(() => {
     if (!user || isNativePage) return;
@@ -502,6 +515,7 @@ export function App({ runtime }: AppProps) {
       data-editorial-serif={prefs.editorialSerif ? '1' : '0'}
       data-compact={prefs.compactList ? '1' : '0'}
       data-font-size={prefs.fontSize}
+      data-low-memory={settings.lowMemoryMode ? '1' : '0'}
     >
       <TitleBar
         logo={prefs.logo}
@@ -537,6 +551,7 @@ export function App({ runtime }: AppProps) {
 
         <SessionSidebar
           collapsed={paneLayout.sidebarCollapsed}
+          sessionsCollapsed={prefs.sessionsCollapsed}
           user={user}
           extendedLevel={settings.extendedLevelEnabled}
           categories={categories}
@@ -544,6 +559,9 @@ export function App({ runtime }: AppProps) {
           activeCategory={feed.category}
           activePostId={mode === 'session' ? reader.postId : null}
           sessions={sessionStore.sessions}
+          onToggleSessionsCollapsed={() =>
+            updatePrefs({ sessionsCollapsed: !prefs.sessionsCollapsed })
+          }
           onNewPost={() => {
             setEditPostPayload(null);
             setNewPostOpen(true);
@@ -777,6 +795,7 @@ export function App({ runtime }: AppProps) {
         open={Boolean(assetsTab)}
         initialTab={assetsTab || 'progress'}
         user={user}
+        extendedLevel={settings.extendedLevelEnabled}
         onUpdateUser={updateUser}
         onPeekUser={handlePeekUser}
         onClose={() => setAssetsTab(null)}

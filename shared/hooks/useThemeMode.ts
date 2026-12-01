@@ -21,6 +21,11 @@ export function useThemeMode({
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
   const [resolved, setResolved] = useState<'light' | 'dark'>(() => resolveTheme(initialMode));
 
+  // Keep internal mode aligned when `initialMode` changes externally (e.g. SettingsModal or Side Panel sync)
+  useEffect(() => {
+    setModeState((prev) => (prev === initialMode ? prev : initialMode));
+  }, [initialMode]);
+
   const setMode = useCallback(
     (next: ThemeMode) => {
       setModeState(next);

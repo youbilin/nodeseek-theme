@@ -24,6 +24,7 @@ export interface ClaudePrefs {
   artifactCollapseDefault: boolean;
   fontSize: 'sm' | 'md' | 'lg';
   sidebarCollapsed: boolean;
+  sessionsCollapsed: boolean;
   sidebarWidth: number;
   inspectorWidth: number;
 }
@@ -58,6 +59,7 @@ export const DEFAULT_CLAUDE_PREFS: ClaudePrefs = {
   artifactCollapseDefault: true,
   fontSize: 'md',
   sidebarCollapsed: false,
+  sessionsCollapsed: false,
   sidebarWidth: 256,
   inspectorWidth: 460,
 };
@@ -111,6 +113,7 @@ export function loadClaudePrefs(): ClaudePrefs {
     artifactCollapseDefault: raw.artifactCollapseDefault !== false,
     fontSize,
     sidebarCollapsed: Boolean(raw.sidebarCollapsed),
+    sessionsCollapsed: Boolean(raw.sessionsCollapsed),
     sidebarWidth: clampNum(raw.sidebarWidth, 210, 340, DEFAULT_CLAUDE_PREFS.sidebarWidth),
     inspectorWidth: clampNum(raw.inspectorWidth, 340, 720, DEFAULT_CLAUDE_PREFS.inspectorWidth),
   };

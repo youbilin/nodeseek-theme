@@ -1,6 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ClaudeLogoConfig } from '../services/preferences';
 import { IconClaudeCodeMark, IconClaudeStarburst, IconTerminal } from './Icons';
+
+const OFFICIAL_NODESEEK_LOGO_URL = '/static/image/favicon/android-chrome-192x192.png';
 
 export interface BrandLogoProps {
   config: ClaudeLogoConfig;
@@ -12,11 +14,15 @@ export interface BrandLogoProps {
 /**
  * Customizable Brand Logo for NodeSeek Claude Code.
  * Defaults to the Claude Code Desktop terracotta starburst emblem,
- * and supports built-in presets, custom image URL / uploaded data URL,
- * or custom emoji/monogram badge.
+ * and supports built-in presets (including the official NodeSeek logo),
+ * custom image URL / uploaded data URL, or custom emoji/monogram badge.
  */
 export function BrandLogo({ config, size = 24, showWordmark = true, busy = false }: BrandLogoProps) {
   const [imgErr, setImgErr] = useState(false);
+
+  useEffect(() => {
+    setImgErr(false);
+  }, [config.mode, config.customUrl]);
 
   const renderMark = () => {
     if (config.mode === 'custom-url' && config.customUrl && !imgErr) {
@@ -76,6 +82,21 @@ export function BrandLogo({ config, size = 24, showWordmark = true, busy = false
     }
 
     if (config.mode === 'minimal-ns') {
+      if (!imgErr) {
+        return (
+          <span
+            className="ns-claude-code-logo-mark is-native-ns"
+            style={{ width: size, height: size }}
+          >
+            <img
+              src={OFFICIAL_NODESEEK_LOGO_URL}
+              alt={config.brandTitle || 'NodeSeek'}
+              className="ns-claude-code-logo-img"
+              onError={() => setImgErr(true)}
+            />
+          </span>
+        );
+      }
       return (
         <span
           className="ns-claude-code-logo-mark"

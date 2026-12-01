@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { NsUnreadCounts, NsUser } from '@ns-shared/types/nodeseek';
 import { hasCheckedInToday, subscribeCheckinStatus } from '@ns-shared/services/storage';
 import type { ClaudeLogoConfig } from '../services/preferences';
@@ -66,11 +66,37 @@ export function TitleBar(props: TitleBarProps) {
   } = props;
 
   const [checkedIn, setCheckedIn] = useState(() => hasCheckedInToday(user?.member_id));
+  const switchRef = useRef<HTMLElement>(null);
+  const btnRefs = useRef<Record<WorkspaceMode, HTMLButtonElement | null>>({
+    feed: null,
+    session: null,
+    inbox: null,
+  });
+  const [thumbStyle, setThumbStyle] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
 
   useEffect(() => {
     setCheckedIn(hasCheckedInToday(user?.member_id));
     return subscribeCheckinStatus(() => setCheckedIn(hasCheckedInToday(user?.member_id)));
   }, [user?.member_id]);
+
+  // Measure active segmented pill for buttery spring-sliding indicator
+  useLayoutEffect(() => {
+    const updateThumb = () => {
+      const btn = btnRefs.current[mode];
+      if (!btn) return;
+      setThumbStyle({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+    };
+    updateThumb();
+    const el = switchRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateThumb);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode, unreadCounts.all]);
 
   return (
     <header className="ns-claude-code-titlebar">
@@ -116,9 +142,22 @@ export function TitleBar(props: TitleBarProps) {
         </button>
       </div>
 
-      {/* Centered Claude Desktop Segmented Mode Switcher */}
-      <nav className="ns-claude-code-mode-switch" aria-label="工作模式">
+      {/* Centered Claude Desktop Segmented Mode Switcher with Spring-Sliding Thumb */}
+      <nav ref={switchRef} className="ns-claude-code-mode-switch" aria-label="工作模式">
+        {thumbStyle.ready && (
+          <span
+            className="ns-claude-code-mode-thumb"
+            aria-hidden="true"
+            style={{
+              width: `${thumbStyle.width}px`,
+              transform: `translate3d(${thumbStyle.left}px, 0, 0)`,
+            }}
+          />
+        )}
         <button
+          ref={(el) => {
+            btnRefs.current.feed = el;
+          }}
           type="button"
           className={`ns-claude-code-mode-btn${mode === 'feed' ? ' is-active' : ''}`}
           onClick={() => onSwitchMode('feed')}
@@ -127,6 +166,9 @@ export function TitleBar(props: TitleBarProps) {
           <span>广场</span>
         </button>
         <button
+          ref={(el) => {
+            btnRefs.current.session = el;
+          }}
           type="button"
           className={`ns-claude-code-mode-btn${mode === 'session' ? ' is-active' : ''}`}
           disabled={!hasActiveSession && mode !== 'session'}
@@ -137,6 +179,9 @@ export function TitleBar(props: TitleBarProps) {
           <span>会话</span>
         </button>
         <button
+          ref={(el) => {
+            btnRefs.current.inbox = el;
+          }}
           type="button"
           className={`ns-claude-code-mode-btn${mode === 'inbox' ? ' is-active' : ''}`}
           onClick={() => onSwitchMode('inbox')}

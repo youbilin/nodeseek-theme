@@ -58,14 +58,31 @@ export function SessionComposer(props: SessionComposerProps) {
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{ key: string; val: string } | null>(null);
 
-  // Sync draft when switching sessions
+  const flushPendingDraft = () => {
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    if (pendingDraftRef.current) {
+      const { key, val } = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      saveDraft(key, val);
+    }
+  };
+
+  // Sync draft when switching sessions (flushing any pending write for the previous post first)
   useEffect(() => {
+    flushPendingDraft();
     const saved = loadDraft(`reply:${postId}`);
     setText(saved);
     setPreview(false);
     setStickerOpen(false);
   }, [postId]);
+
+  useEffect(() => flushPendingDraft, []);
 
   // Apply quote-reply or edit-comment context
   useEffect(() => {
@@ -82,8 +99,17 @@ export function SessionComposer(props: SessionComposerProps) {
   const updateText = (val: string) => {
     setText(val);
     if (contextTarget?.mode !== 'edit') {
-      saveDraft(draftKey, val);
       onDraftStateChange(postId, Boolean(val.trim()));
+      pendingDraftRef.current = { key: draftKey, val };
+      if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = window.setTimeout(() => {
+        draftTimerRef.current = null;
+        if (pendingDraftRef.current) {
+          const { key, val: latest } = pendingDraftRef.current;
+          pendingDraftRef.current = null;
+          saveDraft(key, latest);
+        }
+      }, 350);
     }
   };
 
@@ -139,6 +165,11 @@ export function SessionComposer(props: SessionComposerProps) {
 
       if (res.success) {
         if (contextTarget?.mode !== 'edit') {
+          if (draftTimerRef.current !== null) {
+            window.clearTimeout(draftTimerRef.current);
+            draftTimerRef.current = null;
+          }
+          pendingDraftRef.current = null;
           clearDraft(draftKey);
           onDraftStateChange(postId, false);
         }
@@ -277,15 +308,23 @@ export function SessionComposer(props: SessionComposerProps) {
             )}
           </div>
 
-          <button
-            type="button"
-            className="ns-claude-code-send-btn"
-            disabled={!loggedIn || locked || sending || !text.trim()}
-            onClick={() => void handleSubmit()}
-          >
-            <span>{sending ? '发送中' : contextTarget?.mode === 'edit' ? '保存' : '发送'}</span>
-            <IconSend size={13} />
-          </button>
+          <div className="ns-claude-code-composer-submit">
+            {loggedIn && !locked && (
+              <span className="ns-claude-code-composer-hint">
+                {contextTarget?.mode === 'edit' ? '保存修改 · ⌘↵' : '⌘↵'}
+              </span>
+            )}
+            <button
+              type="button"
+              className="ns-claude-code-send-btn"
+              title={sending ? '发送中…' : contextTarget?.mode === 'edit' ? '保存修改 (⌘↵)' : '发送回复 (⌘↵)'}
+              aria-label={contextTarget?.mode === 'edit' ? '保存修改' : '发送回复'}
+              disabled={!loggedIn || locked || sending || !text.trim()}
+              onClick={() => void handleSubmit()}
+            >
+              <IconSend size={14} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

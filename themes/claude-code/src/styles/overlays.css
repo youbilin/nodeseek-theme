@@ -9,11 +9,18 @@
   inset: 0;
   z-index: 2147483050;
   background: var(--cc-scrim);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
-  animation: ns-claude-code-fade-in 140ms var(--cc-ease);
+  animation: ns-claude-code-fade-in 160ms var(--cc-ease);
+}
+
+#ns-claude-code-root[data-low-memory="1"] .ns-claude-code-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .ns-claude-code-modal {
@@ -24,9 +31,10 @@
   background: var(--cc-surface);
   border: 1px solid var(--cc-border-strong);
   border-radius: 18px;
-  box-shadow: var(--cc-shadow-popover);
+  box-shadow: var(--cc-shadow-popover), var(--cc-card-highlight);
   overflow: hidden;
   color: var(--cc-ink);
+  animation: ns-claude-code-modal-in 210ms var(--cc-spring);
 }
 
 .ns-claude-code-modal.is-wide {
@@ -41,6 +49,7 @@
 }
 
 .ns-claude-code-modal-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -64,6 +73,7 @@
 }
 
 .ns-claude-code-modal-foot {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -175,12 +185,20 @@
 
 /* ── Settings & Custom Logo Studio ──────────────────────────────────────── */
 .ns-claude-code-settings-tabs {
+  flex: 0 0 auto;
   display: flex;
-  gap: 4px;
-  padding: 8px 16px;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
   border-bottom: 1px solid var(--cc-border);
   background: var(--cc-surface);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ns-claude-code-settings-tabs .ns-claude-code-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .ns-claude-code-setting-row {
@@ -516,23 +534,206 @@
 }
 
 /* ── Side Peek Space Card & Assets Stats ────────────────────────────────── */
+.ns-claude-code-assets-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ns-claude-code-assets-card {
+  padding: 14px 16px;
+  border-radius: 13px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-canvas);
+}
+
+.ns-claude-code-assets-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ns-claude-code-assets-user {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.ns-claude-code-assets-balances {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-family: var(--cc-font-mono);
+  color: var(--cc-ink-2);
+}
+
+.ns-claude-code-assets-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ns-claude-code-level-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.ns-claude-code-level-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--cc-ink-2);
+  margin-bottom: 7px;
+}
+
+.ns-claude-code-mono {
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-claude-code-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cc-surface-2);
+  overflow: hidden;
+}
+
+.ns-claude-code-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cc-accent);
+  transition: width 260ms var(--cc-ease);
+}
+
+.ns-claude-code-progress-fill.is-ext {
+  background: linear-gradient(90deg, var(--cc-accent), var(--cc-amber));
+}
+
+.ns-claude-code-level-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+  font-size: 12px;
+  font-family: var(--cc-font-mono);
+  color: var(--cc-ink-3);
+}
+
+.ns-claude-code-milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 7px;
+}
+
+.ns-claude-code-milestone {
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-claude-code-milestone.is-reached {
+  border-color: rgba(46, 125, 91, 0.25);
+  background: var(--cc-sage-soft);
+}
+
+.ns-claude-code-milestone.is-current {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  box-shadow: 0 0 0 1px var(--cc-accent-ring);
+}
+
+.ns-claude-code-milestone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-milestone-ext {
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--cc-amber-soft);
+  color: var(--cc-amber);
+}
+
+.ns-claude-code-milestone-coin {
+  font-size: 11.5px;
+  color: var(--cc-ink-2);
+  margin-top: 2px;
+}
+
+.ns-claude-code-milestone-status {
+  font-size: 10.5px;
+  color: var(--cc-ink-3);
+  margin-top: 2px;
+}
+
+.ns-claude-code-milestone.is-current .ns-claude-code-milestone-status {
+  color: var(--cc-accent);
+  font-weight: 600;
+}
+
+.ns-claude-code-transfer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ns-claude-code-transfer-bar .ns-claude-code-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ns-claude-code-transfer-bar .ns-claude-code-transfer-qty {
+  flex: 0 0 96px;
+}
+
+.ns-claude-code-table-card {
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+  background: var(--cc-canvas);
+  overflow: hidden;
+}
+
 .ns-claude-code-stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 12px 0;
 }
 
 .ns-claude-code-stat-box {
-  padding: 10px;
+  padding: 10px 8px;
   border-radius: 10px;
   border: 1px solid var(--cc-border);
   background: var(--cc-canvas);
   text-align: center;
+  min-width: 0;
 }
 
 .ns-claude-code-stat-val {
   font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
   font-weight: 700;
   color: var(--cc-ink);
@@ -548,10 +749,53 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 12px;
+  padding: 10px 13px;
   border-bottom: 1px solid var(--cc-border);
   font-size: 13px;
+}
+
+.ns-claude-code-table-row:last-child {
+  border-bottom: none;
+}
+
+.ns-claude-code-table-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ns-claude-code-table-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cc-ink);
+  word-break: break-word;
+}
+
+.ns-claude-code-table-sub {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  color: var(--cc-ink-3);
+  margin-top: 2px;
+}
+
+.ns-claude-code-table-right {
+  text-align: right;
+  flex-shrink: 0;
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-claude-code-table-amount {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ns-claude-code-table-amount.is-pos {
+  color: var(--cc-sage);
+}
+
+.ns-claude-code-table-amount.is-neg {
+  color: var(--cc-crimson);
 }
 
 @media (max-width: 720px) {
