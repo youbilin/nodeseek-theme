@@ -103,6 +103,7 @@ export interface NsCommentItem {
     editedDateFormated?: string;
     createdDateRel: string;
     editedDateRel?: string;
+    editedBy?: string;
   };
   markdown: string;
   html: string;

@@ -1,12 +1,33 @@
 {
   "id": "modern-board",
   "name": "nodeseek-modern-board",
-  "version": "2.0.7",
+  "displayName": "NodeSeek Modern Board",
+  "version": "2.0.8",
   "author": "youbilin",
   "license": "MIT",
   "description": "Edge-to-edge Linear-inspired split-pane desktop workbench theme for NodeSeek: collapsible vertical workspace rail, resizable compact discussion stream, embedded inline thread reader (zero modal popups), official NodeSeek Mail (seek.li) shortcut entries, Today Community Cockpit, Studio Paper Light & Linear Graphite Dark + Electric Cobalt, Zero-FOUC first paint, and full SPA parity.",
   "entry": "src/main.tsx",
   "dist": "dist/nodeseek-modern-board.user.js",
-  "installUrl": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js",
-  "tags": ["modern-board", "split-pane", "workbench", "linear-style", "light-dark", "spa-shell", "preact", "typescript"]
+  "tags": ["modern-board", "split-pane", "workbench", "linear-style", "light-dark", "spa-shell", "preact", "typescript"],
+  "budget": {
+    "raw": 452608,
+    "gzip": 126976
+  },
+  "runtime": {
+    "classPrefix": "ns-board",
+    "mountId": "ns-board-mount",
+    "storagePrefix": "ns_board",
+    "colors": {
+      "light": "#f9fafb",
+      "dark": "#111317"
+    },
+    "menuToggleLabel": "切换 NodeSeek Studio / 原版 NodeSeek"
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/nodeseek-theme",
+    "homepage": "https://github.com/youbilin/nodeseek-theme/tree/main/themes/modern-board",
+    "support": "https://github.com/youbilin/nodeseek-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main",
+    "connect": []
+  }
 }

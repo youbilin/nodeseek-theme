@@ -1,0 +1,14 @@
+import { writeFile } from 'node:fs/promises';
+const CDP = 'http://127.0.0.1:9222';
+const list = await (await fetch(`${CDP}/json/list`)).json();
+const page = list.find(t => t.type === 'page' && /nodeseek/.test(t.url));
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+let id = 0; const pending = new Map();
+const send = (method, params={}) => { const i = ++id; ws.send(JSON.stringify({id:i,method,params})); return new Promise((res,rej)=>pending.set(i,{res,rej})); };
+await new Promise(r => ws.addEventListener('open', r));
+ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { const {res,rej}=pending.get(m.id); pending.delete(m.id); m.error?rej(new Error(JSON.stringify(m.error))):res(m.result); } });
+const [x,y,width,height,out,scale] = process.argv.slice(2);
+const r = await send('Page.captureScreenshot', { format:'png', clip:{x:+x,y:+y,width:+width,height:+height,scale:+scale||2} });
+await writeFile(out, Buffer.from(r.data,'base64'));
+console.log('saved', out);
+ws.close();

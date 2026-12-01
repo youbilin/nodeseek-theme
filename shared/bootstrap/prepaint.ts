@@ -6,54 +6,40 @@
    ========================================================================== */
 
 import type { ThemeBaseSettings } from '../types/nodeseek';
-import { getRuntimePageConfig } from '../services/nodeseek-api';
+import { getRuntimePageConfig, installEarlyConfigCapture } from '../services/nodeseek-api';
+import { getThemeRuntime } from '../theme/runtime';
+import { isExcludedPath, isShellPath, tier3KindFor, type Tier3Kind } from '../router/paths';
 
 declare function GM_registerMenuCommand(caption: string, onClick: () => void): void;
 
-export const EXCLUDED_PATHS = [
-  '/signIn.html',
-  '/register.html',
-  '/emailSignIn.html',
-  '/smsSignIn.html',
-  '/forgetPassword.html',
-] as const;
+/** Re-exported so existing theme code keeps importing them from the bootstrap. */
+export { EXCLUDED_PATHS, SHELL_PATH_PREFIXES, TIER3_PREFIXES } from '../router/paths';
 
-export const TIER3_PREFIXES = ['/setting', '/invite', '/lucky'] as const;
-
-export const SHELL_PATH_PREFIXES = [
-  '/categories/',
-  '/post-',
-  '/page-',
-  '/award',
-  '/search',
-  '/space/',
-  '/notification',
-  '/new-discussion',
-  '/progress',
-  '/credit',
-  '/stardust',
-  '/fans',
-  '/board',
-  '/ruling',
-  '/providers',
-  '/friends',
-  '/member',
-] as const;
-
+/**
+ * Identity (`classPrefix` / `mountId` / `menuToggleLabel`) comes from
+ * `configureThemeRuntime()`, so a theme never restates it here.
+ * Only the parts that belong to the boot sequence are passed in.
+ */
 export interface ThemeBootstrapOptions {
-  /** Class prefix on <html>, e.g. "ns-apple" or "ns-board" */
-  classPrefix: string;
-  /** Mount container DOM id, e.g. "ns-apple-mount" or "ns-board-mount" */
-  mountId: string;
   /** Light theme canvas background hex for zero-FOUC paint */
   lightBg: string;
   /** Dark theme canvas background hex for zero-FOUC paint */
   darkBg: string;
-  /** Userscript manager menu caption */
-  menuToggleLabel: string;
   loadSettings: () => ThemeBaseSettings;
   saveSettings: (next: ThemeBaseSettings) => void;
   mountApp: (host: HTMLElement) => void;
+  /**
+   * Optional route-scope predicate for focused themes that only take over a
+   * subset of NodeSeek paths. Returning `false` downgrades the path to Tier 3
+   * (`${classPrefix}-tier3-other`) *before first paint*, avoiding any hide/flash
+   * on unimplemented pages.
+   */
+  isShellRoute?: (pathname: string) => boolean;
+  /**
+   * Optional initial scheme override for themes whose light/dark state comes
+   * from a custom preset store rather than `ThemeBaseSettings.theme`.
+   */
+  resolveInitialTheme?: (settings: ThemeBaseSettings) => 'light' | 'dark';
 }
 
 function resolveThemeSync(mode: 'auto' | 'light' | 'dark'): 'light' | 'dark' {
@@ -65,37 +51,72 @@ function resolveThemeSync(mode: 'auto' | 'light' | 'dark'): 'light' | 'dark' {
   }
 }
 
-function classifyPathSync(path: string): {
+function classifyPathSync(
+  path: string,
+  customShellCheck?: (pathname: string) => boolean
+): {
   mode: 'tier1' | 'tier3' | 'unknown';
-  tier3Kind?: 'setting' | 'invite' | 'lucky' | 'other';
+  tier3Kind?: Tier3Kind;
 } {
-  if (TIER3_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) {
-    const tier3Kind = path.startsWith('/setting')
-      ? 'setting'
-      : path.startsWith('/invite')
-        ? 'invite'
-        : path.startsWith('/lucky')
-          ? 'lucky'
-          : 'other';
-    return { mode: 'tier3', tier3Kind };
+  const tier3Kind = tier3KindFor(path);
+  if (tier3Kind) return { mode: 'tier3', tier3Kind };
+  if (customShellCheck) {
+    return customShellCheck(path) ? { mode: 'tier1' } : { mode: 'tier3', tier3Kind: 'other' };
   }
-  if (path === '/' || SHELL_PATH_PREFIXES.some((p) => path === p || path.startsWith(p))) {
-    return { mode: 'tier1' };
-  }
+  if (isShellPath(path)) return { mode: 'tier1' };
   return { mode: 'unknown' };
+}
+
+/**
+ * Synchronizes `<html>` active / tier3 state classes and Tier 3 body layout
+ * classes using the configured theme `classPrefix`, so themes never hardcode
+ * prefix strings in `App.tsx`.
+ */
+export function syncHtmlRouteClasses(
+  mode: 'shell' | 'tier3',
+  options?: { tier3Kind?: Tier3Kind; isDark?: boolean }
+): void {
+  if (typeof document === 'undefined') return;
+  const html = document.documentElement;
+  if (!html) return;
+  const { classPrefix } = getThemeRuntime();
+  const activeClass = `${classPrefix}-active`;
+  const tier3Class = `${classPrefix}-tier3`;
+
+  html.classList.remove(
+    activeClass,
+    tier3Class,
+    `${tier3Class}-setting`,
+    `${tier3Class}-invite`,
+    `${tier3Class}-lucky`,
+    `${tier3Class}-other`
+  );
+
+  if (mode === 'tier3') {
+    const kind = options?.tier3Kind || 'other';
+    html.classList.add(tier3Class, `${tier3Class}-${kind}`);
+    const isDark =
+      options?.isDark ?? html.getAttribute('data-ns-theme') === 'dark';
+    if (document.body) {
+      document.body.classList.toggle('dark-layout', isDark);
+      document.body.classList.toggle('light-layout', !isDark);
+    }
+  } else {
+    html.classList.add(activeClass);
+  }
 }
 
 export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
   const {
-    classPrefix,
-    mountId,
     lightBg,
     darkBg,
-    menuToggleLabel,
     loadSettings,
     saveSettings,
     mountApp,
+    isShellRoute,
+    resolveInitialTheme,
   } = options;
+  const { classPrefix, mountId, menuToggleLabel } = getThemeRuntime();
 
   const prepaintClass = `${classPrefix}-prepaint`;
   const activeClass = `${classPrefix}-active`;
@@ -104,8 +125,50 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
 
   let prepaintFailsafeTimer: number | null = null;
   let prepaintObserver: MutationObserver | null = null;
+  let mountWaitObserver: MutationObserver | null = null;
+  let mountWaitTimer: number | null = null;
   let revealRafId: number | null = null;
+  let revealFallbackTimer: number | null = null;
   let detectedTier3Kind: 'setting' | 'invite' | 'lucky' | 'other' | null = null;
+
+  const isCloudflareChallengePage = (): boolean => {
+    if (
+      document.getElementById('challenge-running') ||
+      document.getElementById('challenge-stage') ||
+      document.getElementById('cf-wrapper') ||
+      document.querySelector('.cf-browser-verification, input[name="cf-turnstile-response"]')
+    ) {
+      return true;
+    }
+    const title = (document.title || '').trim().toLowerCase();
+    return title === 'just a moment...' || title.includes('attention required');
+  };
+
+  const hasNodeSeekMarkers = (): boolean => {
+    const cfg = getRuntimePageConfig();
+    if (cfg.pageType || cfg.user || (cfg.allCategory && cfg.allCategory.length > 0)) {
+      return true;
+    }
+    return Boolean(
+      document.getElementById('nsk-head') ||
+        document.getElementById('nsk-frame') ||
+        document.getElementById('nsk-body') ||
+        document.getElementById('nsk-body-left') ||
+        document.getElementById('temp-script') ||
+        document.querySelector('.sample-panel, ul.post-list, .content-item')
+    );
+  };
+
+  const stopMountWaiters = (): void => {
+    if (mountWaitObserver !== null) {
+      mountWaitObserver.disconnect();
+      mountWaitObserver = null;
+    }
+    if (mountWaitTimer !== null) {
+      window.clearTimeout(mountWaitTimer);
+      mountWaitTimer = null;
+    }
+  };
 
   const clearPrePaint = (stripAllClasses = false): void => {
     if (prepaintFailsafeTimer !== null) {
@@ -120,7 +183,12 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
       cancelAnimationFrame(revealRafId);
       revealRafId = null;
     }
+    if (revealFallbackTimer !== null) {
+      window.clearTimeout(revealFallbackTimer);
+      revealFallbackTimer = null;
+    }
     const html = document.documentElement;
+    if (!html) return;
     html.classList.remove(prepaintClass);
     if (stripAllClasses) {
       html.classList.remove(
@@ -139,7 +207,7 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
     if (window.top !== window.self) return;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
     const path = location.pathname;
-    if (EXCLUDED_PATHS.some((p) => path.startsWith(p))) return;
+    if (isExcludedPath(path)) return;
 
     const settings = loadSettings();
     if (!settings.enabled) return;
@@ -148,11 +216,13 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
       const html = document.documentElement;
       if (!html) return false;
 
-      const theme = resolveThemeSync(settings.theme);
+      const theme = resolveInitialTheme
+        ? resolveInitialTheme(settings)
+        : resolveThemeSync(settings.theme);
       html.setAttribute('data-ns-theme', theme);
       html.classList.add(prepaintClass);
 
-      const route = classifyPathSync(path);
+      const route = classifyPathSync(path, isShellRoute);
       if (route.mode === 'tier3') {
         detectedTier3Kind = route.tier3Kind || 'other';
         html.classList.add(tier3Class, `${tier3Class}-${detectedTier3Kind}`);
@@ -164,6 +234,10 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
         const s = document.createElement('style');
         s.id = prepaintStyleId;
         s.textContent = `
+          #${mountId} {
+            text-align: left !important;
+            line-height: normal !important;
+          }
           html.${prepaintClass},
           html.${prepaintClass} body {
             background: ${lightBg} !important;
@@ -177,6 +251,11 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
           html.${prepaintClass} body > *:not(#${mountId}) {
             opacity: 0 !important;
             visibility: hidden !important;
+          }
+          html.${activeClass},
+          html.${activeClass} body {
+            height: 100%;
+            height: 100dvh;
           }
           html.${activeClass} body > header,
           html.${activeClass} body > section#nsk-frame,
@@ -199,13 +278,9 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
       }
 
       prepaintFailsafeTimer = window.setTimeout(() => {
-        const isNodeSeekPage = Boolean(
-          document.getElementById(mountId) ||
-            document.getElementById('nsk-head') ||
-            document.querySelector('.sample-panel')
-        );
+        const isNodeSeekPage = Boolean(document.getElementById(mountId) || hasNodeSeekMarkers());
         clearPrePaint(!isNodeSeekPage);
-      }, 1800);
+      }, 2400);
       return true;
     };
 
@@ -221,20 +296,12 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
     }
   };
 
-  const shouldSkipMount = (): boolean => {
+  const shouldHardSkipMount = (): boolean => {
     if (window.top !== window.self) return true;
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return true;
     const path = location.pathname;
-    if (EXCLUDED_PATHS.some((p) => path.startsWith(p))) return true;
-    const cfg = getRuntimePageConfig();
-    const hasConfig = Boolean(cfg.pageType || cfg.user || (cfg.allCategory && cfg.allCategory.length > 0));
-    if (
-      !document.getElementById('nsk-head') &&
-      !hasConfig &&
-      !document.querySelector('.sample-panel')
-    ) {
-      return true;
-    }
+    if (isExcludedPath(path)) return true;
+    if (isCloudflareChallengePage()) return true;
     return false;
   };
 
@@ -253,13 +320,18 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
 
   const revealWhenReady = (): void => {
     const html = document.documentElement;
-    if (!html.classList.contains(prepaintClass)) return;
+    if (!html || !html.classList.contains(prepaintClass)) return;
 
     if (!html.classList.contains(tier3Class)) {
       revealRafId = requestAnimationFrame(() => {
         revealRafId = null;
         clearPrePaint(false);
       });
+      // Mobile browsers may throttle rAF during initial navigation / bfcache restore
+      revealFallbackTimer = window.setTimeout(() => {
+        revealFallbackTimer = null;
+        clearPrePaint(false);
+      }, 120);
       return;
     }
 
@@ -276,6 +348,10 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
           revealRafId = null;
           clearPrePaint(false);
         });
+        revealFallbackTimer = window.setTimeout(() => {
+          revealFallbackTimer = null;
+          clearPrePaint(false);
+        }, 120);
         return;
       }
       revealRafId = requestAnimationFrame(poll);
@@ -283,15 +359,24 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
     revealRafId = requestAnimationFrame(poll);
   };
 
-  const bootstrap = (): void => {
-    if (shouldSkipMount()) {
+  const tryBootstrapNow = (): boolean => {
+    if (shouldHardSkipMount()) {
+      stopMountWaiters();
       clearPrePaint(true);
-      return;
+      return true;
     }
     if (document.getElementById(mountId)) {
+      stopMountWaiters();
       revealWhenReady();
-      return;
+      return true;
     }
+    // Wait until both `document.body` and NodeSeek DOM/config markers exist.
+    // Mobile/tablet script managers often execute at `interactive` before body/header finishes parsing.
+    if (!document.body || !hasNodeSeekMarkers()) {
+      return false;
+    }
+
+    stopMountWaiters();
 
     try {
       if (typeof GM_registerMenuCommand === 'function') {
@@ -310,13 +395,48 @@ export function bootstrapNodeSeekTheme(options: ThemeBootstrapOptions): void {
     document.body.appendChild(host);
     mountApp(host);
     revealWhenReady();
+    return true;
   };
 
+  const scheduleBootstrap = (): void => {
+    if (tryBootstrapNow()) return;
+
+    if (!mountWaitObserver) {
+      const mo = new MutationObserver(() => {
+        if (tryBootstrapNow()) {
+          mo.disconnect();
+          if (mountWaitObserver === mo) mountWaitObserver = null;
+        }
+      });
+      mountWaitObserver = mo;
+      mo.observe(document.documentElement || document, { childList: true, subtree: true });
+    }
+
+    if (mountWaitTimer === null) {
+      mountWaitTimer = window.setTimeout(() => {
+        mountWaitTimer = null;
+        if (!tryBootstrapNow()) {
+          stopMountWaiters();
+          clearPrePaint(true);
+        }
+      }, 6000);
+    }
+  };
+
+  installEarlyConfigCapture();
   installPrePaintGuard();
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootstrap, { once: true });
+    document.addEventListener('DOMContentLoaded', scheduleBootstrap, { once: true });
   } else {
-    bootstrap();
+    scheduleBootstrap();
   }
+  window.addEventListener('load', () => {
+    if (!document.getElementById(mountId)) scheduleBootstrap();
+  }, { once: true });
+  window.addEventListener('pageshow', (e) => {
+    if ((e as PageTransitionEvent).persisted && !document.getElementById(mountId)) {
+      scheduleBootstrap();
+    }
+  });
 }

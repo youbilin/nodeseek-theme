@@ -1,0 +1,210 @@
+/* ==========================================================================
+   {{DISPLAY_NAME}} — Shell & Reader Stylesheet
+
+   Every selector is anchored to this theme's own prefix (.{{CLASS_PREFIX}}-*)
+   or mount/root id so rules cannot leak into native NodeSeek or other themes.
+   ========================================================================== */
+
+#{{MOUNT_ID}} {
+  position: relative;
+  min-height: 100vh;
+}
+
+.{{CLASS_PREFIX}}-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--{{THEME_ID}}-bg);
+  color: var(--{{THEME_ID}}-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.{{CLASS_PREFIX}}-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--{{THEME_ID}}-surface);
+  border-bottom: 1px solid var(--{{THEME_ID}}-border);
+}
+
+.{{CLASS_PREFIX}}-brand {
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.{{CLASS_PREFIX}}-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  overflow-x: auto;
+}
+
+.{{CLASS_PREFIX}}-tab,
+.{{CLASS_PREFIX}}-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--{{THEME_ID}}-border);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.{{CLASS_PREFIX}}-tab.is-active {
+  border-color: var(--{{THEME_ID}}-accent);
+  color: var(--{{THEME_ID}}-accent);
+  font-weight: 600;
+}
+
+.{{CLASS_PREFIX}}-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.{{CLASS_PREFIX}}-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--{{THEME_ID}}-accent);
+  color: #ffffff;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.{{CLASS_PREFIX}}-scroll {
+  flex: 1;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 72px;
+  box-sizing: border-box;
+}
+
+.{{CLASS_PREFIX}}-feed,
+.{{CLASS_PREFIX}}-reader {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.{{CLASS_PREFIX}}-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--{{THEME_ID}}-surface);
+  border: 1px solid var(--{{THEME_ID}}-border);
+  border-radius: var(--{{THEME_ID}}-radius);
+  overflow: hidden;
+}
+
+.{{CLASS_PREFIX}}-row {
+  border-bottom: 1px solid var(--{{THEME_ID}}-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.{{CLASS_PREFIX}}-row:last-child {
+  border-bottom: none;
+}
+
+.{{CLASS_PREFIX}}-row-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.{{CLASS_PREFIX}}-row-title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.{{CLASS_PREFIX}}-row-meta,
+.{{CLASS_PREFIX}}-meta,
+.{{CLASS_PREFIX}}-state {
+  font-size: 12px;
+  color: var(--{{THEME_ID}}-ink-muted);
+  margin: 0;
+}
+
+.{{CLASS_PREFIX}}-reader-bar,
+.{{CLASS_PREFIX}}-pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.{{CLASS_PREFIX}}-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.35;
+}
+
+.{{CLASS_PREFIX}}-floors {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.{{CLASS_PREFIX}}-floor {
+  padding: 16px;
+  background: var(--{{THEME_ID}}-surface);
+  border: 1px solid var(--{{THEME_ID}}-border);
+  border-radius: var(--{{THEME_ID}}-radius);
+}
+
+.{{CLASS_PREFIX}}-floor-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--{{THEME_ID}}-ink-muted);
+  margin-bottom: 10px;
+}
+
+.{{CLASS_PREFIX}}-prose {
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.{{CLASS_PREFIX}}-prose img {
+  max-width: 100%;
+  height: auto;
+}
+
+.{{CLASS_PREFIX}}-toasts {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.{{CLASS_PREFIX}}-toast {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--{{THEME_ID}}-ink);
+  color: var(--{{THEME_ID}}-bg);
+  font-size: 13px;
+}

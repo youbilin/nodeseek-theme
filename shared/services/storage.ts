@@ -12,7 +12,13 @@ import type {
 declare function GM_getValue<T>(key: string, defaultValue: T): T;
 declare function GM_setValue<T>(key: string, value: T): void;
 
-let storagePrefix = 'ns_apple';
+/**
+ * Configured explicitly by `configureStorageNamespace()` during bootstrap.
+ * Until then the prefix is empty and every key getter throws, so a theme that
+ * forgets to configure storage fails on the first read instead of silently
+ * writing into another theme's namespace.
+ */
+let storagePrefix = '';
 
 /**
  * Configures the GM / localStorage key namespace for a theme.
@@ -23,20 +29,48 @@ export function configureStorageNamespace(prefix: string): void {
   if (clean) storagePrefix = clean;
 }
 
+/** Current namespace, for services that build their own keys. */
+export function getStorageNamespace(): string {
+  if (!storagePrefix) {
+    throw new Error(
+      '[storage] 主题未在入口调用 configureStorageNamespace(runtime.storagePrefix)，已阻止写入共享命名空间'
+    );
+  }
+  return storagePrefix;
+}
+
 function kSettings(): string {
-  return `${storagePrefix}_settings_v1`;
+  return `${getStorageNamespace()}_settings_v1`;
 }
 function kReadMap(): string {
-  return `${storagePrefix}_read_map_v1`;
+  return `${getStorageNamespace()}_read_map_v1`;
 }
 function kDrafts(): string {
-  return `${storagePrefix}_drafts_v1`;
+  return `${getStorageNamespace()}_drafts_v1`;
 }
 function kHistory(): string {
-  return `${storagePrefix}_history_v1`;
+  return `${getStorageNamespace()}_history_v1`;
 }
 function kCheckinDate(): string {
-  return `${storagePrefix}_checkin_date_v1`;
+  return `${getStorageNamespace()}_checkin_date_v1`;
+}
+
+/**
+ * Reads a theme-private key under `${storagePrefix}_${suffix}` with symmetric
+ * GM_getValue -> localStorage fallback.
+ */
+export function readNamespacedValue<T>(suffix: string, fallback: T): T {
+  const clean = suffix.replace(/^_+/, '');
+  return gmGet<T>(`${getStorageNamespace()}_${clean}`, fallback);
+}
+
+/**
+ * Persists a theme-private key under `${storagePrefix}_${suffix}` with
+ * GM_setValue -> localStorage fallback.
+ */
+export function writeNamespacedValue<T>(suffix: string, value: T): void {
+  const clean = suffix.replace(/^_+/, '');
+  gmSet(`${getStorageNamespace()}_${clean}`, value);
 }
 
 const LEGACY_V113_NAV_KEYS = ['all', 'daily', 'tech', 'info', 'review', 'trade', 'carpool'];
@@ -89,8 +123,18 @@ function isPlainRecord(v: unknown): v is Record<string, unknown> {
 function gmGet<T>(key: string, fallback: T): T {
   try {
     if (typeof GM_getValue === 'function') {
-      const val = GM_getValue<T | undefined>(key, undefined as unknown as T);
-      if (val !== undefined && val !== null) return val;
+      const val = GM_getValue<T | string | undefined>(key, undefined as unknown as T);
+      if (val !== undefined && val !== null) {
+        if (typeof val === 'string' && typeof fallback !== 'string') {
+          try {
+            const parsed = JSON.parse(val) as T | null | undefined;
+            if (parsed !== null && parsed !== undefined) return parsed;
+          } catch {
+            // fall through to raw value
+          }
+        }
+        return val as T;
+      }
     }
   } catch {
     // fallback to localStorage

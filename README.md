@@ -12,7 +12,7 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/Release-v1.6.0-0071E3?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.6.1-0071E3?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-MIT-1d8a3a?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Preact](https://img.shields.io/badge/Preact-10-673AB8?style=flat-square&logo=preact&logoColor=white)](https://preactjs.com/)
@@ -36,7 +36,7 @@
 点击下方各主题标题可自由展开或收起 NodeSeek 真实站点实机截图：
 
 <details>
-<summary><strong>nodeseek-apple-ui</strong>（v1.6.0 · 极简 Apple 质感 / 陶瓷白 & 深曜石 / 宽幅悬浮抽屉）— 点击展开截图</summary>
+<summary><strong>nodeseek-apple-ui</strong>（v1.6.1 · 极简 Apple 质感 / 陶瓷白 & 深曜石 / 宽幅悬浮抽屉）— 点击展开截图</summary>
 <br />
 
 <p align="center">
@@ -53,7 +53,7 @@
 </details>
 
 <details>
-<summary><strong>nodeseek-modern-board</strong>（v2.0.7 · Linear 风格全屏左右分屏工作台 / 左列右读 / 社区驾驶舱）— 点击展开截图</summary>
+<summary><strong>nodeseek-modern-board</strong>（v2.0.8 · Linear 风格全屏左右分屏工作台 / 左列右读 / 社区驾驶舱）— 点击展开截图</summary>
 <br />
 
 <p align="center">
@@ -74,7 +74,7 @@
 </details>
 
 <details>
-<summary><strong>nodeseek-tg</strong>（v1.1.3 · Telegram Desktop / Web A 原生三栏客户端 / 涂鸦壁纸画布 / 气泡回复 / 原生私信）— 点击展开截图</summary>
+<summary><strong>nodeseek-tg</strong>（v1.1.4 · Telegram Desktop / Web A 原生三栏客户端 / 涂鸦壁纸画布 / 气泡回复 / 原生私信）— 点击展开截图</summary>
 <br />
 
 <p align="center">
@@ -102,10 +102,12 @@
 
 | 主题脚本 | 风格定位 | 版本 | 在线安装（自动更新） | 主题文档 |
 | :--- | :--- | :---: | :---: | :---: |
-| **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、每日自动签到与全站 SPA 增强 | `v1.6.0` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
-| **`nodeseek-modern-board`** | 全屏左右分屏工作台（Linear / Studio 架构）· Studio Paper / Linear Graphite + 电光钴蓝、可折叠导轨、可拖拽讨论流、右侧内嵌直读、每日自动签到与社区驾驶舱 | `v2.0.7` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
-| **`nodeseek-tg`** | Telegram Desktop / Web A 原生三栏客户端 · 竖向文件夹导轨、圆形头像聊天流、经典涂鸦壁纸画布、宽幅频道主帖卡、带尾讨论气泡与原生双栏私信通知 | `v1.1.3` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/tg/dist/nodeseek-tg.user.js) | [查看完整文档](themes/tg/README.md) |
+| **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、每日自动签到与全站 SPA 增强 | `v1.6.1` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
+| **`nodeseek-modern-board`** | 全屏左右分屏工作台（Linear / Studio 架构）· Studio Paper / Linear Graphite + 电光钴蓝、可折叠导轨、可拖拽讨论流、右侧内嵌直读、每日自动签到与社区驾驶舱 | `v2.0.8` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
+| **`nodeseek-tg`** | Telegram Desktop / Web A 原生三栏客户端 · 竖向文件夹导轨、圆形头像聊天流、经典涂鸦壁纸画布、宽幅频道主帖卡、带尾讨论气泡与原生双栏私信通知 | `v1.1.4` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/tg/dist/nodeseek-tg.user.js) | [查看完整文档](themes/tg/README.md) |
 | *社区共建主题* | 欢迎贡献 Linear / Notion / Terminal / Material / Minimal 等全新风格主题 | — | — | [创建新主题](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
+
+> 下一批候选风格的完整方案（空间模型、配色与字体、组件拆解、工期与风险，含 4 张视觉稿）见 **[新主题方向提案](docs/THEME_DIRECTIONS.md)**：`ledger` 终端账本、`gazette` 铅字日报、`bento` 便当盒首页、`pocket` 掌上讨论。
 
 ---
 
@@ -153,6 +155,12 @@ nodeseek-theme/
 ├── CONTRIBUTING.md                        # 贡献与 PR 指南
 ├── LICENSE                                # MIT 开源协议
 ├── package.json                           # Monorepo 依赖管理与多主题构建脚本
+├── build/
+│   ├── theme-vite.ts                      # 主题构建配置工厂（元数据全部来自 theme.json）
+│   └── tsconfig.json                      # 构建层自身类型检查
+├── scripts/                               # 脚手架：主题注册表、批量构建、契约检查、新建主题
+├── templates/theme/                       # `npm run theme:create` 使用的主题模板
+├── dev/                                   # Chrome CDP 真机注入与性能探针（不参与打包）
 ├── docs/
 │   ├── THEME_DEVELOPMENT.md               # NodeSeek 油猴主题开发手册与全量 API 契约
 │   └── assets/                            # 自适应深浅色矢量 Banner
@@ -160,27 +168,27 @@ nodeseek-theme/
 └── themes/
     ├── apple-ui/                          # nodeseek-apple-ui 主题（极简 Apple 质感）
     │   ├── README.md                      # 主题特性、完整截图、快捷键与 FAQ
-    │   ├── theme.json                     # 主题元数据清单
+    │   ├── theme.json                     # 唯一真相源（名称/版本/前缀/匹配域名/预算）
     │   ├── tsconfig.json                  # TypeScript 配置
-    │   ├── vite.config.ts                 # Vite 6 + vite-plugin-monkey 配置
+    │   ├── vite.config.ts                 # 3 行 wrapper → build/theme-vite.ts
     │   ├── assets/screenshots/            # 主题实机预览截图
     │   ├── dist/
     │   │   └── nodeseek-apple-ui.user.js  # 单文件生产构建产物
     │   └── src/                           # 主题源码
     ├── modern-board/                      # nodeseek-modern-board 主题（现代三栏社区架构）
     │   ├── README.md                      # 主题特性与快捷键说明
-    │   ├── theme.json                     # 主题元数据清单
+    │   ├── theme.json                     # 唯一真相源（名称/版本/前缀/匹配域名/预算）
     │   ├── tsconfig.json                  # TypeScript 配置
-    │   ├── vite.config.ts                 # Vite 6 + vite-plugin-monkey 配置
+    │   ├── vite.config.ts                 # 3 行 wrapper → build/theme-vite.ts
     │   ├── assets/screenshots/            # 主题实机预览截图
     │   ├── dist/
     │   │   └── nodeseek-modern-board.user.js # 单文件生产构建产物
     │   └── src/                           # 主题源码
     └── tg/                                # nodeseek-tg 主题（Telegram Desktop / Web A 原生三栏客户端）
         ├── README.md                      # 主题特性、实机截图与快捷键说明
-        ├── theme.json                     # 主题元数据清单
+        ├── theme.json                     # 唯一真相源（名称/版本/前缀/匹配域名/预算）
         ├── tsconfig.json                  # TypeScript 配置
-        ├── vite.config.ts                 # Vite 6 + vite-plugin-monkey 配置
+        ├── vite.config.ts                 # 3 行 wrapper → build/theme-vite.ts
         ├── assets/screenshots/            # 主题实机预览截图
         ├── dist/
         │   └── nodeseek-tg.user.js        # 单文件生产构建产物
@@ -199,16 +207,21 @@ git clone https://github.com/youbilin/nodeseek-theme.git
 cd nodeseek-theme
 npm install
 
-# 启动热重载开发模式（apple-ui / modern-board / tg）
-npm run dev:apple-ui
-npm run dev:modern-board
-npm run dev:tg
+# 启动热重载开发模式（任意已注册主题）
+npm run dev -- --theme=apple-ui
 
-# 执行全量 TypeScript 严格类型检查
-npm run typecheck:all
+# 执行全量 TypeScript 严格类型检查（含构建层）
+npm run typecheck
+npm run typecheck:build
 
-# 构建全部主题的单文件生产产物
-npm run build:all
+# 构建全部主题的单文件生产产物（含体积预算与油猴 banner 校验）
+npm run build
+
+# 架构契约 + 脚手架自测 + 类型检查 + 构建，CI 同款
+npm run verify
+
+# 新建一个主题（自动登记进注册表）
+npm run theme:create -- aurora "Aurora Glass"
 ```
 
 如需开发并贡献新的主题风格，请参阅：

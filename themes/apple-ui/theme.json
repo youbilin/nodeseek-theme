@@ -1,12 +1,33 @@
 {
   "id": "apple-ui",
   "name": "nodeseek-apple-ui",
-  "version": "1.6.0",
+  "displayName": "NodeSeek Apple UI",
+  "version": "1.6.1",
   "author": "youbilin",
   "license": "MIT",
-  "description": "Minimalist Apple-inspired theme for NodeSeek with official NodeSeek Mail (seek.li) shortcut entries, zero-FOUC first paint, light/dark modes, floating reading sheet, hot trends, Spotlight search, Markdown export, and real-time inbox sync.",
+  "description": "Apple-inspired minimalist UI theme for NodeSeek: document-start zero-FOUC, Ceramic Light & Obsidian Dark, customizable liquid-glass topbar, wide iPadOS floating reading sheet, multi-window hot trends, lottery hub, real-time Lv7+ badges, Spotlight fuzzy search, Markdown export, ANSI/tabs rendering & real-time inbox sync.",
   "entry": "src/main.tsx",
   "dist": "dist/nodeseek-apple-ui.user.js",
-  "installUrl": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js",
-  "tags": ["apple", "minimal", "light-dark", "spa-shell", "preact", "typescript"]
+  "tags": ["apple", "minimal", "light-dark", "spa-shell", "preact", "typescript"],
+  "budget": {
+    "raw": 460800,
+    "gzip": 128000
+  },
+  "runtime": {
+    "classPrefix": "ns-apple",
+    "mountId": "ns-apple-mount",
+    "storagePrefix": "ns_apple",
+    "colors": {
+      "light": "#f5f5f7",
+      "dark": "#0e0e10"
+    },
+    "menuToggleLabel": "切换 Apple UI / 原版 NodeSeek"
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/nodeseek-theme",
+    "homepage": "https://github.com/youbilin/nodeseek-theme/tree/main/themes/apple-ui",
+    "support": "https://github.com/youbilin/nodeseek-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main",
+    "connect": []
+  }
 }

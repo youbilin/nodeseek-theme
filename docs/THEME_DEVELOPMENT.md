@@ -34,41 +34,100 @@
 ```text
 themes/<theme-id>/
 ├── README.md                 # 主题简介、安装链接、截图与快捷键说明
-├── theme.json                # 主题元数据清单（必需）
-├── tsconfig.json             # TypeScript 编译配置
-├── vite.config.ts            # Vite + vite-plugin-monkey 打包配置
+├── theme.json                # 主题元数据清单（唯一真相源，必需）
+├── tsconfig.json             # 继承根目录 tsconfig.theme.base.json
+├── vite.config.ts            # 3 行 wrapper，调用 build/theme-vite.ts
 ├── dist/
 │   └── nodeseek-<theme-id>.user.js  # 构建后的单文件油猴脚本
 └── src/
-    ├── main.tsx              # document-start 预渲染护盾与挂载入口
-    ├── App.tsx               # 应用主框架
-    ├── router/               # URL 路由解析与分级判定
-    ├── hooks/                # 领域状态 Hooks
-    ├── services/             # API 封装、缓存层、持久化存储
+    ├── main.tsx              # 调用 mountNodeSeekTheme(manifest, ...) 一步引导零 FOUC 护盾
+    ├── App.tsx               # 应用主框架（复用 @ns-shared/hooks 共享状态控制器）
     ├── components/           # 界面组件
-    ├── styles/               # tokens / layout / tier3 样式
-    ├── types/                # TypeScript 类型定义
-    └── utils/                # 纯工具函数
+    ├── services/             # 主题私有配置（使用 readNamespacedValue / writeNamespacedValue）
+    └── styles/               # tokens.css / shell.css / tier3.css（锚定 .<classPrefix>-*）
 ```
 
 ### `theme.json` 清单规范
 
-每个主题根目录下必须提供 `theme.json`，便于自动化索引与后续文档生成：
+`theme.json` 是主题的**唯一真相源**。`@name` / `@version` / `@description` / `@match` /
+`@exclude` / `@updateURL` / `@icon` 全部由 [`build/theme-vite.ts`](../build/theme-vite.ts)
+从这里生成，运行时身份（class 前缀、挂载点、存储命名空间）也由 `main.tsx` 从这里读取。
+因此**不要在 `vite.config.ts`、`main.tsx` 或 `package.json` 里重复写版本号与前缀**——
+`npm run check` 会把这些重复判为失败。
 
 ```json
 {
   "id": "my-theme",
-  "name": "NodeSeek My Theme",
+  "name": "nodeseek-my-theme",
+  "displayName": "NodeSeek My Theme",
   "version": "1.0.0",
   "author": "your-github-handle",
   "license": "MIT",
   "description": "一句话说明主题的视觉风格与核心卖点",
   "entry": "src/main.tsx",
   "dist": "dist/nodeseek-my-theme.user.js",
-  "installUrl": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/my-theme/dist/nodeseek-my-theme.user.js",
-  "tags": ["minimal", "dark", "preact"]
+  "tags": ["minimal", "dark", "preact"],
+  "budget": { "raw": 471040, "gzip": 135168 },
+  "runtime": {
+    "classPrefix": "ns-my-theme",
+    "mountId": "ns-my-theme-mount",
+    "storagePrefix": "ns_my_theme",
+    "colors": { "light": "#f5f5f7", "dark": "#0e0e10" },
+    "menuToggleLabel": "切换 My Theme / 原版 NodeSeek"
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/nodeseek-theme",
+    "homepage": "https://github.com/youbilin/nodeseek-theme/tree/main/themes/my-theme",
+    "support": "https://github.com/youbilin/nodeseek-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main",
+    "origins": ["https://www.nodeseek.com", "https://nodeseek.com"],
+    "connect": []
+  }
 }
 ```
+
+字段说明：
+
+| 字段 | 必需 | 说明 |
+| :--- | :--- | :--- |
+| `id` | ✅ | 必须与目录名一致 |
+| `name` | ✅ | 油猴脚本名，必须以 `nodeseek-` 开头，全仓库唯一 |
+| `version` | ✅ | semver；`@version` 由此生成 |
+| `dist` | ✅ | 产物相对路径；同时决定 `@updateURL` |
+| `budget.raw` / `budget.gzip` | ⬜ | 单主题体积预算，超限让 `npm run build` 失败 |
+| `runtime.classPrefix` | ✅ | 所有 html 级状态类前缀，全仓库唯一 |
+| `runtime.mountId` / `storagePrefix` | ⬜ | 缺省由 `classPrefix` 推导，显式写可保持历史兼容 |
+| `runtime.colors` | ✅ | 零 FOUC 预绘制底色（light / dark） |
+| `userscript.origins` | ⬜ | 缺省为 NodeSeek 两个域名 |
+| `userscript.connect` | ⬜ | 追加到 SDK 默认的图床上传域名之后 |
+
+### 新建主题
+
+```bash
+npm run theme:create -- ledger "NodeSeek Ledger" --light=#f4f2ed --dark=#0a0c0a
+# 仅预览不写磁盘：
+npm run theme:create -- ledger "NodeSeek Ledger" --dry-run
+```
+
+生成器会拒绝：重复 id、与其他主题冲突的前缀/挂载点/存储命名空间、非法 id 或色值、残留占位符。
+生成的初始主题已接入 `mountNodeSeekTheme` 与 `@ns-shared/hooks`（列表/帖子/主题模式/快捷键/提示/未读），默认就能通过 `npm run check` / `typecheck` / `build`——`npm run check:scaffold` 会实际跑一遍全流程来证明这一点。
+
+### 工程脚本一览
+
+| 命令 | 作用 |
+| :--- | :--- |
+| `npm run dev -- --theme=<id>` | Vite 开发服务器 |
+| `npm run build` | 构建全部主题，校验体积预算与油猴 banner |
+| `npm run build -- --theme=<id>` | 只构建一个主题 |
+| `npm run typecheck` | 全部主题 `tsc --noEmit` |
+| `npm run typecheck:build` | 构建层（`build/`）自身类型检查 |
+| `npm run check` | 架构契约：身份唯一性、清单完整性、tsconfig 继承、CSS 跨主题泄漏、孤儿类名、孤立组件 |
+| `npm run check:scaffold` | 脚手架自测：dry-run → 生成 → 类型检查 → 构建 → banner 校验 → 清理 |
+| `npm run theme:list` | 列出注册表中的主题 |
+| `npm run dev:inject -- --theme=<id>` | 注入到 9222 端口已登录的 Chrome 并截图 |
+| `npm run dev:sweep -- --theme=<id>` | 多页面多视口自动巡检（溢出 / 对比度 / 触控目标 / 可访问性） |
+| `npm run dev:measure -- --theme=<id>` | 真机堆内存 / 重排耗时 / 滚动性能基线 |
+| `npm run verify` | 上述静态与构建检查的完整串联（CI 同款） |
 
 ---
 
@@ -245,51 +304,47 @@ interface NsPageConfig {
 
 ## 7. 从零创建一个新主题
 
-假设你要创建一个名为 `linear-dark` 的新主题：
+假设你要创建一个名为 `ledger` 的新主题，全程无需修改 `shared/`、`build/`、`scripts/` 或根目录 `package.json`：
 
-### 第 1 步：创建主题目录与配置文件
-
-```bash
-mkdir -p themes/linear-dark/src/{components,hooks,router,services,styles,types,utils}
-```
-
-可从 [`themes/apple-ui/`](../themes/apple-ui/) 复制 `tsconfig.json`、`vite.config.ts`、`theme.json` 及 `src/services/`、`src/types/` 作为底层数据与 API 基础设施，专注定制你的 UI 视觉与交互体验。
-
-### 第 2 步：修改 `themes/linear-dark/vite.config.ts`
-
-更新 Userscript 元信息中的 `name`、`version`、`homepageURL`、`updateURL`、`downloadURL` 与 `fileName`：
-
-```ts
-const SCRIPT_FILENAME = 'nodeseek-linear-dark.user.js';
-const RAW_BASE = 'https://raw.githubusercontent.com/youbilin/nodeseek-theme/main';
-// updateURL / downloadURL -> `${RAW_BASE}/themes/linear-dark/dist/${SCRIPT_FILENAME}`
-```
-
-### 第 3 步：在根目录 `package.json` 注册脚本
-
-```json
-{
-  "scripts": {
-    "dev:linear-dark": "vite --config themes/linear-dark/vite.config.ts",
-    "typecheck:linear-dark": "tsc -p themes/linear-dark/tsconfig.json --noEmit",
-    "build:linear-dark": "tsc -p themes/linear-dark/tsconfig.json --noEmit && vite build --config themes/linear-dark/vite.config.ts"
-  }
-}
-```
-
-### 第 4 步：开发与验证
+### 第 1 步：通过脚手架生成可运行起步主题
 
 ```bash
-npm run dev:linear-dark
-# 构建生产单文件脚本：
-npm run build:linear-dark
+npm run theme:create -- ledger "NodeSeek Ledger" --light=#f4f2ed --dark=#0a0c0a
 ```
 
-### 第 5 步：补充文档并提交 PR
+生成目录自动包含：
+- `theme.json`：唯一元数据与运行时身份源（`classPrefix`、`mountId`、`storagePrefix`、零 FOUC 底色、体积预算）。
+- `tsconfig.json`：继承根目录 [`tsconfig.theme.base.json`](../tsconfig.theme.base.json)。
+- `vite.config.ts`：3 行 wrapper，联动 [`build/theme-vite.ts`](../build/theme-vite.ts)。
+- `src/main.tsx`：调用 [`mountNodeSeekTheme`](../shared/theme/boot.ts) 一步完成运行时注册、存储隔离与零 FOUC 护盾安装（支持 `prepare` 自定义首帧底色与 `shellRoutes` 按需限制接管路由）。
+- `src/App.tsx`：已接入 `@ns-shared/hooks` 共享控制器（`useFeedController`、`usePostReader`、`useThemeMode`、`useToasts`、`useHotkeys`、`useUnreadCounts`）与 Tier 3 原生降级条，开箱即跑。
 
-1. 在 `themes/linear-dark/README.md` 写明主题亮点、安装链接、截图与快捷键。
-2. 在根目录 [`README.md`](../README.md) 的「主题目录」表格中登记你的主题。
-3. 确保 `npm run typecheck:linear-dark` 与 `npm run build:linear-dark` 零报错。
+### 第 2 步：复用共享 SDK 能力
+
+开发新主题时优先复用 `shared/` 已有基础设施，专注打磨视觉与交互差异：
+- **入口引导**：`@ns-shared/theme/boot`（`mountNodeSeekTheme`）与 `@ns-shared/bootstrap/prepaint`（`syncHtmlRouteClasses`）。
+- **状态控制器**：`@ns-shared/hooks`（`useFeedController`、`usePostReader`、`useThemeMode`、`useToasts`、`useHotkeys`、`useScrollTick`、`useUnreadCounts`、`useAutoCheckin`）。
+- **私有配置持久化**：`@ns-shared/services/storage` 的 `readNamespacedValue(suffix, fallback)` 与 `writeNamespacedValue(suffix, value)`，自动挂载当前主题命名空间并兼容 GM / `localStorage`。
+
+### 第 3 步：开发、检查与构建
+
+```bash
+# 本地热更新开发
+npm run dev -- --theme=ledger
+
+# 单主题类型检查与构建（自动校验体积预算与 Userscript Banner）
+npm run typecheck -- --theme=ledger
+npm run build -- --theme=ledger
+
+# 全仓库契约与脚手架回归
+npm run verify
+```
+
+### 第 4 步：真机验证与提交 PR
+
+1. 用 `npm run dev:inject -- --theme=ledger`、`npm run dev:sweep -- --theme=ledger` 与 `npm run dev:measure -- --theme=ledger` 完成真机视觉、对比度与性能基线验收。
+2. 在 `themes/ledger/README.md` 补齐主题定位、截图与快捷键说明，并在根目录 [`README.md`](../README.md) 登记主题。
+3. 确保 `npm run verify` 全绿。
 
 ---
 

@@ -1,4 +1,4 @@
-import type { StickerGroup } from '../../types/nodeseek';
+import type { NsCommentItem, StickerGroup } from '../../types/nodeseek';
 import { ansiToHtml, escapeHtml } from '../../utils/rich-render';
 
 /* ── Official NodeSeek Stickers ───────────────────────────────────────────── */
@@ -376,4 +376,40 @@ export function formatExactTime(isoOrDate?: string): string {
   if (Number.isNaN(ts)) return isoOrDate;
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function hasEditedTime(time?: NsCommentItem['time'] | null): boolean {
+  return Boolean(time && (time.editedDate || time.editedDateFormated || time.editedDateRel));
+}
+
+export function formatEditedText(time?: NsCommentItem['time'] | null): string {
+  if (!hasEditedTime(time) || !time) return '';
+  const raw = time.editedDate || time.editedDateFormated;
+  if (raw) {
+    const ts = Date.parse(raw.includes('T') ? raw : raw.replace(' ', 'T'));
+    if (!Number.isNaN(ts)) {
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return '编辑于 刚刚';
+      if (diffSec < 3600) return `编辑于 ${Math.floor(diffSec / 60)} 分钟前`;
+      if (diffSec < 86400) return `编辑于 ${Math.floor(diffSec / 3600)} 小时前`;
+      if (diffSec < 86400 * 30) return `编辑于 ${Math.floor(diffSec / 86400)} 天前`;
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const nowYear = new Date().getFullYear();
+      return y === nowYear ? `编辑于 ${m}-${day} ${hh}:${mm}` : `编辑于 ${y}-${m}-${day} ${hh}:${mm}`;
+    }
+  }
+  const fallback = (time.editedDateFormated || time.editedDateRel || '').replace(/^edited\s+/i, '').trim();
+  return fallback ? `编辑于 ${fallback}` : '已编辑';
+}
+
+export function formatEditedTooltip(time?: NsCommentItem['time'] | null): string {
+  if (!hasEditedTime(time) || !time) return '';
+  const exact = time.editedDateFormated || formatExactTime(time.editedDate) || time.editedDateRel || '';
+  const base = exact ? `编辑于 ${exact}` : '已编辑';
+  return time.editedBy ? `${base} · 编辑者 ${time.editedBy}` : base;
 }

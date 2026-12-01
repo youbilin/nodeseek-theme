@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>nodeseek-gazette · 方向 B 视觉稿</title>
+<style>
+  :root{
+    --paper:#f3efe6; --paper2:#fbf8f1; --rule:#d8d0be; --rule2:#bdb3a0;
+    --ink:#191713; --ink2:#4a4438; --ink3:#6b6353;
+    --vermilion:#b0392a; --seal:#a8261a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:900px;overflow:hidden;background:var(--paper)}
+  body{
+    color:var(--ink);
+    font-family:'Source Han Serif SC','Noto Serif SC',SimSun,serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{width:1440px;height:900px;display:grid;grid-template-rows:auto auto 1fr auto;padding:0 56px}
+  /* ---------- masthead ---------- */
+  .mast{display:flex;align-items:flex-end;gap:20px;padding:22px 0 10px;border-bottom:3px double var(--ink)}
+  .wordmark{font-size:34px;line-height:.9;letter-spacing:.22em;font-weight:700}
+  .wordmark small{display:block;font-size:9.5px;letter-spacing:.42em;font-weight:400;color:var(--ink3);margin-top:7px}
+  .issue{margin-left:2px;font-size:10.5px;line-height:1.85;color:var(--ink3);letter-spacing:.06em;padding-bottom:2px}
+  .issue b{color:var(--ink2);font-weight:400}
+  .mastnav{margin-left:auto;display:flex;align-items:center;gap:22px;font-size:12.5px;color:var(--ink2);padding-bottom:3px;letter-spacing:.02em}
+  .mastnav b{color:var(--vermilion);font-weight:400;border-bottom:1px solid var(--vermilion);padding-bottom:1px}
+  .mastnav .sep{width:1px;height:13px;background:var(--rule2)}
+  .seal{width:34px;height:34px;border:1.5px solid var(--seal);color:var(--seal);display:grid;place-items:center;
+        font-size:9px;line-height:1.05;letter-spacing:.02em;text-align:center;padding:3px;border-radius:2px;opacity:.85}
+  /* ---------- secondary bar ---------- */
+  .subbar{display:flex;align-items:center;gap:26px;padding:9px 0;border-bottom:1px solid var(--rule);
+          font-size:11.5px;color:var(--ink3);letter-spacing:.05em}
+  .subbar b{color:var(--ink);font-weight:400}
+  .subbar .right{margin-left:auto;display:flex;gap:18px;align-items:center}
+  .subbar .k{color:var(--vermilion)}
+  /* ---------- main grid ---------- */
+  .grid{display:grid;grid-template-columns:198px 1fr 262px;gap:0;min-height:0;padding-top:14px}
+  /* left column: 要目 */
+  .col-l{border-right:1px solid var(--rule);padding-right:20px;display:flex;flex-direction:column;min-height:0}
+  .kicker{font-size:9.5px;letter-spacing:.3em;color:var(--ink3);margin:0 0 9px}
+  .toc{list-style:none;margin:0;padding:0}
+  .toc li{display:flex;gap:8px;font-size:12.5px;line-height:1.55;padding:5.5px 0;border-bottom:1px dotted var(--rule)}
+  .toc li b{font-weight:400;color:var(--ink3);font-size:10px;padding-top:2px;width:12px;flex:none}
+  .toc li span{flex:1}
+  .toc li em{font-style:normal;font-size:10px;color:var(--vermilion);padding-top:2px}
+  .quote{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:11.5px;line-height:1.95;color:var(--ink2)}
+  .quote{position:relative;padding-left:14px}
+  .quote::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:2px;background:var(--vermilion);opacity:.75}
+  .quote i{display:block;margin-top:6px;font-style:normal;font-size:10px;color:var(--ink3);letter-spacing:.1em}
+  .stats{margin-top:auto;padding-top:12px;border-top:1px solid var(--rule);font-size:10.5px;line-height:2;color:var(--ink3);letter-spacing:.04em}
+  .stats b{color:var(--ink);font-weight:400;font-size:13px;letter-spacing:0}
+  /* center: lead story */
+  .col-c{padding:0 26px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .flag{display:inline-flex;align-items:center;gap:6px;font-size:9.5px;letter-spacing:.28em;color:var(--vermilion);margin-bottom:6px}
+  .flag::before{content:"";width:16px;height:1px;background:var(--vermilion)}
+  h1{margin:0;font-size:39px;line-height:1.24;letter-spacing:-.01em;font-weight:700;max-width:19em}
+  h1 .thin{font-weight:400;color:var(--ink2)}
+  .dek{margin:12px 0 0;font-size:13.5px;line-height:1.95;color:var(--ink2);max-width:44em;text-align:justify}
+  .byline{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:8px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+          font-size:10.5px;color:var(--ink3);letter-spacing:.06em}
+  .byline b{color:var(--ink);font-weight:400}
+  .byline .av{width:20px;height:20px;border-radius:50%;background:#ded6c3;border:1px solid var(--rule2);flex:none}
+  .byline .dot{width:3px;height:3px;border-radius:50%;background:var(--rule2)}
+  .byline .right{margin-left:auto;display:flex;gap:12px}
+  /* three-column body */
+  .body3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:13px;font-size:12.5px;line-height:2.02;
+         color:var(--ink);text-align:justify;min-height:0;overflow:hidden;flex:1}
+  .body3 > div{padding-right:22px;border-right:1px solid var(--rule);min-height:0;overflow:hidden}
+  .body3 > div:last-child{padding-right:0;border-right:0;padding-left:22px}
+  .body3 > div:nth-child(2){padding-left:22px}
+  .body3 p{margin:0 0 10px}
+  .body3 h4{margin:13px 0 7px;font-size:10.5px;letter-spacing:.22em;color:var(--ink3);font-weight:400;padding-bottom:5px;border-bottom:1px solid var(--rule)}
+  .body3 > div > h4:first-child{margin-top:0}
+  .body3 .term{font-family:'Cascadia Mono',Consolas,monospace;font-size:11px;background:#e9e3d4;padding:1px 4px;border-radius:2px}
+  .body3 .pull{margin:4px 0 11px;padding:8px 0;border-top:1px solid var(--rule2);border-bottom:1px solid var(--rule2);
+               font-size:13.5px;line-height:1.72;color:var(--ink)}
+  /* right column: 榜单 */
+  .col-r{padding-left:20px;border-left:1px solid var(--rule);display:flex;flex-direction:column;min-height:0}
+  .rank{list-style:none;margin:0;padding:0}
+  .rank li{display:grid;grid-template-columns:16px 1fr;gap:8px;padding:7.5px 0;border-bottom:1px dotted var(--rule);font-size:12px;line-height:1.55}
+  .rank li b{font-size:15px;line-height:1.1;color:var(--rule2);font-weight:700;font-variant-numeric:tabular-nums}
+  .rank li:nth-child(1) b,.rank li:nth-child(2) b,.rank li:nth-child(3) b{color:var(--vermilion)}
+  .rank li span{color:var(--ink)}
+  .rank li i{display:block;font-style:normal;font-size:10px;color:var(--ink3);margin-top:2px;letter-spacing:.04em}
+  .photo{margin-top:14px;border:1px solid var(--rule2);background:
+      linear-gradient(135deg,#e6dfcd 0 25%,#efe9da 25% 50%,#e2dac6 50% 75%,#efe9da 75%);
+      height:104px;display:grid;place-items:center;color:var(--ink3);font-size:9.5px;letter-spacing:.24em}
+  .photo-cap{font-size:10px;color:var(--ink3);line-height:1.7;margin-top:6px;letter-spacing:.03em}
+  .today{margin-top:auto;padding-top:10px;border-top:2px solid var(--ink);font-size:10.5px;line-height:1.95;color:var(--ink2)}
+  .today b{display:block;font-size:9.5px;letter-spacing:.28em;color:var(--ink3);margin-bottom:4px;font-weight:400}
+  .today .row{display:flex;justify-content:space-between;border-bottom:1px dotted var(--rule);padding:2.5px 0}
+  .today .row span:last-child{color:var(--vermilion);font-variant-numeric:tabular-nums}
+  /* footer */
+  .folio{display:flex;align-items:center;gap:18px;padding:9px 0 12px;border-top:3px double var(--ink);font-size:10px;color:var(--ink3);letter-spacing:.08em}
+  .folio b{color:var(--ink2);font-weight:400}
+  .folio .right{margin-left:auto;display:flex;gap:16px}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="mast">
+    <div class="wordmark">NODESEEK<small>日 刊 · THE DAILY GAZETTE</small></div>
+    <div class="issue">
+      <b>第 1,294 期</b> · 丙午年 十月十一<br />
+      北京时间 18:40 出刊 · 共 6 版
+    </div>
+    <nav class="mastnav">
+      <span>要闻</span><b>测评</b><span>情报</span><span>交易</span><span>拼车</span><span class="sep"></span><span>热榜</span><span>抽奖</span>
+      <div class="seal">今日<br />已签</div>
+    </nav>
+  </header>
+
+  <div class="subbar">
+    <span>本版 <b>3 条新帖</b></span>
+    <span class="k">●</span><span>自动刷新 · 90 秒</span>
+    <span>排序 <b>按最后回复</b></span>
+    <div class="right">
+      <span>字号 <b>小 / 中 / 大</b></span>
+      <span>视图 <b>三栏</b></span>
+      <span>⌘K 检索</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <aside class="col-l">
+      <p class="kicker">本 期 要 目</p>
+      <ul class="toc">
+        <li><b>01</b><span>iLatency 公测：社区自建的 Ping 站</span><em>新</em></li>
+        <li><b>02</b><span>Oracle 放水传闻与两龟实测</span><em>热</em></li>
+        <li><b>03</b><span>Dartnode 休斯顿 24.99 排队实况</span></li>
+        <li><b>04</b><span>RN 洛杉矶 $9.9 年付 YABS 留档</span></li>
+        <li><b>05</b><span>五年后回看：主机圈的搬砖史</span></li>
+        <li><b>06</b><span>本月抽奖汇总（共 14 场）</span></li>
+      </ul>
+
+      <blockquote class="quote">
+        测评写得比官方文档还细，评论区比正文更好看。
+        <i>—— 读者来信 · 第 88 楼</i>
+      </blockquote>
+
+      <div class="stats">
+        今日发帖 <b>97</b><br />
+        今日回复 <b>1,842</b><br />
+        在线人数 <b>318</b><br />
+        鸡腿流通 <b>12,904</b>
+      </div>
+    </aside>
+
+    <main class="col-c">
+      <span class="flag">头 版 · 测 评</span>
+      <h1>iLatency 公测：<span class="thin">一个社区自己做的 Ping 站，</span>正在补全国内节点</h1>
+      <p class="dek">
+        从「谁家线路更稳」的口水战，到一个能自建节点池的公开探测平台。作者把测速面板、地图覆盖与 API 一起开源，
+        并邀请社区贡献国内节点——这可能是今年最像基础设施的一次「折腾」。
+      </p>
+
+      <div class="byline">
+        <span class="av"></span>
+        <b>酒神</b><span class="dot"></span><span>Lv13 · 楼主</span><span class="dot"></span>
+        <span>07-21 发布</span><span class="dot"></span><span>已编辑 3 次</span>
+        <div class="right"><span>803 回复</span><span>465,574 阅读</span><span>收藏</span></div>
+      </div>
+
+      <div class="body3">
+        <div>
+          <p>之前预告过几次，要做一个社区内的 ping 站。经过一段时间的开发与打磨，现在可以进入公测了。网站由 @lcy0828 完整开发，非常感谢开发者；公测结束后会由开发者发一个正式的功能介绍。</p>
+          <p>感谢 @xy 想到的域名，综合对比较为不错故先用这个，后续可能会调整，先测试功能。</p>
+          <p>目前功能是完整的，节点是欠缺的。大家有国内节点可以贡献加入到节点池，国外节点也可以加入，但目前主要是需要国内节点。</p>
+          <p>如果你只是想先看看效果，面板首页已经预置了三个公共目标，直接点开就能看到各省的延迟分布，不需要注册。</p>
+        </div>
+        <div>
+          <h4>为 什 么 要 自 建</h4>
+          <p>现成的测速站大多只给你一个数字，不告诉你这个数字是怎么来的：探针在哪、多久一次、丢包怎么算。自建之后这些参数都是透明的，节点池谁来维护、数据保留多久，都能在仓库里看到。</p>
+          <div class="pull">「先把测量做诚实，再谈谁快谁慢。」</div>
+          <p>公测阶段的目标不是排名，而是把覆盖补齐。国内的运营商差异极大，同一个机房在电信与联通下的表现可能完全相反，这类差异只能靠足够的节点密度跑出来。</p>
+          <p>所以这一版刻意没做排行榜。等节点数量过两百，再谈排名也不迟。</p>
+        </div>
+        <div>
+          <h4>节 点 覆 盖 进 度</h4>
+          <p>当前已覆盖 18 个省份，华东与华南较密，西北与东北仍然稀疏。贡献方式是在面板里提交一个 <span class="term">probe.json</span>，审核通过后自动并入节点池，每 5 分钟同步一次状态。</p>
+          <p>面板给的是分布而不是均值：同一目标在不同省份、不同运营商下的中位数与 P95 分开呈现，丢包以 5 分钟窗口统计。</p>
+          <p>公测期间数据保留 30 天，正式版会开放历史曲线的导出。节点提交入口与仓库地址都放在一楼正文末尾。</p>
+          <p>如果你发现某个省份的数据明显失真，欢迎在评论区贴出探针 IP 段，作者会逐个核对。</p>
+        </div>
+      </div>
+    </main>
+
+    <aside class="col-r">
+      <p class="kicker">今 日 热 榜</p>
+      <ol class="rank">
+        <li><b>1</b><span>iLatency 公测，邀你共建<i>803 回复 · 测评</i></span></li>
+        <li><b>2</b><span>甲骨文好像真放水了，一月两龟<i>5 回复 · 日常</i></span></li>
+        <li><b>3</b><span>Dartnode 这是啥 SSD，比 HDD 还慢<i>4 回复 · 日常</i></span></li>
+        <li><b>4</b><span>腾讯云轻量 3 年 2C4G 又补货<i>9 回复 · 情报</i></span></li>
+        <li><b>5</b><span>Claude Code 拼车还差 2 位<i>11 回复 · 技术</i></span></li>
+        <li><b>6</b><span>[TQ] kuroit 黑五 1C1G 15G<i>1 回复 · 测评</i></span></li>
+        <li><b>7</b><span>收 claude 解封号，加价到 1500<i>2 回复 · 交易</i></span></li>
+      </ol>
+
+      <div class="photo">版 面 图 · 待 替 换</div>
+      <div class="photo-cap">公测面板的节点覆盖图，深色区域为已上线省份。</div>
+
+      <div class="today">
+        <b>编 者 的 一 日</b>
+        <div class="row"><span>签到</span><span>+5 已领</span></div>
+        <div class="row"><span>鸡腿余额</span><span>2,294</span></div>
+        <div class="row"><span>距 Lv7</span><span>462</span></div>
+        <div class="row"><span>未读来信</span><span>3 封</span></div>
+      </div>
+    </aside>
+
+  </div>
+
+  <footer class="folio">
+    <b>NODESEEK 日刊</b><span>·</span><span>第 1 版 要闻</span><span>·</span><span>本文只代表楼主观点</span>
+    <div class="right"><span>排版 · 宋体正文 / 朱红点缀</span><span>方向 B · GAZETTE</span></div>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -283,6 +283,9 @@ function b64DecodeUnicode(str: string): string {
   );
 }
 
+let earlyCapturedConfig: NsPageConfig | null = null;
+let earlyCaptureInstalled = false;
+
 export function extractConfigFromDoc(doc: Document): NsPageConfig | null {
   const el = doc.getElementById('temp-script');
   if (!el || !el.textContent) return null;
@@ -294,9 +297,47 @@ export function extractConfigFromDoc(doc: Document): NsPageConfig | null {
 }
 
 /**
+ * Captures `#temp-script` at `document-start` BEFORE NodeSeek's own inline
+ * script parses and removes it from DOM. Essential for mobile/tablet userscript
+ * managers (Safari Userscripts / Stay / Via / etc.) where `unsafeWindow` is
+ * unavailable or sandbox-isolated.
+ */
+export function installEarlyConfigCapture(): void {
+  if (earlyCaptureInstalled || typeof document === 'undefined') return;
+  earlyCaptureInstalled = true;
+
+  const tryCapture = (): boolean => {
+    const parsed = extractConfigFromDoc(document);
+    if (parsed) {
+      earlyCapturedConfig = parsed;
+      return true;
+    }
+    return false;
+  };
+
+  if (tryCapture()) return;
+
+  try {
+    const mo = new MutationObserver(() => {
+      if (tryCapture()) mo.disconnect();
+    });
+    mo.observe(document, { childList: true, subtree: true });
+    const stop = () => {
+      tryCapture();
+      mo.disconnect();
+    };
+    document.addEventListener('DOMContentLoaded', stop, { once: true });
+    window.addEventListener('load', stop, { once: true });
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * Sandbox-safe runtime page config reader.
  * In Tampermonkey / Violentmonkey / ScriptCat with @grant, `window.__config__` is isolated
- * from the page global; reading `unsafeWindow.__config__` + `#temp-script` avoids losing login state.
+ * from the page global; reading `unsafeWindow.__config__` + `#temp-script` (including early
+ * document-start capture) avoids losing login state on both desktop and mobile managers.
  */
 export function getRuntimePageConfig(): NsPageConfig {
   let fromUnsafe: NsPageConfig | undefined;
@@ -318,8 +359,11 @@ export function getRuntimePageConfig(): NsPageConfig {
   }
 
   const fromTemp = extractConfigFromDoc(document) || undefined;
-  if (!fromTemp && !fromWindow && !fromUnsafe) return {};
+  if (fromTemp) earlyCapturedConfig = fromTemp;
+  const fromEarly = earlyCapturedConfig || undefined;
+  if (!fromEarly && !fromTemp && !fromWindow && !fromUnsafe) return {};
   return {
+    ...(fromEarly || {}),
     ...(fromTemp || {}),
     ...(fromWindow || {}),
     ...(fromUnsafe || {}),
@@ -370,9 +414,10 @@ export async function fetchDoc(
   signal?: AbortSignal
 ): Promise<{ doc: Document; config: NsPageConfig | null; finalUrl: string }> {
   return withConcurrency(async () => {
+    const acceptHeader = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
     let res = await fetch(url, {
       credentials: 'same-origin',
-      headers: { Accept: 'text/html,application/xhtml+xml' },
+      headers: { Accept: acceptHeader },
       signal,
     });
     // Graceful automatic retry on transient HTTP 429 rate-limit (e.g. /search cooldown)
@@ -390,7 +435,7 @@ export async function fetchDoc(
       });
       res = await fetch(url, {
         credentials: 'same-origin',
-        headers: { Accept: 'text/html,application/xhtml+xml' },
+        headers: { Accept: acceptHeader },
         signal,
       });
     }
@@ -416,7 +461,12 @@ export async function fetchDoc(
     if (signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    if (html.includes('cf-challenge') && !html.includes('nsk-head')) {
+    if (
+      html.includes('cf-challenge') &&
+      !html.includes('nsk-head') &&
+      !html.includes('nsk-frame') &&
+      !html.includes('temp-script')
+    ) {
       throw new Error('CF_CHALLENGE');
     }
     const doc = new DOMParser().parseFromString(html, 'text/html');

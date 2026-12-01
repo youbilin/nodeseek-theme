@@ -1,6 +1,12 @@
 import { memo } from 'preact/compat';
 import type { AppleUiSettings, NsCommentItem, NsUser } from '@ns-shared/types/nodeseek';
-import { formatExactTime, formatRelativeTime } from '@ns-shared/services/nodeseek-api';
+import {
+  formatEditedText,
+  formatEditedTooltip,
+  formatExactTime,
+  formatRelativeTime,
+  hasEditedTime,
+} from '@ns-shared/services/nodeseek-api';
 import { UserInlineBadges } from './UserInlineBadges';
 import type { ReplyTarget } from './ReplyComposer';
 import {
@@ -205,7 +211,17 @@ function TgMessageBubbleImpl({
             </div>
           </div>
 
-          <span class="tg-bubble-time ns-num" title={formatExactTime(c.time.createdDate)}>
+          <span
+            class="tg-bubble-time ns-num"
+            title={
+              hasEditedTime(c.time)
+                ? `发布于 ${c.time.createdDateFormated || formatExactTime(c.time.createdDate)}\n${formatEditedTooltip(c.time)}`
+                : c.time.createdDateFormated || formatExactTime(c.time.createdDate)
+            }
+          >
+            {hasEditedTime(c.time) && (
+              <span class="ns-edited-meta">{formatEditedText(c.time)} · </span>
+            )}
             {formatRelativeTime(c.time.createdDate, c.time.createdDateRel)}
             {isOutgoing && <span class="tg-out-ticks" aria-label="已发送" />}
           </span>

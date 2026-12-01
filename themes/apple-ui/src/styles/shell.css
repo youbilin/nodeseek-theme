@@ -1452,7 +1452,13 @@
   color: var(--ns-text-tertiary);
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.ns-edited-meta {
+  color: var(--ns-text-secondary);
+  white-space: nowrap;
 }
 
 .ns-role-tag {
@@ -4325,5 +4331,61 @@
   .ns-sheet-quickjump {
     right: 10px;
     bottom: 76px;
+  }
+}
+
+/* ── Touch / small-screen polish (phone & tablet) ───────────────────────────── */
+.ns-sheet-header-left,
+.ns-sheet-header-right {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  /* "Widen reading" is meaningless once the sheet already fills the screen */
+  .ns-sheet-header-right [aria-label="切换加宽模式"] {
+    display: none;
+  }
+  .ns-sheet-panel.is-expanded {
+    width: calc(100vw - 16px);
+    right: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Header would overflow the sheet: keep only essential controls */
+  .ns-sheet-header {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .ns-sheet-header-left [aria-label="上一篇"],
+  .ns-sheet-header-left [aria-label="下一篇"],
+  .ns-sheet-header-right [aria-label="在新标签打开"] {
+    display: none;
+  }
+  .ns-sheet-header-right {
+    flex: 1;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ns-sheet-header-right::-webkit-scrollbar {
+    display: none;
+  }
+  .ns-sheet-header-right > * {
+    flex-shrink: 0;
+  }
+  .ns-sheet-header-title {
+    display: none;
+  }
+  .ns-sheet-scroll {
+    padding: 14px 14px 28px;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  /* ≥40px touch targets for header/icon buttons */
+  .ns-icon-btn {
+    min-width: 40px;
+    min-height: 40px;
   }
 }

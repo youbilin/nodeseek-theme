@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>nodeseek-pocket · 方向 D 视觉稿</title>
+<style>
+  :root{
+    --bg:#f7f6f3; --card:#ffffff; --ink:#141414; --ink2:#585858; --ink3:#6f7278;
+    --line:#ecebe6; --accent:#1a63d6; --accent-soft:#e8f0fe; --warm:#f0eee8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#dedbd2;height:auto;overflow:hidden}
+  body{font-family:'Noto Sans SC','Microsoft YaHei',system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+       font-variant-numeric:tabular-nums;padding:8px 0}
+  .phone{width:390px;height:844px;background:var(--bg);position:relative;overflow:hidden;color:var(--ink);margin:0 auto;border-radius:0}
+  /* status bar */
+  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px 0 28px;
+          font-size:12.5px;font-weight:600;letter-spacing:.02em}
+  .status .r{display:flex;gap:5px;align-items:center;font-size:11px;color:var(--ink2)}
+  .status .b{width:22px;height:11px;border:1px solid var(--ink2);border-radius:3px;position:relative}
+  .status .b::after{content:"";position:absolute;inset:2px 8px 2px 2px;background:var(--ink2);border-radius:1px}
+  /* nav */
+  .nav{height:48px;display:flex;align-items:center;padding:0 18px;gap:10px}
+  .nav .title{font-size:19px;font-weight:700;letter-spacing:-.02em}
+  .nav .badge{font-size:11px;color:var(--ink3);margin-top:3px}
+  .nav .acts{margin-left:auto;display:flex;gap:8px}
+  .nav .ic{width:34px;height:34px;border-radius:11px;background:var(--card);border:1px solid var(--line);
+           display:grid;place-items:center;font-size:13px;color:var(--ink2);position:relative}
+  .nav .ic .n{position:absolute;top:-3px;right:-3px;width:15px;height:15px;border-radius:8px;background:#e5484d;
+              color:#fff;font-size:9.5px;display:grid;place-items:center;font-weight:700}
+  /* chips */
+  .chips{display:flex;gap:7px;padding:2px 18px 12px;overflow:hidden}
+  .chip{flex:none;font-size:12.5px;padding:7px 13px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:var(--ink2)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:500}
+  /* story card */
+  .story{margin:0 14px 12px;background:var(--card);border-radius:18px;border:1px solid var(--line);padding:14px 15px 13px}
+  .story .top{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink3)}
+  .story .av{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#d7d3c6,#b9b5a6)}
+  .story .cat{color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1.5px 6px;font-size:10.5px;font-weight:500}
+  .story .live{margin-left:auto;display:flex;align-items:center;gap:4px;color:#e5484d;font-size:10.5px;font-weight:500}
+  .story .live i{width:5px;height:5px;border-radius:3px;background:#e5484d;display:block}
+  .story h2{margin:9px 0 0;font-size:17.5px;line-height:1.42;letter-spacing:-.01em;font-weight:700}
+  .story .ex{margin:7px 0 0;font-size:12.5px;line-height:1.72;color:var(--ink2);
+             display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .story .foot{display:flex;align-items:center;gap:12px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line);
+               font-size:11.5px;color:var(--ink3)}
+  .story .foot b{color:var(--ink);font-weight:600}
+  .story .more{margin-left:auto;color:var(--accent);font-weight:500}
+  /* list card */
+  .list{margin:0 14px;background:var(--card);border-radius:18px 18px 0 0;border:1px solid var(--line);border-bottom:0;
+        overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 78%,rgba(0,0,0,.35) 96%,transparent)}
+  .list .hd{display:flex;align-items:center;padding:13px 15px 9px}
+  .list .hd h3{margin:0;font-size:13px;font-weight:600}
+  .list .hd span{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+  .row{display:flex;align-items:center;gap:10px;padding:10.5px 15px;border-top:1px solid var(--line)}
+  .row .av{width:30px;height:30px;border-radius:10px;flex:none;background:linear-gradient(135deg,#ddd9cd,#c2beaf);position:relative}
+  .row .av .d{position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:4px;background:var(--accent);
+              border:2px solid var(--card)}
+  .row .tx{min-width:0;flex:1}
+  .row .ti{font-size:13px;font-weight:500;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .meta{font-size:11px;color:var(--ink3);margin-top:2px;display:flex;gap:6px;align-items:center}
+  .row .meta .c{color:var(--ink2)}
+  .row .n{flex:none;font-size:11px;color:var(--ink3);text-align:right;min-width:34px}
+  .row .n b{display:block;font-size:13px;color:var(--ink);font-weight:600}
+  .loadmore{padding:11px 15px 13px;border-top:1px solid var(--line);text-align:center;font-size:11.5px;color:var(--ink3)}
+  /* dock */
+  .dock{position:absolute;left:0;right:0;bottom:0;height:118px;padding:12px 14px 0;
+        background:linear-gradient(180deg,rgba(247,246,243,0),rgba(247,246,243,.94) 30%,var(--bg) 58%)}
+  .composer{height:44px;background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;
+            gap:9px;padding:0 12px;color:var(--ink3);font-size:12.5px;box-shadow:0 2px 8px rgb(20 20 20/.04)}
+  .composer .send{margin-left:auto;width:26px;height:26px;border-radius:9px;background:var(--ink);color:#fff;
+                  display:grid;place-items:center;font-size:12px}
+  .tabbar{height:52px;display:flex;align-items:flex-start;justify-content:space-around;padding-top:7px}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--ink3);width:56px}
+  .tab .g{width:19px;height:19px;border-radius:6px;border:1.4px solid var(--ink3)}
+  .tab.on{color:var(--ink)}
+  .tab.on .g{border-color:var(--ink);background:var(--ink)}
+  /* home indicator */
+  .home{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:126px;height:4px;border-radius:2px;background:#1a1a1a;opacity:.85}
+  .fab{position:absolute;right:16px;bottom:120px;width:46px;height:46px;border-radius:16px;background:var(--ink);color:#fff;
+       display:grid;place-items:center;font-size:20px;box-shadow:0 6px 16px rgb(20 20 20/.22)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>18:40</span><span class="r">5G <span class="b"></span></span></div>
+
+  <div class="nav">
+    <div>
+      <div class="title">讨论</div>
+      <div class="badge">97 条新帖 · 3 条未读</div>
+    </div>
+    <div class="acts">
+      <div class="ic">⌕</div>
+      <div class="ic">☰<span class="n">3</span></div>
+    </div>
+  </div>
+
+  <div class="chips">
+    <span class="chip on">全部</span><span class="chip">热榜</span><span class="chip">测评</span><span class="chip">情报</span><span class="chip">交易</span>
+  </div>
+
+  <article class="story">
+    <div class="top">
+      <span class="av"></span><span>酒神</span><span class="cat">测评</span>
+      <span class="live"><i></i>803 人在讨论</span>
+    </div>
+    <h2>iLatency 公测：一个新的社区内 Ping 站，邀你共建</h2>
+    <p class="ex">之前预告过几次，要做一个社区内的 ping 站。经过一段时间的开发与打磨，现在可以进入公测了……</p>
+    <div class="foot"><span><b>803</b> 回复</span><span><b>465,574</b> 浏览</span><span>11 小时前</span><span class="more">阅读全文 →</span></div>
+  </article>
+
+  <section class="list">
+    <div class="hd"><h3>最新回复</h3><span>下拉刷新</span></div>
+    <div class="row"><span class="av"><i class="d"></i></span><span class="tx">
+      <span class="ti">dartnode 这是啥 SSD，怎么比 HDD 还慢</span>
+      <span class="meta"><span class="c">日常</span>汽水走气 · 54 秒前</span></span><span class="n"><b>4</b>回复</span></div>
+    <div class="row"><span class="av"><i class="d"></i></span><span class="tx">
+      <span class="ti">+50 出 Dartnode 4c8g 8G 口 无限流量</span>
+      <span class="meta"><span class="c">交易</span>shenmu · 2 秒前</span></span><span class="n"><b>8</b>回复</span></div>
+    <div class="row"><span class="av"></span><span class="tx">
+      <span class="ti">DartNode 24.99 的休斯顿有人开出来机器了吗</span>
+      <span class="meta"><span class="c">日常</span>风中奇缘 · 8 分钟前</span></span><span class="n"><b>6</b>回复</span></div>
+    <div class="row"><span class="av"></span><span class="tx">
+      <span class="ti">[TQ] 再补一个 kuroit 黑五 1C1G15G 1T LA</span>
+      <span class="meta"><span class="c">测评</span>5614069 · 6 分钟前</span></span><span class="n"><b>1</b>回复</span></div>
+    <div class="row"><span class="av"><i class="d"></i></span><span class="tx">
+      <span class="ti">甲骨文好像真放水了，一月两龟，圣何塞、东京</span>
+      <span class="meta"><span class="c">日常</span>pingzi · 54 秒前</span></span><span class="n"><b>5</b>回复</span></div>
+    <div class="row"><span class="av"></span><span class="tx">
+      <span class="ti">Claude Code 拼车年付，5 人车还差 2 位</span>
+      <span class="meta"><span class="c">技术</span>Mikan · 3 分钟前</span></span><span class="n"><b>11</b>回复</span></div>
+    <div class="loadmore">加载更多 · 97 条</div>
+  </section>
+
+  <div class="dock">
+    <div class="composer"><span>写点什么…</span><span class="send">↑</span></div>
+    <div class="tabbar">
+      <div class="tab on"><span class="g"></span>讨论</div>
+      <div class="tab"><span class="g"></span>热榜</div>
+      <div class="tab"><span class="g"></span>抽奖</div>
+      <div class="tab"><span class="g"></span>消息</div>
+      <div class="tab"><span class="g"></span>我的</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-theme",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Modern Userscript theme ecosystem for NodeSeek — Zero-FOUC SPA experience, flagship Apple UI theme & full Monorepo Theme SDK",
   "keywords": [
@@ -25,21 +25,29 @@
     "url": "https://github.com/youbilin/nodeseek-theme.git"
   },
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "dev": "npm run dev:apple-ui",
-    "build": "npm run build:apple-ui",
-    "build:all": "npm run build:apple-ui && npm run build:modern-board && npm run build:tg",
-    "typecheck": "npm run typecheck:apple-ui",
-    "typecheck:all": "npm run typecheck:apple-ui && npm run typecheck:modern-board && npm run typecheck:tg",
-    "dev:apple-ui": "vite --config themes/apple-ui/vite.config.ts",
-    "build:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit && vite build --config themes/apple-ui/vite.config.ts",
-    "typecheck:apple-ui": "tsc -p themes/apple-ui/tsconfig.json --noEmit",
-    "dev:modern-board": "vite --config themes/modern-board/vite.config.ts",
-    "build:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit && vite build --config themes/modern-board/vite.config.ts",
-    "typecheck:modern-board": "tsc -p themes/modern-board/tsconfig.json --noEmit",
-    "dev:tg": "vite --config themes/tg/vite.config.ts",
-    "build:tg": "tsc -p themes/tg/tsconfig.json --noEmit && vite build --config themes/tg/vite.config.ts",
-    "typecheck:tg": "tsc -p themes/tg/tsconfig.json --noEmit"
+    "dev": "node scripts/run-theme.mjs dev",
+    "dev:theme": "node scripts/run-theme.mjs dev",
+    "build": "node scripts/build-all.mjs",
+    "build:all": "node scripts/build-all.mjs",
+    "build:apple-ui": "node scripts/build-all.mjs --theme=apple-ui",
+    "build:modern-board": "node scripts/build-all.mjs --theme=modern-board",
+    "build:tg": "node scripts/build-all.mjs --theme=tg",
+    "typecheck": "node scripts/typecheck-all.mjs",
+    "typecheck:all": "node scripts/typecheck-all.mjs",
+    "typecheck:apple-ui": "node scripts/run-theme.mjs typecheck apple-ui",
+    "theme:list": "node scripts/themes.mjs list",
+    "theme:create": "node scripts/create-theme.mjs",
+    "check": "node scripts/check-architecture.mjs",
+    "check:scaffold": "node scripts/check-scaffold.mjs",
+    "dev:inject": "node dev/run.mjs",
+    "dev:sweep": "node dev/sweep.mjs",
+    "dev:measure": "node dev/measure.mjs",
+    "verify": "node scripts/check-architecture.mjs && node scripts/check-scaffold.mjs && node scripts/typecheck-all.mjs && npm run typecheck:build && node scripts/build-all.mjs --skip-typecheck",
+    "typecheck:build": "tsc -p build/tsconfig.json --noEmit"
   },
   "dependencies": {
     "preact": "^10.25.4"
@@ -48,6 +56,7 @@
     "@preact/preset-vite": "^2.9.3",
     "typescript": "^5.7.3",
     "vite": "^6.0.11",
-    "vite-plugin-monkey": "^5.0.4"
+    "vite-plugin-monkey": "^5.0.4",
+    "@types/node": "^22.10.5"
   }
 }

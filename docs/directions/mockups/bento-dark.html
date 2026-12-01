@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>nodeseek-bento · 方向 C 视觉稿（深色）</title>
+<style>
+  :root{
+    --canvas:#f4f2ed; --card:#ffffff; --ink:#17181c; --ink2:#5b5d66; --ink3:#6b6e77;
+    --line:#e6e3dc; --line2:#d5d1c8;
+    --lime:#c6f24e; --lime-ink:#2b3308; --sky:#dbe8ff; --sky-ink:#1d3a6b;
+    --dark:#16171b; --dark2:#1e2025;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:900px;overflow:hidden}
+  body{
+    background:var(--canvas); color:var(--ink);
+    font-family:'Noto Sans SC','Microsoft YaHei',system-ui,sans-serif;
+    font-size:13px; -webkit-font-smoothing:antialiased;
+    font-variant-numeric:tabular-nums;
+  }
+  .app{height:900px;display:flex;flex-direction:column;padding:0 28px}
+  /* ---------- top strip ---------- */
+  .top{height:64px;display:flex;align-items:center;gap:16px;flex:none}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;letter-spacing:-.01em}
+  .brand .g{width:22px;height:22px;border-radius:7px;background:var(--ink);display:grid;place-items:center}
+  .brand .g i{width:8px;height:8px;border-radius:2px;background:var(--lime);display:block}
+  .tabs{display:flex;gap:4px;margin-left:14px;background:#eae7e0;padding:4px;border-radius:11px}
+  .tabs b{font-weight:500;font-size:12.5px;color:var(--ink2);padding:6px 13px;border-radius:8px}
+  .tabs b.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgb(23 24 28/.10)}
+  .search{margin-left:auto;display:flex;align-items:center;gap:9px;width:266px;height:36px;border-radius:11px;
+          border:1px solid var(--line2);background:var(--card);padding:0 12px;color:var(--ink3);font-size:12.5px}
+  .search kbd{margin-left:auto;font-family:inherit;font-size:11px;color:var(--ink3);border:1px solid var(--line2);
+              border-radius:5px;padding:1px 5px}
+  .iconbtn{width:36px;height:36px;border-radius:11px;border:1px solid var(--line2);background:var(--card);
+           display:grid;place-items:center;color:var(--ink2);font-size:12px;position:relative}
+  .iconbtn .badge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#e8453c;
+                  color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px;font-weight:600}
+  .me{display:flex;align-items:center;gap:9px;padding-left:6px}
+  .me .av{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#cfd6c2,#aab79a);
+          border:1px solid #b9c2ab}
+  .me .nm{font-size:12.5px;font-weight:600;line-height:1.35}
+  .me .nm i{display:block;font-style:normal;font-size:11px;color:var(--ink3);font-weight:400}
+  /* ---------- grid ---------- */
+  .grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:196px minmax(0,1fr) 84px;
+        gap:14px;padding-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;min-width:0;overflow:hidden;
+        display:flex;flex-direction:column;position:relative}
+  .card .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .card .hd h3{margin:0;font-size:13px;font-weight:600;letter-spacing:-.01em}
+  .card .hd .more{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+  .eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--ink3);text-transform:uppercase}
+  .right-stack{grid-column:span 6;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:14px;min-height:0}
+  .rcol{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .rcol .card{flex:0 0 auto}
+  .rcol .grow{flex:1 1 auto}
+  .hotlist,.histlist{list-style:none;margin:0;padding:0;min-height:0;overflow:hidden}
+  .cardfoot{margin-top:auto;padding-top:8px;border-top:1px dashed var(--line2);display:flex;justify-content:space-between;font-size:11px;color:var(--ink3)}
+  .hotlist li{display:flex;gap:9px;padding:8px 0;border-bottom:1px dotted var(--line);font-size:12.5px;line-height:1.5}
+  .hotlist li:last-child{border-bottom:0}
+  .hotlist li b{font-size:13px;color:var(--ink3);font-weight:600;width:10px;flex:none}
+  .hotlist li:nth-child(1) b{color:#e8453c}
+  .hotlist li span{color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hotlist li i{display:block;font-style:normal;font-size:10.5px;color:var(--ink3);margin-top:1px}
+  .histlist li{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px dotted var(--line);font-size:12px}
+  .histlist li:last-child{border-bottom:0}
+  .histlist .tm{font-size:10.5px;color:var(--ink3);letter-spacing:.03em}
+  .histlist .ti{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* hero */
+  .hero{grid-column:span 6;background:var(--dark);border-color:#0f1013;color:#f2f3f0;padding:18px 20px}
+  .hero .eyebrow{color:#9ea2a8}
+  .hero h2{margin:8px 0 0;font-size:27px;line-height:1.18;letter-spacing:-.02em;font-weight:700;max-width:15em}
+  .hero h2 em{font-style:normal;color:var(--lime)}
+  .hero .sub{margin:8px 0 0;font-size:12px;color:#a9adb3;line-height:1.6}
+  .hero .foot{margin-top:auto;display:flex;align-items:flex-end;gap:26px}
+  .stat b{display:block;font-size:26px;line-height:1;letter-spacing:-.02em}
+  .stat span{font-size:10.5px;color:#8f939a;letter-spacing:.08em}
+  .spark{margin-left:auto;display:flex;align-items:flex-end;gap:3px;height:46px}
+  .spark i{width:5px;border-radius:2px;background:#3a3d43;display:block}
+  .spark i.on{background:var(--lime)}
+  /* unread */
+  .unread{grid-column:span 3}
+  .unread .rows{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding-bottom:2px}
+  .unread .row{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink2)}
+  .unread .row b{margin-left:auto;color:var(--ink);font-size:15px;font-weight:600}
+  .unread .row i{width:6px;height:6px;border-radius:3px;background:#e8453c;display:block}
+  .unread .row.read i{background:var(--line2)}
+  .unread .cta{margin-top:auto;display:flex;gap:6px;border-top:1px dashed var(--line2);padding-top:9px}
+  .chip{font-size:11px;padding:5px 9px;border-radius:8px;background:#f1efea;color:var(--ink2);border:1px solid var(--line)}
+  /* checkin */
+  .check{grid-column:span 3;background:#eef6d8;border-color:#dbe9b4}
+  .check .eyebrow{color:#6b7a33}
+  .check .body{display:flex;align-items:center;gap:14px;margin-top:auto}
+  .ring{width:62px;height:62px;border-radius:50%;flex:none;
+        background:conic-gradient(var(--lime-ink) 0 62%, #d9e6b4 62% 100%);
+        display:grid;place-items:center}
+  .ring span{width:46px;height:46px;border-radius:50%;background:#eef6d8;display:grid;place-items:center;
+             font-size:12px;font-weight:600;color:var(--lime-ink)}
+  .check .txt b{display:block;font-size:14px;color:#2b3308;margin-bottom:3px}
+  .check .txt span{font-size:11.5px;color:#5d6a30;line-height:1.5;display:block}
+  .check .done{margin-top:9px;font-size:11px;color:#43501f;border-top:1px solid #cfdfa4;padding-top:7px;display:flex;justify-content:space-between}
+  /* feed */
+  .feed{grid-column:span 6;grid-row:2;padding-bottom:0;min-height:0}
+  .feed .hd{margin-bottom:6px}
+  .seg{display:flex;gap:2px;background:#f2f0eb;border-radius:9px;padding:3px;margin-left:auto}
+  .seg b{font-size:11.5px;font-weight:500;color:var(--ink3);padding:4px 9px;border-radius:6px}
+  .seg b.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgb(23 24 28/.08)}
+  .feed ul{list-style:none;margin:2px 0 0;padding:0;flex:1;min-height:0}
+  .feed li{display:flex;align-items:center;gap:10px;padding:7.5px 0;border-bottom:1px solid #f0eee9;min-width:0}
+  .feed li:last-child{border-bottom:0}
+  .feed .av{width:26px;height:26px;border-radius:9px;flex:none;background:linear-gradient(135deg,#d8dfcb,#b6c2a6)}
+  .feed .tx{min-width:0;flex:1}
+  .feed .ti{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+  .feed .meta{font-size:11px;color:var(--ink3);margin-top:2px;display:flex;gap:7px;align-items:center}
+  .feed .meta .cat{color:var(--ink2);background:#f2f0eb;border-radius:5px;padding:1px 6px;font-size:10.5px}
+  .feed .cnt{flex:none;text-align:right;min-width:44px}
+  .feed .cnt b{display:block;font-size:13px;font-weight:600}
+  .feed .cnt span{font-size:10px;color:var(--ink3)}
+  .feed .new{width:5px;height:5px;border-radius:3px;background:var(--lime);flex:none;box-shadow:0 0 0 3px rgb(198 242 78/.28)}
+  /* categories */
+  .cats{grid-column:span 3}
+  .cats .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:2px}
+  .catpill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink2);border:1px solid var(--line);
+           border-radius:10px;padding:8px 9px;background:#fbfaf7}
+  .catpill i{width:6px;height:6px;border-radius:2px;display:block;flex:none}
+  .catpill b{margin-left:auto;font-size:11px;color:var(--ink3);font-weight:500}
+  /* lottery */
+  .lottery{grid-column:span 3}
+  .lottery .big{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:2px}
+  .lottery .big small{font-size:12px;font-weight:500;color:var(--ink3);margin-left:5px;letter-spacing:0}
+  .lottery .prog{height:6px;border-radius:3px;background:#f0eee9;margin-top:10px;overflow:hidden}
+  .lottery .prog i{display:block;height:100%;width:44%;background:var(--ink);border-radius:3px}
+  .lottery .line{display:flex;justify-content:space-between;font-size:11px;color:var(--ink3);margin-top:6px}
+  .lottery .acts{margin-top:auto;padding-top:11px;display:flex;gap:7px}
+  .lottery .rules{display:flex;flex-direction:column;gap:5px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line2);
+                  font-size:11.5px;color:var(--ink3)}
+  .lottery .rules span{display:flex;justify-content:space-between}
+  .lottery .rules b{color:var(--ink2);font-weight:500}
+  .btn{font-size:11.5px;padding:7px 11px;border-radius:9px;border:1px solid var(--line2);background:#fff;color:var(--ink);font-weight:500}
+  .btn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+  /* composer */
+  .composer{grid-column:span 12;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);
+            border-radius:16px;padding:0 16px}
+  .composer .ph{flex:1;color:var(--ink3);font-size:12.5px}
+  .composer .k{font-size:11px;color:var(--ink3);border:1px solid var(--line2);border-radius:6px;padding:3px 6px}
+  .sep{width:1px;height:20px;background:var(--line)}
+
+  /* ---------- dark palette preview ---------- */
+  body[data-mode='dark']{
+    --canvas:#111214; --card:#181a1d; --ink:#eef0f2; --ink2:#a6a9b0; --ink3:#8d9098;
+    --line:#24262a; --line2:#31343a;
+  }
+  body[data-mode='dark'] .brand .g{background:var(--lime)}
+  body[data-mode='dark'] .brand .g i{background:#141512}
+  body[data-mode='dark'] .tabs{background:#1d1f23}
+  body[data-mode='dark'] .tabs b.on{background:#2a2d32;color:#fff;box-shadow:none}
+  body[data-mode='dark'] .check{background:#1c2415;border-color:#2f3d1d}
+  body[data-mode='dark'] .check .eyebrow{color:#9db35c}
+  body[data-mode='dark'] .check .txt b{color:#d7ea9c}
+  body[data-mode='dark'] .check .txt span{color:#93a463}
+  body[data-mode='dark'] .check .done{color:#a9bb7a;border-top-color:#33421f}
+  body[data-mode='dark'] .ring{background:conic-gradient(var(--lime) 0 62%, #35411f 62% 100%)}
+  body[data-mode='dark'] .ring span{background:#1c2415;color:var(--lime)}
+  body[data-mode='dark'] .hero{background:#0b0c0e;border-color:#0b0c0e}
+  body[data-mode='dark'] .catpill,body[data-mode='dark'] .chip,
+  body[data-mode='dark'] .seg,body[data-mode='dark'] .btn{background:#1d1f23;border-color:#2b2e34;color:var(--ink2)}
+  body[data-mode='dark'] .feed .meta .cat{background:#22252a;color:#b9bdc4}
+  body[data-mode='dark'] .catpill b{color:var(--ink3)}
+  body[data-mode='dark'] .seg b.on{background:#2f3237;color:#fff;box-shadow:none}
+  body[data-mode='dark'] .search,body[data-mode='dark'] .iconbtn{background:#16181b;border-color:#2b2e34;color:var(--ink3)}
+  body[data-mode='dark'] .feed .new{box-shadow:0 0 0 3px rgb(198 242 78/.16)}
+  body[data-mode='dark'] .btn.dark{background:var(--lime);color:#141512;border-color:var(--lime)}
+  body[data-mode='dark'] .btn.on-dark{background:#23262b}
+  body[data-mode='dark'] .composer{background:#181a1d}
+  body[data-mode='dark'] .feed li{border-bottom-color:#22252a}
+  body[data-mode='dark'] .hotlist li:nth-child(1) b{color:#ff6b62}
+  body[data-mode='dark'] .unread .row i{background:#ff6b62}
+</style>
+</head>
+<body data-mode="dark">
+<div class="app">
+
+  <div class="top">
+    <div class="brand"><span class="g"><i></i></span>NodeSeek</div>
+    <div class="tabs"><b class="on">首页</b><b>热榜</b><b>抽奖</b><b>收藏</b><b>关注</b></div>
+    <div class="search">搜索帖子、用户或版块 <kbd>⌘K</kbd></div>
+    <div class="iconbtn">⌘<span class="badge">3</span></div>
+    <div class="iconbtn">＋</div>
+    <div class="me"><span class="av"></span><span class="nm">Yolon<i>Lv4 · 2,294 鸡腿</i></span></div>
+  </div>
+
+  <div class="grid">
+
+    <section class="card hero">
+      <div class="eyebrow">TODAY · 11 月 30 日</div>
+      <h2>今天有 <em>97</em> 条新讨论，<br />最热的是「iLatency 公测」</h2>
+      <p class="sub">803 条回复 · 46 万次浏览 · 楼主 酒神 正在线</p>
+      <div class="foot">
+        <div class="stat"><b>1,842</b><span>今日回复</span></div>
+        <div class="stat"><b>318</b><span>当前在线</span></div>
+        <div class="stat"><b>14</b><span>进行中抽奖</span></div>
+        <div class="spark">
+          <i style="height:32%"></i><i style="height:46%"></i><i style="height:38%"></i><i style="height:58%"></i>
+          <i style="height:52%"></i><i style="height:71%"></i><i class="on" style="height:88%"></i>
+          <i style="height:64%"></i><i style="height:56%"></i><i style="height:49%"></i><i style="height:62%"></i>
+          <i style="height:74%"></i><i class="on" style="height:96%"></i><i style="height:68%"></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="card unread">
+      <div class="hd"><h3>收件箱</h3><span class="more">全部 →</span></div>
+      <div class="eyebrow">3 条未读 · 最近 12 分钟前</div>
+      <div class="rows">
+        <div class="row"><i></i><span>回复我的</span><b>2</b></div>
+        <div class="row"><i></i><span>@ 我的</span><b>1</b></div>
+        <div class="row read"><i></i><span>私信</span><b style="color:var(--ink3)">0</b></div>
+      </div>
+      <div class="cta"><span class="chip">标记已读</span><span class="chip">全部消息</span></div>
+    </section>
+
+    <section class="card check">
+      <div class="hd"><h3>每日签到</h3><span class="more">已连续 12 天</span></div>
+      <div class="eyebrow">DAILY CHECK-IN</div>
+      <div class="body">
+        <div class="ring"><span>Lv4</span></div>
+        <div class="txt">
+          <b>今日 +5 已到账</b>
+          <span>距 Lv5 还差 462 鸡腿<br />签到榜第 38 名</span>
+        </div>
+      </div>
+      <div class="done"><span>下次签到 08:00</span><span>查看签到榜 →</span></div>
+    </section>
+
+    <section class="card feed">
+      <div class="hd">
+        <h3>最新讨论</h3>
+        <span class="more">97 条</span>
+        <div class="seg"><b class="on">最新回复</b><b>最新发布</b></div>
+      </div>
+      <ul>
+        <li><span class="new"></span><span class="av"></span><span class="tx">
+          <span class="ti">[测评] iLatency 公测，一个新的社区内 Ping 站，邀你共建</span>
+          <span class="meta"><span class="cat">测评</span>酒神 · Lv13 · 11 小时前</span></span>
+          <span class="cnt"><b>803</b><span>回复</span></span></li>
+        <li><span class="new"></span><span class="av"></span><span class="tx">
+          <span class="ti">收 claude 解封号，加价到 1500。</span>
+          <span class="meta"><span class="cat">交易</span>DongbeiYujie · Lv1 · 2 分钟前</span></span>
+          <span class="cnt"><b>2</b><span>回复</span></span></li>
+        <li><span class="new"></span><span class="av"></span><span class="tx">
+          <span class="ti">dartnode 这是啥 SSD，怎么比 HDD 还慢</span>
+          <span class="meta"><span class="cat">日常</span>汽水走气 · Lv3 · 54 秒前</span></span>
+          <span class="cnt"><b>4</b><span>回复</span></span></li>
+        <li><span class="new"></span><span class="av"></span><span class="tx">
+          <span class="ti">+50 出 Dartnode 4c8g 8G 口 无限流量 29.99 刀/年</span>
+          <span class="meta"><span class="cat">交易</span>shenmu · Lv4 · 2 秒前</span></span>
+          <span class="cnt"><b>8</b><span>回复</span></span></li>
+        <li><span class="av"></span><span class="tx">
+          <span class="ti">DartNode 这个 24.99 的休斯顿有人开出来机器了吗？刚排队抢了一台</span>
+          <span class="meta"><span class="cat">日常</span>风中奇缘 · Lv5 · 8 分钟前</span></span>
+          <span class="cnt"><b>6</b><span>回复</span></span></li>
+        <li><span class="av"></span><span class="tx">
+          <span class="ti">[TQ] 再补一个 kuroit 黑五 1C1G15G 1T LA</span>
+          <span class="meta"><span class="cat">测评</span>5614069 · Lv2 · 6 分钟前</span></span>
+          <span class="cnt"><b>1</b><span>回复</span></span></li>
+        <li><span class="av"></span><span class="tx">
+          <span class="ti">[NQ] Cloudium tex 0.79 — 洛杉矶 9929 线路实测</span>
+          <span class="meta"><span class="cat">测评</span>ldssqs · Lv4 · 19 分钟前</span></span>
+          <span class="cnt"><b>1</b><span>回复</span></span></li>
+        <li><span class="new"></span><span class="av"></span><span class="tx">
+          <span class="ti">甲骨文好像真放水了，一月两龟，圣何塞、东京</span>
+          <span class="meta"><span class="cat">日常</span>pingzi · Lv3 · 54 秒前</span></span>
+          <span class="cnt"><b>5</b><span>回复</span></span></li>
+      </ul>
+    </section>
+
+    <div class="right-stack">
+      <div class="rcol">
+        <section class="card hot grow">
+          <div class="hd"><h3>热榜</h3><span class="more">24 小时 · 全部</span></div>
+          <ol class="hotlist">
+            <li><b>1</b><span>iLatency 公测，一个新的社区内 Ping 站<i>803 回复 · 46.5 万浏览</i></span></li>
+            <li><b>2</b><span>甲骨文好像真放水了，一月两龟<i>5 回复 · 150 浏览</i></span></li>
+            <li><b>3</b><span>Dartnode 这是啥 SSD，怎么比 HDD 还慢<i>4 回复 · 136 浏览</i></span></li>
+            <li><b>4</b><span>腾讯云轻量 3 年 2C4G 又补货了<i>9 回复 · 88 浏览</i></span></li>
+          </ol>
+          <div class="cardfoot"><span>按综合热度排序</span><span>查看完整榜单 →</span></div>
+        </section>
+
+        <section class="card cats">
+          <div class="hd"><h3>逛版块</h3><span class="more">14 个</span></div>
+          <div class="grid2">
+            <span class="catpill"><i style="background:#7aa7d8"></i>日常<b>31</b></span>
+            <span class="catpill"><i style="background:#88b97a"></i>技术<b>18</b></span>
+            <span class="catpill"><i style="background:#d9a05b"></i>情报<b>09</b></span>
+            <span class="catpill"><i style="background:#c98a8a"></i>测评<b>14</b></span>
+            <span class="catpill"><i style="background:#9c93cf"></i>交易<b>15</b></span>
+            <span class="catpill"><i style="background:#7fbfb3"></i>拼车<b>04</b></span>
+          </div>
+        </section>
+      </div>
+
+      <div class="rcol">
+        <section class="card lottery">
+          <div class="hd"><h3>抽奖进行中</h3><span class="more">14 场</span></div>
+          <div class="eyebrow">ENDS IN</div>
+          <div class="big">06:24<small>小时</small></div>
+          <div class="prog"><i></i></div>
+          <div class="line"><span>已参与 128 人</span><span>名额 300</span></div>
+          <div class="rules">
+            <span>开奖方式 <b>楼层随机</b></span>
+            <span>参与门槛 <b>Lv2 以上 · 已签到</b></span>
+          </div>
+          <div class="acts"><span class="btn dark">立即参与</span><span class="btn">抽奖大厅</span></div>
+        </section>
+
+        <section class="card hist grow">
+          <div class="hd"><h3>最近浏览</h3><span class="more">清空</span></div>
+          <ul class="histlist">
+            <li><span class="tm">2 分钟前</span><span class="ti">RN 洛杉矶 1C1G 年付 $9.9 YABS 跑分留档</span></li>
+            <li><span class="tm">9 分钟前</span><span class="ti">甲骨文好像真放水了，一月两龟</span></li>
+            <li><span class="tm">24 分钟前</span><span class="ti">Claude Code 拼车年付，还差 2 位</span></li>
+            <li><span class="tm">1 小时前</span><span class="ti">[TQ] kuroit 黑五 1C1G15G 1T LA</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="composer">
+      <span class="ph">说点什么… 支持粘贴图片 / Markdown / NodeQuality 报告</span>
+      <span class="k">⌘↵</span>
+      <span class="sep"></span>
+      <span class="btn">发新讨论</span>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

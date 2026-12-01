@@ -20,9 +20,12 @@ import {
   apiUpvote,
   fetchAllPostComments,
   fetchPostPage,
+  formatEditedText,
+  formatEditedTooltip,
   formatExactTime,
   formatRelativeTime,
   getRuntimePageConfig,
+  hasEditedTime,
   isAbortError,
   parsePostDetailFromDoc,
   peekCachedPostPage,
@@ -1660,11 +1663,13 @@ export function PostSheet({
                           />
                         </div>
                         <div class="ns-author-sub ns-num">
-                          <span title={opComment.time.createdDateFormated}>
+                          <span title={opComment.time.createdDateFormated || formatExactTime(opComment.time.createdDate)}>
                             {formatRelativeTime(opComment.time.createdDate, opComment.time.createdDateRel)}
                           </span>
-                          {opComment.time.editedDate && (
-                            <span title={`编辑于 ${opComment.time.editedDateFormated}`}>已编辑</span>
+                          {hasEditedTime(opComment.time) && (
+                            <span class="ns-edited-meta" title={formatEditedTooltip(opComment.time)}>
+                              {formatEditedText(opComment.time)}
+                            </span>
                           )}
                           <span>{activePost.categoryWord}</span>
                           <span>{activePost.views} 浏览</span>
@@ -1925,10 +1930,19 @@ export function PostSheet({
                           {c.hot && <span class="ns-micro-badge is-award">热评</span>}
                           <span
                             style={{ fontSize: '12px', color: 'var(--ns-text-tertiary)' }}
-                            title={formatExactTime(c.time.createdDate)}
+                            title={c.time.createdDateFormated || formatExactTime(c.time.createdDate)}
                           >
                             {formatRelativeTime(c.time.createdDate, c.time.createdDateRel)}
                           </span>
+                          {hasEditedTime(c.time) && (
+                            <span
+                              class="ns-edited-meta"
+                              style={{ fontSize: '11.5px', color: 'var(--ns-text-tertiary)' }}
+                              title={formatEditedTooltip(c.time)}
+                            >
+                              · {formatEditedText(c.time)}
+                            </span>
+                          )}
                         </div>
 
                         <span class="ns-comment-floor">#{c.floorIndex}</span>

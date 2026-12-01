@@ -1,0 +1,33 @@
+{
+  "id": "{{THEME_ID}}",
+  "name": "{{SCRIPT_NAME}}",
+  "displayName": "{{DISPLAY_NAME}}",
+  "version": "0.1.0",
+  "author": "{{AUTHOR}}",
+  "license": "MIT",
+  "description": "{{DESCRIPTION}}",
+  "entry": "src/main.tsx",
+  "dist": "dist/{{SCRIPT_NAME}}.user.js",
+  "tags": ["{{THEME_ID}}", "nodeseek", "userscript"],
+  "budget": {
+    "raw": 471040,
+    "gzip": 135168
+  },
+  "runtime": {
+    "classPrefix": "{{CLASS_PREFIX}}",
+    "mountId": "{{MOUNT_ID}}",
+    "storagePrefix": "{{STORAGE_PREFIX}}",
+    "colors": {
+      "light": "{{LIGHT_BG}}",
+      "dark": "{{DARK_BG}}"
+    },
+    "menuToggleLabel": "切换 {{DISPLAY_NAME}} / 原版 NodeSeek"
+  },
+  "userscript": {
+    "namespace": "https://github.com/youbilin/nodeseek-theme",
+    "homepage": "https://github.com/youbilin/nodeseek-theme/tree/main/themes/{{THEME_ID}}",
+    "support": "https://github.com/youbilin/nodeseek-theme/issues",
+    "rawBase": "https://raw.githubusercontent.com/youbilin/nodeseek-theme/main",
+    "connect": []
+  }
+}

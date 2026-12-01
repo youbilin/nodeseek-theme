@@ -1,0 +1,22 @@
+/* ==========================================================================
+   {{DISPLAY_NAME}} — Design Tokens
+   ========================================================================== */
+
+:root {
+  --{{THEME_ID}}-bg: {{LIGHT_BG}};
+  --{{THEME_ID}}-surface: #ffffff;
+  --{{THEME_ID}}-ink: #1d1d1f;
+  --{{THEME_ID}}-ink-muted: #5c5f66;
+  --{{THEME_ID}}-border: rgb(0 0 0 / 10%);
+  --{{THEME_ID}}-accent: #2563eb;
+  --{{THEME_ID}}-radius: 12px;
+}
+
+html[data-ns-theme='dark'] {
+  --{{THEME_ID}}-bg: {{DARK_BG}};
+  --{{THEME_ID}}-surface: #17181c;
+  --{{THEME_ID}}-ink: #f2f3f5;
+  --{{THEME_ID}}-ink-muted: #9da2ad;
+  --{{THEME_ID}}-border: rgb(255 255 255 / 12%);
+  --{{THEME_ID}}-accent: #60a5fa;
+}

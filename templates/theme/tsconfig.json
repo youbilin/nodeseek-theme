@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.theme.base.json",
+  "include": [
+    "src",
+    "../../shared"
+  ]
+}

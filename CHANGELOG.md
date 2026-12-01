@@ -4,6 +4,25 @@
 
 ---
 
+## [nodeseek-tg v1.1.4] / [1.6.1] / [2.0.8] - 2026-12-01
+
+### Fixed
+- **全主题支持显示帖子与评论的二次编辑时间**：
+  - 此前三套主题在主帖仅显示「已编辑」（未展示具体编辑时间），且楼层回复完全不展示编辑信息。
+  - 在 `shared/services/api/post.ts` 补齐原生 `.date-updated` DOM 解析回退（含编辑时间与编辑者提取），并在 `shared/services/api/format.ts` 提供 `formatEditedText` / `formatEditedTooltip`。
+  - `nodeseek-apple-ui`、`nodeseek-modern-board`、`nodeseek-tg` 的**主帖与每条楼层回复**现均直接展示二次编辑时间（如 `编辑于 12 分钟前` / `编辑于 07-22 11:52`），悬停可查看完整精确时间与编辑者。
+- **修复平板与移动端无需开启电脑模式即可稳定渲染主题**：
+  - **样式注入容错（`build/theme-vite.ts`）**：修复部分移动端油猴管理器（Safari Userscripts / Stay / Via / Edge 移动版等）在 `@run-at document-start` 阶段 `document.head` 为空时直接调用 `GM_addStyle` 导致抛错或丢失样式表的问题；改为优先安全挂载 `<style data-ns-theme-css>` 并在 `<head>` 就绪后自动置底，同时将编译目标下调为 `es2020` 提升旧版平板/移动 WebView 兼容性。
+  - **移动端挂载时机与沙箱兼容（`shared/bootstrap/prepaint.ts` & `shared/services/api/client.ts`）**：修复移动端脚本提前在 `interactive` 阶段触发、但 `document.body` / `#nsk-head` / `#temp-script` 尚未解析完成时 `shouldSkipMount` 误判跳过挂载的问题；新增 `document-start` 阶段提前捕获 `#temp-script`（即使在无 `unsafeWindow` 的移动端沙箱内也能 0ms 读取配置与登录态），监听 `MutationObserver` / `load` / `pageshow`（bfcache），补充 `120ms` 揭幕兜底与 `100dvh` 视口高度，并统一中和原站 `[id$="mount"]` 样式。
+  - **请求头与存储兼容**：`fetchDoc()` 使用标准浏览器导航 `Accept` 请求头，放宽 Cloudflare 挑战误判条件；`gmGet()` 兼容将对象序列化为 JSON 字符串返回的移动端管理器。
+
+### Changed
+- **主题开发共同脚手架全面优化**：
+  - 新增 `tsconfig.theme.base.json`、`shared/theme/boot.ts`（`mountNodeSeekTheme` 声明式入口）、`shared/hooks/` 通用 Hooks、`dev/cdp.mjs` 统一真机调试底层。
+  - 升级 `templates/theme/`、`scripts/create-theme.mjs`、`scripts/check-architecture.mjs` 与 `scripts/check-scaffold.mjs`（12/12 自动化脚手架自检）。
+
+---
+
 ## [nodeseek-tg v1.1.3] / [1.6.0] / [2.0.7] - 2026-11-29
 
 ### Fixed

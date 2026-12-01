@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>nodeseek-ledger · 方向 A 视觉稿</title>
+<style>
+  :root{
+    --bg:#0a0c0a; --panel:#101410; --panel2:#141a13; --line:#1e2a1d; --line2:#263323;
+    --ink:#dbe6d7; --ink2:#93a48f; --ink3:#7a8b73;
+    --green:#7be495; --amber:#e8c46a; --cyan:#7fc8da; --red:#e8896f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:900px;overflow:hidden}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Cascadia Mono','Noto Sans SC','Microsoft YaHei',monospace;
+    font-size:12.5px; -webkit-font-smoothing:antialiased;
+    font-variant-numeric:tabular-nums;
+  }
+  .app{overflow:hidden; display:grid; grid-template-columns:208px 1fr 292px; grid-template-rows:46px minmax(0,1fr) 26px; height:900px;
+       background-image:radial-gradient(circle at 78% -10%, rgba(123,228,149,.07), transparent 46%);}
+  /* ---------- top bar ---------- */
+  .top{grid-column:1 / -1; display:flex; align-items:center; gap:18px; padding:0 16px;
+       border-bottom:1px solid var(--line); background:linear-gradient(#0d110d,#0a0c0a);}
+  .mark{display:flex; align-items:center; gap:8px}
+  .mark b{font-size:13px; letter-spacing:.02em; font-weight:600}
+  .mark .cube{width:16px; height:16px; border:1px solid var(--green); position:relative}
+  .mark .cube::after{content:""; position:absolute; inset:3px; background:rgba(123,228,149,.35)}
+  .path{color:var(--ink3); font-size:12px; letter-spacing:.02em}
+  .path em{color:var(--ink2); font-style:normal}
+  .search{margin-left:auto; display:flex; align-items:center; gap:10px; width:340px; height:28px; flex:none;
+          padding:0 10px; border:1px solid var(--line2); background:#080a08; color:var(--ink3); font-size:12px}
+  .search span{overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+  .search kbd{margin-left:auto; flex:none; border:1px solid var(--line2); padding:1px 5px; color:var(--ink2); font-size:10.5px}
+  .topright{display:flex; align-items:center; gap:14px; font-size:11.5px; color:var(--ink2); flex:none}
+  .pill{border:1px solid var(--line2); padding:4px 9px; letter-spacing:.04em}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(123,228,149,.8);display:inline-block;margin-right:6px}
+  .avatar{width:24px;height:24px;border-radius:2px;border:1px solid var(--line2);background:
+     repeating-linear-gradient(45deg,#243122,#243122 3px,#1a241a 3px,#1a241a 6px)}
+  /* ---------- rail ---------- */
+  .rail{border-right:1px solid var(--line); padding:14px 0 10px; display:flex; flex-direction:column; gap:2px; overflow:hidden}
+  .rail h4{margin:14px 16px 6px; font-size:10px; font-weight:500; letter-spacing:.18em; color:var(--ink3)}
+  .rail h4:first-child{margin-top:0}
+  .item{display:flex; align-items:center; gap:8px; height:29px; padding:0 16px; color:var(--ink2); font-size:12.5px}
+  .item i{font-style:normal; width:14px; color:var(--ink3); font-size:11px}
+  .item span{margin-left:auto; font-size:10.5px; color:var(--ink3)}
+  .item.on{background:#131a12; color:var(--ink); box-shadow:inset 2px 0 0 var(--green)}
+  .item.on i{color:var(--green)}
+  .railfoot{margin-top:auto; padding:10px 16px 0; border-top:1px solid var(--line); font-size:11px; color:var(--ink3); line-height:1.9}
+  .railfoot b{color:var(--green); font-weight:500}
+  /* ---------- main ---------- */
+  main{display:flex; flex-direction:column; min-width:0; min-height:0; border-right:1px solid var(--line)}
+  .head{padding:20px 22px 0}
+  .h1row{display:flex; align-items:baseline; gap:12px}
+  h1{margin:0; font-size:20px; font-weight:600; letter-spacing:.01em}
+  .count{color:var(--ink3); font-size:11.5px}
+  .sortby{margin-left:auto; display:flex; gap:0; border:1px solid var(--line2)}
+  .sortby b{font-weight:500; font-size:11.5px; padding:5px 11px; color:var(--ink3)}
+  .sortby b.on{background:#162015; color:var(--green)}
+  .filters{display:flex; align-items:center; gap:16px; margin:14px 0 0; padding-bottom:12px; border-bottom:1px solid var(--line);
+           font-size:11.5px; color:var(--ink3)}
+  .filters b{font-weight:500; color:var(--ink2)}
+  .filters .sp{margin-left:auto}
+  .table{flex:1; min-height:0; overflow:hidden}
+  .thead,.row{display:grid; grid-template-columns:22px minmax(0,1fr) 46px 116px 40px 42px 60px 62px; align-items:center; gap:12px; padding:0 22px}
+  .thead{height:30px; font-size:10px; letter-spacing:.14em; color:var(--ink3); border-bottom:1px solid var(--line)}
+  .row{height:44px; border-bottom:1px solid rgba(30,42,29,.7); color:var(--ink)}
+  .row:hover{background:#111711}
+  .row .st{width:7px;height:7px;border-radius:50%;background:#2b3a29}
+  .row.new .st{background:var(--green); box-shadow:0 0 7px rgba(123,228,149,.65)}
+  .row.hot .st{background:var(--amber)}
+  .title{display:flex; align-items:center; gap:8px; min-width:0}
+  .title a{color:var(--ink); text-decoration:none; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .row.read .title a{color:#8b9a87}
+  .title .lock{flex:none; font-size:9.5px; letter-spacing:.04em; color:var(--red); border:1px solid rgba(226,114,91,.35); padding:0 4px; line-height:14px}
+  .cat{font-size:10.5px; color:var(--ink3); letter-spacing:.06em}
+  .cat.t{color:var(--cyan)} .cat.m{color:var(--amber)} .cat.d{color:var(--ink2)}
+  .author{display:flex; align-items:center; gap:7px; color:var(--ink2); font-size:12px; min-width:0}
+  .author .av{width:18px;height:18px;flex:none;border-radius:2px;background:#222e20;border:1px solid #2c3a29;
+     background-image:linear-gradient(135deg,#31402c,#1b241a)}
+  .lv{font-size:10.5px; color:var(--ink3); border:1px solid var(--line2); padding:1px 4px}
+  .num{text-align:right; color:var(--ink2); font-size:12px}
+  .num.hi{color:var(--green)}
+  .time{text-align:right; color:var(--ink3); font-size:11.5px}
+  .pager{height:42px; display:flex; align-items:center; gap:10px; padding:0 22px; border-top:1px solid var(--line); color:var(--ink3); font-size:11.5px}
+  .pager b{color:var(--ink2); font-weight:500}
+  .pager .next{margin-left:auto; border:1px solid var(--line2); padding:4px 10px; color:var(--ink2)}
+  /* ---------- right ---------- */
+  aside{padding:20px 18px; display:flex; flex-direction:column; gap:14px; min-height:0; overflow:hidden}
+  .card{border:1px solid var(--line); background:linear-gradient(#0e120e,#0b0e0b)}
+  .card h3{margin:0; padding:9px 12px; font-size:10px; font-weight:500; letter-spacing:.18em; color:var(--ink3); border-bottom:1px solid var(--line)}
+  .card .body{padding:12px}
+  .kv{display:flex; justify-content:space-between; font-size:12px; color:var(--ink2); padding:3px 0}
+  .kv b{color:var(--ink); font-weight:500}
+  .bar{height:4px; background:#1b241a; margin:9px 0 3px; position:relative}
+  .bar i{position:absolute; inset:0 38% 0 0; background:linear-gradient(90deg,#4f9d63,var(--green))}
+  .big{font-size:22px; color:var(--ink); letter-spacing:.01em}
+  .big small{font-size:11px; color:var(--ink3); margin-left:4px}
+  .hist{display:flex; gap:9px; padding:8px 0; border-bottom:1px dashed #1c261b; font-size:11.5px; color:var(--ink2); line-height:1.5}
+  .hist:last-child{border-bottom:0}
+  .hist b{color:var(--ink3); font-weight:400; font-size:10.5px; flex:none; padding-top:1px}
+  .hist span{overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical}
+  /* ---------- status bar ---------- */
+  .status{grid-column:1 / -1; display:flex; align-items:center; gap:14px; padding:0 14px; font-size:10.5px; color:var(--ink3);
+          border-top:1px solid var(--line); background:#0c0f0c; letter-spacing:.03em}
+  .status b{color:var(--ink2); font-weight:500}
+  .status .right{margin-left:auto; display:flex; gap:14px; min-width:0}
+  .status .right span{white-space:nowrap}
+  /* keep the rail within the viewport */
+  .search span{display:block}
+  .filters-card .body{padding-bottom:9px}
+  .latency-card{margin-top:auto}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="mark"><span class="cube"></span><b>NODESEEK</b></div>
+    <div class="path">~ / <em>feed</em> / all</div>
+    <div class="search"><span>grep 帖子、用户、版块…</span> <kbd>⌘K</kbd></div>
+    <div class="topright">
+      <span><span class="dot"></span>已签到 +5</span>
+      <span class="pill">未读 03</span>
+      <span class="avatar"></span>
+    </div>
+  </div>
+
+  <nav class="rail">
+    <h4>RACK</h4>
+    <div class="item on"><i>▣</i>全部讨论<span>97</span></div>
+    <div class="item"><i>▲</i>热榜<span>10</span></div>
+    <div class="item"><i>◈</i>抽奖福利<span>06</span></div>
+    <div class="item"><i>★</i>精品推荐</div>
+    <h4>CATEGORY</h4>
+    <div class="item"><i>·</i>日常<span>31</span></div>
+    <div class="item"><i>·</i>技术<span>18</span></div>
+    <div class="item"><i>·</i>情报<span>09</span></div>
+    <div class="item"><i>·</i>测评<span>14</span></div>
+    <div class="item"><i>·</i>交易<span>15</span></div>
+    <div class="item"><i>·</i>拼车<span>04</span></div>
+    <div class="item"><i>·</i>Dev<span>06</span></div>
+    <div class="railfoot">
+      daemon <b>● running</b><br />
+      cache hit <b>68.2%</b><br />
+      queue <b>0</b> pending
+    </div>
+  </nav>
+
+  <main>
+    <div class="head">
+      <div class="h1row">
+        <h1>全部讨论</h1>
+        <span class="count">97 topics · updated 2s ago</span>
+        <div class="sortby"><b class="on">reply_time ↓</b><b>post_time</b></div>
+      </div>
+      <div class="filters">
+        <b>ALL</b><span>未读 12</span><span>已收藏 7</span><span>本地屏蔽 3</span>
+        <span class="sp">行高 compact · 视图 table</span>
+      </div>
+    </div>
+
+    <div class="table">
+      <div class="thead">
+        <span></span><span>标题 / TITLE</span><span>版块</span><span>作者</span><span>等级</span><span>回复</span><span>浏览</span><span>最后活跃</span>
+      </div>
+      <!-- rows -->
+      <div class="row new hot">
+        <span class="st"></span>
+        <span class="title"><a>[测评] iLatency 公测，一个新的社区内 Ping 站，邀你共建</a><span class="lock">置顶</span></span>
+        <span class="cat t">测评</span>
+        <span class="author"><span class="av"></span>酒神</span>
+        <span class="lv">L13</span><span class="num hi">803</span><span class="num">465,574</span><span class="time">11h ago</span>
+      </div>
+      <div class="row new">
+        <span class="st"></span>
+        <span class="title"><a>收 claude 解封号，加价到 1500。</a></span>
+        <span class="cat m">交易</span>
+        <span class="author"><span class="av"></span>DongbeiYujie</span>
+        <span class="lv">L1</span><span class="num">2</span><span class="num">38</span><span class="time">2m ago</span>
+      </div>
+      <div class="row new read">
+        <span class="st"></span>
+        <span class="title"><a>dartnode 这是啥 ssd，怎么比 hdd 还慢</a></span>
+        <span class="cat">日常</span>
+        <span class="author"><span class="av"></span>汽水走气</span>
+        <span class="lv">L3</span><span class="num">4</span><span class="num">136</span><span class="time">54s ago</span>
+      </div>
+      <div class="row new">
+        <span class="st"></span>
+        <span class="title"><a>+50 出 Dartnode 4c8g 8G 口 无限流量 29.99 刀/年</a></span>
+        <span class="cat m">交易</span>
+        <span class="author"><span class="av"></span>shenmu</span>
+        <span class="lv">L4</span><span class="num">8</span><span class="num">216</span><span class="time">2s ago</span>
+      </div>
+      <div class="row read">
+        <span class="st"></span>
+        <span class="title"><a>DartNode 这个 24.99 的休斯顿有人开出来机器了吗？刚排队抢了一台</a></span>
+        <span class="cat">日常</span>
+        <span class="author"><span class="av"></span>风中奇缘</span>
+        <span class="lv">L5</span><span class="num">6</span><span class="num">183</span><span class="time">8m ago</span>
+      </div>
+      <div class="row">
+        <span class="st"></span>
+        <span class="title"><a>[TQ] 再补一个 kuroit 黑五 1C1G15G 1T LA</a></span>
+        <span class="cat t">测评</span>
+        <span class="author"><span class="av"></span>5614069</span>
+        <span class="lv">L2</span><span class="num">1</span><span class="num">70</span><span class="time">6m ago</span>
+      </div>
+      <div class="row new read">
+        <span class="st"></span>
+        <span class="title"><a>甲骨文好像真放水了，一月两龟，圣何塞、东京</a></span>
+        <span class="cat">日常</span>
+        <span class="author"><span class="av"></span>pingzi</span>
+        <span class="lv">L3</span><span class="num">5</span><span class="num">150</span><span class="time">54s ago</span>
+      </div>
+      <div class="row">
+        <span class="st"></span>
+        <span class="title"><a>[TQ] ACCK HK 两周年庆 留档</a></span>
+        <span class="cat t">测评</span>
+        <span class="author"><span class="av"></span>PassionAries</span>
+        <span class="lv">L6</span><span class="num">0</span><span class="num">32</span><span class="time">8m ago</span>
+      </div>
+      <div class="row new read">
+        <span class="st"></span>
+        <span class="title"><a>Claude Code 拼车年付，5 人车还差 2 位，今天开车</a></span>
+        <span class="cat d">技术</span>
+        <span class="author"><span class="av"></span>Mikan</span>
+        <span class="lv">L12</span><span class="num">11</span><span class="num">96</span><span class="time">3m ago</span>
+      </div>
+      <div class="row">
+        <span class="st"></span>
+        <span class="title"><a>腾讯云轻量 3 年 2C4G 又补货了，手慢无</a></span>
+        <span class="cat d">情报</span>
+        <span class="author"><span class="av"></span>TokenWalker</span>
+        <span class="lv">L6</span><span class="num">9</span><span class="num">88</span><span class="time">12m ago</span>
+      </div>
+      <div class="row read">
+        <span class="st"></span>
+        <span class="title"><a>出 阿里云国际 香港 1C1G 年付 剩余 8 个月</a></span>
+        <span class="cat m">交易</span>
+        <span class="author"><span class="av"></span>ChenDaShell</span>
+        <span class="lv">L9</span><span class="num">0</span><span class="num">21</span><span class="time">20m ago</span>
+      </div>
+      <div class="row">
+        <span class="st"></span>
+        <span class="title"><a>RN 洛杉矶 1C1G 年付 $9.9 YABS 跑分留档</a></span>
+        <span class="cat t">测评</span>
+        <span class="author"><span class="av"></span>Chaostic</span>
+        <span class="lv">L7</span><span class="num">3</span><span class="num">64</span><span class="time">26m ago</span>
+      </div>
+      <div class="row read">
+        <span class="st"></span>
+        <span class="title"><a>Vultr 东京 2C2G 又涨价，老用户续费也涨</a></span>
+        <span class="cat d">情报</span>
+        <span class="author"><span class="av"></span>lcwu</span>
+        <span class="lv">L5</span><span class="num">2</span><span class="num">44</span><span class="time">31m ago</span>
+      </div>
+      <div class="row">
+        <span class="st"></span>
+        <span class="title"><a>[NQ] Cloudium tex 0.79 — 洛杉矶 9929 线路实测</a></span>
+        <span class="cat t">测评</span>
+        <span class="author"><span class="av"></span>ldssqs</span>
+        <span class="lv">L4</span><span class="num">1</span><span class="num">35</span><span class="time">19m ago</span>
+      </div>
+    </div>
+
+    <div class="pager">
+      <b>PAGE 1 / 6</b><span>共 97 条</span>
+      <span class="next">next →</span>
+    </div>
+  </main>
+
+  <aside>
+    <div class="card">
+      <h3>ACCOUNT</h3>
+      <div class="body">
+        <div class="kv"><span>鸡腿 COIN</span><b>2,294</b></div>
+        <div class="kv"><span>星辰 STARDUST</span><b>128</b></div>
+        <div class="kv"><span>今日签到</span><b style="color:var(--green)">已完成 +5</b></div>
+        <div class="bar"><i></i></div>
+        <div class="kv" style="font-size:11px"><span>Lv6 → Lv7</span><span>62%</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>WATCH · 最近浏览</h3>
+      <div class="body" style="padding-top:2px">
+        <div class="hist"><b>2m</b><span>RN 洛杉矶 1C1G 年付 $9.9 YABS 跑分留档</span></div>
+        <div class="hist"><b>9m</b><span>甲骨文好像真放水了，一月两龟，圣何塞、东京</span></div>
+        <div class="hist"><b>24m</b><span>Claude Code 拼车年付，5 人车还差 2 位</span></div>
+      </div>
+    </div>
+
+    <div class="card filters-card">
+      <h3>LOCAL FILTER · 3 RULES</h3>
+      <div class="body" style="padding-top:6px">
+        <div class="kv"><span>关键词 <b style="color:var(--ink2);font-weight:400">拼车</b></span><b style="color:var(--ink3)">off</b></div>
+        <div class="kv"><span>作者 <b style="color:var(--ink2);font-weight:400">bot_*</b></span><b style="color:var(--green)">on</b></div>
+        <div class="kv"><span>正则 <b style="color:var(--ink2);font-weight:400">/收|出/</b></span><b style="color:var(--green)">on</b></div>
+      </div>
+    </div>
+
+    <div class="card latency-card">
+      <h3>LATENCY</h3>
+      <div class="body">
+        <div class="big">92<small>ms · 边缘节点</small></div>
+        <div class="kv" style="margin-top:6px"><span>API 并发</span><b>2 / 4</b></div>
+        <div class="kv"><span>缓存命中</span><b>68.2%</b></div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="status">
+    <span><b>●</b> connected</span><span>未读 3</span><span>sort=reply_time</span><span>filter=none</span>
+    <span class="right"><span>↑↓ 选择 · ↵ 打开 · / 过滤</span><span>v0.1.0</span></span>
+  </div>
+</div>
+</body>
+</html>

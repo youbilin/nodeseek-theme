@@ -37,12 +37,45 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
 
   const htmlByCommentId = new Map<number, string>();
   const htmlByFloor = new Map<number, string>();
+  interface DomEditMeta {
+    editedDate?: string;
+    editedDateFormated?: string;
+    editedDateRel?: string;
+    editedBy?: string;
+  }
+  const editMetaByCommentId = new Map<number, DomEditMeta>();
+  const editMetaByFloor = new Map<number, DomEditMeta>();
   const voteIds: number[] = [];
   const seenVotes = new Set<number>();
 
   doc.querySelectorAll('.content-item').forEach((item) => {
     const cid = parseInt(item.getAttribute('data-comment-id') || '0', 10);
     const floor = parseInt(item.getAttribute('id') || '-1', 10);
+    const editedEl = item.querySelector('.date-updated, .date-edited');
+    if (editedEl) {
+      const editedTitle = (editedEl.getAttribute('title') || '').trim();
+      const editedTimeEl = editedEl.querySelector('time');
+      const dtAttr = editedTimeEl?.getAttribute('datetime') || editedEl.getAttribute('datetime') || '';
+      const rawText = (editedEl.textContent || '').replace(/\s+/g, ' ').trim();
+      const relText = rawText.replace(/^edited\s+/i, '').trim();
+      // Native title format: "Edited 2026-07-22 11:52:40 by 酒神"
+      const titleMatch = /edited\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?)(?:\s+by\s+(.+))?$/i.exec(
+        editedTitle
+      );
+      const editedDateFormated = titleMatch?.[1]?.trim() || editedTimeEl?.getAttribute('title')?.trim() || undefined;
+      const editedBy = titleMatch?.[2]?.trim() || undefined;
+      const editedDate = dtAttr || undefined;
+      if (editedDate || editedDateFormated || relText) {
+        const meta: DomEditMeta = {
+          editedDate,
+          editedDateFormated,
+          editedDateRel: relText || undefined,
+          editedBy,
+        };
+        if (cid) editMetaByCommentId.set(cid, meta);
+        if (floor >= 0) editMetaByFloor.set(floor, meta);
+      }
+    }
     const article = item.querySelector('article.post-content');
     if (!article) return;
     const html = article.innerHTML;
@@ -80,8 +113,19 @@ export function parsePostDetailFromDoc(doc: Document, config: NsPageConfig | nul
         roles: c.poster.roles,
       });
     }
+    const domEdit = editMetaByCommentId.get(c.commentId) ?? editMetaByFloor.get(c.floorIndex);
+    const mergedTime = domEdit
+      ? {
+          ...c.time,
+          editedDate: c.time?.editedDate || domEdit.editedDate || domEdit.editedDateFormated,
+          editedDateFormated: c.time?.editedDateFormated || domEdit.editedDateFormated,
+          editedDateRel: c.time?.editedDateRel || domEdit.editedDateRel,
+          editedBy: c.time?.editedBy || domEdit.editedBy,
+        }
+      : c.time;
     comments[i] = {
       ...c,
+      time: mergedTime,
       html:
         htmlByCommentId.get(c.commentId) ??
         htmlByFloor.get(c.floorIndex) ??

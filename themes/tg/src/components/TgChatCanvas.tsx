@@ -20,9 +20,12 @@ import {
   apiUpvote,
   fetchAllPostComments,
   fetchPostPage,
+  formatEditedText,
+  formatEditedTooltip,
   formatExactTime,
   formatRelativeTime,
   getRuntimePageConfig,
+  hasEditedTime,
   isAbortError,
   parsePostDetailFromDoc,
   peekCachedPostPage,
@@ -1637,11 +1640,13 @@ export function TgChatCanvas({
                             />
                           </div>
                           <div class="tg-op-sub ns-num">
-                            <span title={opComment.time.createdDateFormated}>
+                            <span title={opComment.time.createdDateFormated || formatExactTime(opComment.time.createdDate)}>
                               {formatRelativeTime(opComment.time.createdDate, opComment.time.createdDateRel)}
                             </span>
-                            {opComment.time.editedDate && (
-                              <span title={`编辑于 ${opComment.time.editedDateFormated}`}>· 已编辑</span>
+                            {hasEditedTime(opComment.time) && (
+                              <span class="ns-edited-meta" title={formatEditedTooltip(opComment.time)}>
+                                · {formatEditedText(opComment.time)}
+                              </span>
                             )}
                           </div>
                         </div>

@@ -1,5 +1,6 @@
 import type { AssetTab, MainViewKind, SortMode, SpaceTab, ThemeMode } from '../types/nodeseek';
 import { getRuntimePageConfig } from '../services/nodeseek-api';
+import { TIER3_PREFIXES, isShellPath, tier3KindFor } from './paths';
 
 export interface InitialRoute {
   tier3: boolean;
@@ -23,7 +24,7 @@ export interface InitialRoute {
   fansSubTab: 'follow' | 'fans';
 }
 
-export const TIER3_PREFIXES = ['/setting', '/invite', '/lucky'] as const;
+export { TIER3_PREFIXES } from './paths';
 
 const SHELL_PAGE_TYPES = new Set([
   'list',
@@ -87,15 +88,9 @@ export function parseCurrentRoute(checkPageType = false): InitialRoute {
     fansSubTab: 'follow',
   };
 
-  if (TIER3_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`))) {
-    const kind = path.startsWith('/setting')
-      ? 'setting'
-      : path.startsWith('/invite')
-        ? 'invite'
-        : path.startsWith('/lucky')
-          ? 'lucky'
-          : 'other';
-    return { ...base, tier3: true, tier3Kind: kind };
+  const tier3Kind = tier3KindFor(path);
+  if (tier3Kind) {
+    return { ...base, tier3: true, tier3Kind };
   }
 
   if (path === '/ruling' || path.startsWith('/ruling/')) {

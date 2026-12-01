@@ -1,0 +1,22 @@
+/* ==========================================================================
+   {{DISPLAY_NAME}} — Tier 3 Native Page Enhancement
+   ========================================================================== */
+
+html.{{CLASS_PREFIX}}-tier3,
+html.{{CLASS_PREFIX}}-tier3 body {
+  background: var(--{{THEME_ID}}-bg) !important;
+  color: var(--{{THEME_ID}}-ink);
+}
+
+.{{CLASS_PREFIX}}-tier3-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--{{THEME_ID}}-surface);
+  color: var(--{{THEME_ID}}-ink);
+  border-bottom: 1px solid var(--{{THEME_ID}}-border);
+}

@@ -6,8 +6,12 @@
    ========================================================================== */
 
 import type { NsSpaceProfile, NsUser, NsUserBadgeInfo } from '../types/nodeseek';
+import { getStorageNamespace } from './storage';
 
-const STORAGE_KEY = 'ns_apple_user_badges_v1';
+/** Per-theme key, resolved lazily so it follows the configured namespace. */
+function storageKey(): string {
+  return `${getStorageNamespace()}_user_badges_v1`;
+}
 const CACHE_TTL_MS = 6 * 3_600_000; // 6 hours
 const MAX_CACHED_USERS = 1200;
 const BASE_CONCURRENCY = 3;
@@ -45,7 +49,7 @@ function loadStoreOnce(): void {
   if (storeLoaded) return;
   storeLoaded = true;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey());
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, NsUserBadgeInfo>;
     const now = Date.now();
@@ -79,7 +83,7 @@ function schedulePersist(): void {
       for (const item of entries) {
         obj[String(item.uid)] = item;
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      localStorage.setItem(storageKey(), JSON.stringify(obj));
     } catch {
       // ignore quota errors
     }

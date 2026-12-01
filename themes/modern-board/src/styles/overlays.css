@@ -933,7 +933,13 @@
   color: var(--ns-text-tertiary);
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.ns-edited-meta {
+  color: var(--ns-text-secondary);
+  white-space: nowrap;
 }
 
 .ns-role-tag {
