@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type { AppleUiSettings } from '@ns-shared/types/nodeseek';
-import {
-  STICKER_GROUPS,
-  renderBasicMarkdown,
-  stickerMarkdown,
-  stickerPreviewUrl,
-} from '@ns-shared/services/nodeseek-api';
+import { renderBasicMarkdown } from '@ns-shared/services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
 import { clearDraft, loadDraft, saveDraft } from '@ns-shared/services/storage';
 import { IconClose, IconEye, IconImage, IconSend, IconSmile } from './Icons';
@@ -46,7 +42,6 @@ export function ReplyComposer({
   const [content, setContent] = useState(() => loadDraft(draftKey));
   const [expanded, setExpanded] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
-  const [stickerGroupIdx, setStickerGroupIdx] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -220,8 +215,6 @@ export function ReplyComposer({
     );
   }
 
-  const activeStickerGroup = STICKER_GROUPS[stickerGroupIdx] || STICKER_GROUPS[0];
-
   return (
     <div
       class="ns-composer-dock"
@@ -318,7 +311,7 @@ export function ReplyComposer({
                   color: showStickers ? 'var(--ns-accent)' : undefined,
                   background: showStickers ? 'var(--ns-accent-soft)' : undefined,
                 }}
-                title="官方表情包"
+                title="表情包（官方 / 主题 / 自定义）"
                 onClick={() => setShowStickers((v) => !v)}
               >
                 <IconSmile size={16} />
@@ -364,57 +357,15 @@ export function ReplyComposer({
       </div>
 
       {showStickers && (
-        <div class="ns-sticker-panel" role="dialog" aria-label="官方表情包">
-          <div class="ns-sticker-head">
-            <span class="ns-sticker-title">官方表情包</span>
-            <button
-              type="button"
-              class="ns-sticker-close"
-              onClick={() => setShowStickers(false)}
-              aria-label="关闭表情面板"
-            >
-              <IconClose size={13} />
-            </button>
-          </div>
-          <div class="ns-sticker-body">
-            <div class="ns-sticker-tabs" role="tablist" aria-label="表情分类">
-              {STICKER_GROUPS.map((g, idx) => (
-                <button
-                  key={g.group}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === stickerGroupIdx}
-                  class={`ns-sticker-tab${idx === stickerGroupIdx ? ' is-active' : ''}`}
-                  title={g.cn_text}
-                  onClick={() => setStickerGroupIdx(idx)}
-                >
-                  {g.cn_text.slice(0, 2)}
-                </button>
-              ))}
-            </div>
-            <div class="ns-sticker-grid">
-              {activeStickerGroup.files.map((file) => {
-                const url = stickerPreviewUrl(activeStickerGroup.group, file, activeStickerGroup.is_video);
-                const md = stickerMarkdown(activeStickerGroup.group, file);
-                return (
-                  <button
-                    key={file}
-                    type="button"
-                    class="ns-sticker-cell"
-                    title={md}
-                    onClick={() => insertAtCursor(` ${md} `)}
-                  >
-                    {activeStickerGroup.is_video ? (
-                      <video src={url} muted loop playsInline width={44} height={44} />
-                    ) : (
-                      <img src={url} alt={md} loading="lazy" decoding="async" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <StickerPicker
+          settings={settings}
+          variant="popover"
+          popoverAlign="right"
+          onSelect={(md) => insertAtCursor(md)}
+          onSaveNodeImageKey={onSaveNodeImageKey}
+          onToast={onToast}
+          onClose={() => setShowStickers(false)}
+        />
       )}
     </div>
   );

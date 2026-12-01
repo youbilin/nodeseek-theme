@@ -94,6 +94,23 @@
 
 </details>
 
+<details>
+<summary><strong>nodeseek-claude-code</strong>（v1.0.0 · Claude Code Desktop 风格 / 暖羊皮纸 & 暖炭石 / 并行 Sessions / Artifact 副屏 / 可自定义 Logo）— 点击展开截图</summary>
+<br />
+
+<p align="center">
+  <img src="themes/claude-code/assets/screenshots/feed-light.png" alt="nodeseek-claude-code 暖羊皮纸浅色广场" width="49%" />
+  <img src="themes/claude-code/assets/screenshots/feed-dark.png" alt="nodeseek-claude-code 暖炭石深色广场" width="49%" />
+</p>
+<p align="center">
+  <img src="themes/claude-code/assets/screenshots/thread-session-light.png" alt="帖子会话画布、悬浮 Composer 与右侧 Artifact 面板" width="49%" />
+  <img src="themes/claude-code/assets/screenshots/settings-logo-dark.png" alt="自定义 Logo 工坊与主题设置" width="49%" />
+</p>
+
+> 完整主题特性与快捷键说明，请参阅 **[`themes/claude-code/README.md`](themes/claude-code/README.md)**。
+
+</details>
+
 ---
 
 ## 主题目录
@@ -105,6 +122,7 @@
 | **`nodeseek-apple-ui`** | 极简 Apple 质感 · 陶瓷白 / 深曜石双主题、液态毛玻璃顶栏、宽幅悬浮抽屉、测评左侧分屏工作台、每日自动签到与全站 SPA 增强 | `v1.6.1` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/apple-ui/dist/nodeseek-apple-ui.user.js) | [查看完整文档](themes/apple-ui/README.md) |
 | **`nodeseek-modern-board`** | 全屏左右分屏工作台（Linear / Studio 架构）· Studio Paper / Linear Graphite + 电光钴蓝、可折叠导轨、可拖拽讨论流、右侧内嵌直读、每日自动签到与社区驾驶舱 | `v2.0.8` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/modern-board/dist/nodeseek-modern-board.user.js) | [查看完整文档](themes/modern-board/README.md) |
 | **`nodeseek-tg`** | Telegram Desktop / Web A 原生三栏客户端 · 竖向文件夹导轨、圆形头像聊天流、经典涂鸦壁纸画布、宽幅频道主帖卡、带尾讨论气泡与原生双栏私信通知 | `v1.1.4` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/tg/dist/nodeseek-tg.user.js) | [查看完整文档](themes/tg/README.md) |
+| **`nodeseek-claude-code`** | Claude Code Desktop 风格暖调多会话工作台 · 暖羊皮纸 / 暖炭石 + 陶土橙、并行 Sessions 侧栏、底部悬浮胶囊 Composer、右侧按需 ANSI/Artifact & 侧窥面板、可自定义 Logo（默认 Claude Code 图标） | `v1.0.0` | [**安装脚本**](https://raw.githubusercontent.com/youbilin/nodeseek-theme/main/themes/claude-code/dist/nodeseek-claude-code.user.js) | [查看完整文档](themes/claude-code/README.md) |
 | *社区共建主题* | 欢迎贡献 Linear / Notion / Terminal / Material / Minimal 等全新风格主题 | — | — | [创建新主题](docs/THEME_DEVELOPMENT.md#7-从零创建一个新主题) |
 
 > 下一批候选风格的完整方案（空间模型、配色与字体、组件拆解、工期与风险，含 4 张视觉稿）见 **[新主题方向提案](docs/THEME_DIRECTIONS.md)**：`ledger` 终端账本、`gazette` 铅字日报、`bento` 便当盒首页、`pocket` 掌上讨论。

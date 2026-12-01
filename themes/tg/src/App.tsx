@@ -1326,6 +1326,7 @@ export function App() {
     <div
       ref={rootElRef}
       id="ns-tg-root"
+      data-ns-theme-root
       data-theme={resolvedTheme}
       class={[
         initial.tier3 ? 'is-tier3-bar' : '',

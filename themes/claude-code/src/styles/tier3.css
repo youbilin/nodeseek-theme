@@ -1,0 +1,124 @@
+/* ==========================================================================
+   NodeSeek Claude Code — Tier 3 Native Page Harmonization
+   Applies Warm Parchment / Stone Charcoal & Terracotta chrome to /setting,
+   /invite, /lucky, and safe fallback for unknown future pages.
+   ========================================================================== */
+
+html.ns-claude-code-tier3,
+html.ns-claude-code-tier3 body {
+  background: var(--cc-canvas) !important;
+  background-image: none !important;
+  color: var(--cc-ink) !important;
+  font-family: var(--cc-font-sans) !important;
+  margin: 0 !important;
+  padding-top: 56px !important;
+  min-height: 100vh !important;
+  box-sizing: border-box !important;
+  -webkit-font-smoothing: antialiased !important;
+}
+
+html.ns-claude-code-tier3 body > header,
+html.ns-claude-code-tier3 body > footer,
+html.ns-claude-code-tier3 #nsk-left-panel-container,
+html.ns-claude-code-tier3 #nsk-right-panel-container,
+html.ns-claude-code-tier3 #fast-nav-button-group {
+  display: none !important;
+}
+
+#ns-claude-code-root.ns-claude-code-tier3-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483000;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  background: var(--cc-chrome);
+  border-bottom: 1px solid var(--cc-border);
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-tier3-left,
+.ns-claude-code-tier3-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ns-claude-code-tier3-tag {
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+}
+
+html.ns-claude-code-tier3 #nsk-frame,
+html.ns-claude-code-tier3 #nsk-body {
+  max-width: 920px !important;
+  width: 100% !important;
+  margin: 18px auto 64px !important;
+  padding: 0 18px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html.ns-claude-code-tier3 .nsk-panel,
+html.ns-claude-code-tier3 .sample-panel,
+html.ns-claude-code-tier3 .setting-container {
+  background: var(--cc-surface) !important;
+  color: var(--cc-ink) !important;
+  border: 1px solid var(--cc-border) !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+html.ns-claude-code-tier3 #nsk-frame input[type="text"],
+html.ns-claude-code-tier3 #nsk-frame input[type="password"],
+html.ns-claude-code-tier3 #nsk-frame input[type="number"],
+html.ns-claude-code-tier3 #nsk-frame input[type="email"],
+html.ns-claude-code-tier3 #nsk-frame textarea,
+html.ns-claude-code-tier3 #nsk-frame select,
+html.ns-claude-code-tier3 .sample-panel input {
+  background: var(--cc-surface-2) !important;
+  color: var(--cc-ink) !important;
+  border: 1px solid var(--cc-border-strong) !important;
+  border-radius: 9px !important;
+  padding: 7px 11px !important;
+  box-shadow: none !important;
+}
+
+html.ns-claude-code-tier3 #nsk-frame input:focus,
+html.ns-claude-code-tier3 #nsk-frame textarea:focus,
+html.ns-claude-code-tier3 #nsk-frame select:focus {
+  border-color: var(--cc-accent) !important;
+  box-shadow: 0 0 0 3px var(--cc-accent-ring) !important;
+  outline: none !important;
+}
+
+html.ns-claude-code-tier3 #nsk-frame .btn,
+html.ns-claude-code-tier3 #nsk-frame .pure-button,
+html.ns-claude-code-tier3 .sample-panel .pure-button {
+  background: var(--cc-accent) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 9px !important;
+  padding: 7px 16px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+}
+
+html.ns-claude-code-tier3 #nsk-frame .btn:hover,
+html.ns-claude-code-tier3 #nsk-frame .pure-button:hover {
+  background: var(--cc-accent-hover) !important;
+}
+
+html.ns-claude-code-tier3 #nsk-frame a {
+  color: var(--cc-accent) !important;
+}

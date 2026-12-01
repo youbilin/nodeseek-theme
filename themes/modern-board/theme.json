@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-modern-board.user.js",
   "tags": ["modern-board", "split-pane", "workbench", "linear-style", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 452608,
-    "gzip": 126976
+    "raw": 476160,
+    "gzip": 133120
   },
   "runtime": {
     "classPrefix": "ns-board",

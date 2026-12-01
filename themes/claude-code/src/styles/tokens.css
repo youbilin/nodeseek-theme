@@ -1,0 +1,622 @@
+/* ==========================================================================
+   NodeSeek Claude Code — Design Tokens, Warm Parchment & Stone Charcoal
+   ========================================================================== */
+
+html.ns-claude-code-active,
+html.ns-claude-code-tier3 {
+  --cc-canvas: #faf9f5;
+  --cc-sidebar: #f4f2ec;
+  --cc-chrome: #f6f4ee;
+  --cc-surface: #ffffff;
+  --cc-surface-2: #f1efe8;
+  --cc-hover: rgba(20, 20, 19, 0.045);
+  --cc-active-row: rgba(20, 20, 19, 0.075);
+  --cc-border: rgba(20, 20, 19, 0.09);
+  --cc-border-strong: rgba(20, 20, 19, 0.16);
+  --cc-ink: #141413;
+  --cc-ink-2: #5d5a53;
+  --cc-ink-3: #8a857c;
+  --cc-accent: #d97757;
+  --cc-accent-hover: #c6613f;
+  --cc-accent-soft: rgba(217, 119, 87, 0.12);
+  --cc-accent-ring: rgba(217, 119, 87, 0.24);
+  --cc-sage: #2e7d5b;
+  --cc-sage-soft: rgba(46, 125, 91, 0.12);
+  --cc-amber: #a86b15;
+  --cc-amber-soft: rgba(168, 107, 21, 0.12);
+  --cc-crimson: #be3a2b;
+  --cc-crimson-soft: rgba(190, 58, 43, 0.11);
+  --cc-slate: #35679b;
+  --cc-slate-soft: rgba(53, 103, 155, 0.12);
+  --cc-shadow-composer: 0 2px 14px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+  --cc-shadow-popover: 0 10px 32px rgba(20, 20, 19, 0.11), 0 2px 6px rgba(20, 20, 19, 0.05);
+  --cc-scrim: rgba(20, 20, 19, 0.34);
+  --cc-code-bg: #f3f1ea;
+  --cc-ansi-bg: #1c1b19;
+  --cc-ansi-ink: #ebe8e0;
+
+  --cc-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --cc-font-serif: "Source Serif 4", "Iowan Old Style", "Charter", Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --cc-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --cc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cc-dur-fast: 110ms;
+  --cc-dur-mid: 180ms;
+  --cc-dur-slow: 240ms;
+  --cc-radius-sm: 8px;
+  --cc-radius-md: 12px;
+  --cc-radius-lg: 16px;
+  --cc-radius-composer: 20px;
+
+  --cc-titlebar-h: 44px;
+  --cc-sidebar-w: 256px;
+  --cc-inspector-w: 460px;
+  --cc-prose-size: 15px;
+
+  color-scheme: light;
+}
+
+html.ns-claude-code-active[data-ns-theme="dark"],
+html.ns-claude-code-tier3[data-ns-theme="dark"] {
+  --cc-canvas: #262624;
+  --cc-sidebar: #1f1e1d;
+  --cc-chrome: #21201e;
+  --cc-surface: #30302e;
+  --cc-surface-2: #2c2b29;
+  --cc-hover: rgba(250, 249, 245, 0.055);
+  --cc-active-row: rgba(250, 249, 245, 0.095);
+  --cc-border: rgba(250, 249, 245, 0.085);
+  --cc-border-strong: rgba(250, 249, 245, 0.16);
+  --cc-ink: #eceae4;
+  --cc-ink-2: #aba69d;
+  --cc-ink-3: #7d7870;
+  --cc-accent: #da7756;
+  --cc-accent-hover: #e58868;
+  --cc-accent-soft: rgba(218, 119, 86, 0.16);
+  --cc-accent-ring: rgba(218, 119, 86, 0.32);
+  --cc-sage: #5ec492;
+  --cc-sage-soft: rgba(94, 196, 146, 0.15);
+  --cc-amber: #e2a94d;
+  --cc-amber-soft: rgba(226, 169, 77, 0.15);
+  --cc-crimson: #e67668;
+  --cc-crimson-soft: rgba(230, 118, 104, 0.16);
+  --cc-slate: #7bb2eb;
+  --cc-slate-soft: rgba(123, 178, 235, 0.15);
+  --cc-shadow-composer: 0 4px 20px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
+  --cc-shadow-popover: 0 14px 40px rgba(0, 0, 0, 0.44), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --cc-scrim: rgba(0, 0, 0, 0.54);
+  --cc-code-bg: #1e1d1b;
+  --cc-ansi-bg: #181715;
+  --cc-ansi-ink: #ebe8e0;
+
+  color-scheme: dark;
+}
+
+html.ns-claude-code-active,
+html.ns-claude-code-active body {
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: var(--cc-canvas) !important;
+  color: var(--cc-ink) !important;
+}
+
+html.ns-claude-code-active body > *:not(#ns-claude-code-mount) {
+  display: none !important;
+}
+
+#ns-claude-code-mount {
+  position: relative;
+  z-index: 2147483000;
+}
+
+#ns-claude-code-root {
+  font-family: var(--cc-font-sans);
+  color: var(--cc-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+#ns-claude-code-root *,
+#ns-claude-code-root *::before,
+#ns-claude-code-root *::after {
+  box-sizing: border-box;
+}
+
+#ns-claude-code-root[data-font-size="sm"] {
+  --cc-prose-size: 14px;
+}
+
+#ns-claude-code-root[data-font-size="lg"] {
+  --cc-prose-size: 16.5px;
+}
+
+#ns-claude-code-root ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+#ns-claude-code-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#ns-claude-code-root ::-webkit-scrollbar-thumb {
+  background: rgba(138, 133, 124, 0.28);
+  border-radius: 999px;
+}
+
+#ns-claude-code-root ::-webkit-scrollbar-thumb:hover {
+  background: rgba(138, 133, 124, 0.48);
+}
+
+#ns-claude-code-root button,
+#ns-claude-code-root input,
+#ns-claude-code-root textarea,
+#ns-claude-code-root select {
+  font-family: inherit;
+  color: inherit;
+}
+
+#ns-claude-code-root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Reusable semantic buttons & shared rich-render buttons */
+#ns-claude-code-root .ns-claude-code-btn,
+#ns-claude-code-root .ns-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background var(--cc-dur-fast) var(--cc-ease),
+    border-color var(--cc-dur-fast) var(--cc-ease),
+    color var(--cc-dur-fast) var(--cc-ease),
+    transform var(--cc-dur-fast) var(--cc-ease);
+}
+
+#ns-claude-code-root .ns-claude-code-btn:hover:not(:disabled),
+#ns-claude-code-root .ns-btn:hover:not(:disabled) {
+  background: var(--cc-hover);
+  border-color: var(--cc-border-strong);
+}
+
+#ns-claude-code-root .ns-claude-code-btn:active:not(:disabled),
+#ns-claude-code-root .ns-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+#ns-claude-code-root .ns-claude-code-btn:disabled,
+#ns-claude-code-root .ns-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-primary {
+  background: var(--cc-accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-primary:hover:not(:disabled) {
+  background: var(--cc-accent-hover);
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--cc-ink-2);
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-ghost:hover:not(:disabled) {
+  background: var(--cc-hover);
+  color: var(--cc-ink);
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-sm,
+#ns-claude-code-root .ns-btn-sm {
+  height: 27px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-active {
+  background: var(--cc-accent-soft);
+  border-color: rgba(217, 119, 87, 0.3);
+  color: var(--cc-accent);
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-danger {
+  color: var(--cc-crimson);
+  border-color: rgba(190, 58, 43, 0.25);
+}
+
+#ns-claude-code-root .ns-claude-code-btn.is-danger:hover:not(:disabled) {
+  background: var(--cc-crimson-soft);
+}
+
+/* Anthropic thinking/loading pulse — only mounted while loading */
+@keyframes ns-claude-code-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes ns-claude-code-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#ns-claude-code-root .ns-claude-code-spark-busy {
+  animation: ns-claude-code-pulse 1.3s ease-in-out infinite;
+  color: var(--cc-accent);
+}
+
+/* Shared rich prose, ANSI terminal & Magic Tabs inside Claude Code canvas & inspector */
+#ns-claude-code-root .ns-prose {
+  font-size: var(--cc-prose-size);
+  line-height: 1.72;
+  color: var(--cc-ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#ns-claude-code-root[data-editorial-serif="1"] .ns-claude-code-op-prose,
+#ns-claude-code-root[data-editorial-serif="1"] .ns-claude-code-thread-title {
+  font-family: var(--cc-font-serif);
+}
+
+#ns-claude-code-root .ns-prose p {
+  margin: 0 0 12px;
+}
+
+#ns-claude-code-root .ns-prose p:last-child {
+  margin-bottom: 0;
+}
+
+#ns-claude-code-root .ns-prose h1,
+#ns-claude-code-root .ns-prose h2,
+#ns-claude-code-root .ns-prose h3,
+#ns-claude-code-root .ns-prose h4 {
+  margin: 18px 0 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--cc-ink);
+}
+
+#ns-claude-code-root .ns-prose a {
+  color: var(--cc-accent);
+  text-decoration: underline;
+  text-decoration-color: rgba(217, 119, 87, 0.35);
+  text-underline-offset: 3px;
+}
+
+#ns-claude-code-root .ns-prose a:hover {
+  text-decoration-color: var(--cc-accent);
+}
+
+#ns-claude-code-root .ns-prose blockquote {
+  margin: 12px 0;
+  padding: 9px 14px;
+  border-left: 2.5px solid var(--cc-accent);
+  background: var(--cc-surface-2);
+  border-radius: 0 var(--cc-radius-sm) var(--cc-radius-sm) 0;
+  color: var(--cc-ink-2);
+  font-size: 0.94em;
+}
+
+#ns-claude-code-root .ns-prose code {
+  font-family: var(--cc-font-mono);
+  font-size: 0.87em;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--cc-code-bg);
+  border: 1px solid var(--cc-border);
+}
+
+#ns-claude-code-root .ns-prose pre {
+  position: relative;
+  margin: 12px 0 4px;
+  padding: 13px 15px;
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-code-bg);
+  border: 1px solid var(--cc-border);
+  overflow-x: auto;
+  font-family: var(--cc-font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+#ns-claude-code-root .ns-prose pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: inherit;
+}
+
+#ns-claude-code-root .ns-prose pre.is-folded {
+  max-height: 220px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+}
+
+#ns-claude-code-root .ns-prose pre.ns-ansi-pre {
+  background: var(--cc-ansi-bg);
+  color: var(--cc-ansi-ink);
+  border-color: rgba(250, 249, 245, 0.1);
+  line-height: 1.38;
+  white-space: pre;
+}
+
+#ns-claude-code-root .ns-prose .ns-code-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+#ns-claude-code-root .ns-prose img:not(.sticker) {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--cc-radius-md);
+  border: 1px solid var(--cc-border);
+  cursor: zoom-in;
+  display: block;
+  margin: 10px 0;
+}
+
+#ns-claude-code-root .ns-prose img.sticker,
+#ns-claude-code-root .ns-prose video.sticker {
+  display: inline-block;
+  vertical-align: middle;
+  height: 88px;
+  max-height: 96px;
+  width: auto;
+  max-width: 148px;
+  object-fit: contain;
+  margin: 3px 5px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: default;
+}
+
+#ns-claude-code-root .ns-prose img.sticker.ns-large-sticker,
+#ns-claude-code-root .ns-prose img[alt^="sticker:"],
+#ns-claude-code-root .ns-prose img[src*="/assets/stickers/"] {
+  display: inline-block;
+  vertical-align: middle;
+  height: 120px;
+  max-height: 132px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  margin: 4px 6px;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+  cursor: default;
+}
+
+#ns-claude-code-root .ns-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13.5px;
+}
+
+#ns-claude-code-root .ns-prose th,
+#ns-claude-code-root .ns-prose td {
+  padding: 7px 10px;
+  border: 1px solid var(--cc-border);
+}
+
+#ns-claude-code-root .ns-prose th {
+  background: var(--cc-surface-2);
+  font-weight: 600;
+}
+
+/* NodeSeek Magic Tabs rendered in Claude Code warm surface */
+#ns-claude-code-root .ns-magic-tabs {
+  margin: 14px 0;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+#ns-claude-code-root .ns-magic-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--cc-surface-2);
+  border-bottom: 1px solid var(--cc-border);
+  font-size: 12px;
+}
+
+#ns-claude-code-root .ns-magic-meta-left,
+#ns-claude-code-root .ns-magic-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#ns-claude-code-root .ns-magic-kind-badge {
+  font-family: var(--cc-font-mono);
+  font-weight: 600;
+  color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+#ns-claude-code-root .ns-magic-count {
+  color: var(--cc-ink-3);
+}
+
+#ns-claude-code-root .ns-magic-action-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-ink-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+#ns-claude-code-root .ns-magic-action-btn.is-primary,
+#ns-claude-code-root .ns-magic-action-btn.is-active {
+  background: var(--cc-accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+#ns-claude-code-root .ns-magic-tabbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--cc-border);
+  background: var(--cc-chrome);
+}
+
+#ns-claude-code-root .ns-magic-tab-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#ns-claude-code-root .ns-magic-tab-btn.is-active {
+  background: var(--cc-surface);
+  border-color: var(--cc-border);
+  color: var(--cc-ink);
+  font-weight: 600;
+}
+
+#ns-claude-code-root .ns-magic-tabs .nsk-magic-tab-body {
+  display: none;
+  padding: 12px;
+}
+
+#ns-claude-code-root .ns-magic-tabs .nsk-magic-tab-body.is-active,
+#ns-claude-code-root .ns-magic-tabs.is-compare-all .nsk-magic-tab-body {
+  display: block;
+}
+
+#ns-claude-code-root .ns-magic-tabs.is-compare-all .nsk-magic-tab-body::before {
+  content: attr(data-tab-label);
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+}
+
+#ns-claude-code-root .ns-ansi-link {
+  color: #7cc4ff;
+  text-decoration: underline;
+}
+
+#ns-claude-code-root .ns-md-img {
+  max-width: 100%;
+  border-radius: var(--cc-radius-sm);
+}
+
+/* Inline Role & Level Badges */
+#ns-claude-code-root .ns-claude-code-lv {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: var(--cc-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  border: 1px solid var(--cc-border);
+}
+
+#ns-claude-code-root .ns-claude-code-lv.is-ext {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  border-color: rgba(217, 119, 87, 0.28);
+}
+
+#ns-claude-code-root .ns-claude-code-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+}
+
+#ns-claude-code-root .ns-claude-code-role.is-creater,
+#ns-claude-code-root .ns-claude-code-role.is-admin {
+  background: var(--cc-crimson-soft);
+  color: var(--cc-crimson);
+}
+
+#ns-claude-code-root .ns-claude-code-role.is-dev {
+  background: var(--cc-slate-soft);
+  color: var(--cc-slate);
+}
+
+#ns-claude-code-root .ns-claude-code-role.is-provider,
+#ns-claude-code-root .ns-claude-code-role.is-partner {
+  background: var(--cc-amber-soft);
+  color: var(--cc-amber);
+}
+
+#ns-claude-code-root .ns-claude-code-role.is-arrange,
+#ns-claude-code-root .ns-claude-code-role.is-recycler {
+  background: var(--cc-sage-soft);
+  color: var(--cc-sage);
+}
+
+#ns-claude-code-root .ns-claude-code-mark {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ns-claude-code-root *,
+  #ns-claude-code-root *::before,
+  #ns-claude-code-root *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

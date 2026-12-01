@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type {
   AppleUiSettings,
   NsDirectMessage,
@@ -21,7 +22,7 @@ import {
   renderBasicMarkdown,
 } from '../services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '../services/nodeimage';
-import { IconCheck, IconClose, IconImage, IconRefresh, IconSend } from './Icons';
+import { IconCheck, IconClose, IconImage, IconRefresh, IconSend, IconSmile } from './Icons';
 
 interface InboxSheetProps {
   open: boolean;
@@ -69,6 +70,7 @@ export function InboxSheet({
   const [loadedThreadUid, setLoadedThreadUid] = useState<number | null>(null);
   const [loadingThread, setLoadingThread] = useState(false);
   const [dmInput, setDmInput] = useState('');
+  const [showDmStickers, setShowDmStickers] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -612,7 +614,18 @@ export function InboxSheet({
                       </div>
 
                       {/* DM Composer */}
-                      <div class="ns-composer-dock" style={{ padding: '10px 14px' }}>
+                      <div class="ns-composer-dock" style={{ padding: '10px 14px', position: 'relative' }}>
+                        {showDmStickers && (
+                          <StickerPicker
+                            settings={settings}
+                            variant="popover"
+                            popoverAlign="left"
+                            onSelect={(md) => setDmInput((prev) => `${prev}${md}`)}
+                            onSaveNodeImageKey={onSaveNodeImageKey}
+                            onToast={onToast}
+                            onClose={() => setShowDmStickers(false)}
+                          />
+                        )}
                         <div
                           class="ns-composer-box"
                           style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', padding: '6px 10px' }}
@@ -627,6 +640,21 @@ export function InboxSheet({
                             onClick={() => dmFileRef.current?.click()}
                           >
                             <IconImage size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            class="ns-icon-btn"
+                            style={{
+                              width: '30px',
+                              height: '30px',
+                              color: showDmStickers ? 'var(--ns-accent)' : undefined,
+                              background: showDmStickers ? 'var(--ns-accent-soft)' : undefined,
+                            }}
+                            title="表情包（官方 / 主题 / 自定义）"
+                            aria-label="表情包"
+                            onClick={() => setShowDmStickers((v) => !v)}
+                          >
+                            <IconSmile size={16} />
                           </button>
                           <input
                             ref={dmFileRef}

@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type { AppleUiSettings } from '../types/nodeseek';
-import {
-  STICKER_GROUPS,
-  renderBasicMarkdown,
-  stickerMarkdown,
-  stickerPreviewUrl,
-} from '../services/nodeseek-api';
+import { renderBasicMarkdown } from '../services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '../services/nodeimage';
 import { clearDraft, loadDraft, saveDraft } from '../services/storage';
 import { IconClose, IconEye, IconImage, IconSend, IconSmile } from './Icons';
@@ -46,7 +42,6 @@ export function ReplyComposer({
   const [content, setContent] = useState(() => loadDraft(draftKey));
   const [expanded, setExpanded] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
-  const [stickerGroupIdx, setStickerGroupIdx] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -220,8 +215,6 @@ export function ReplyComposer({
     );
   }
 
-  const activeStickerGroup = STICKER_GROUPS[stickerGroupIdx] || STICKER_GROUPS[0];
-
   return (
     <div
       class="ns-composer-dock"
@@ -318,7 +311,7 @@ export function ReplyComposer({
                   color: showStickers ? 'var(--ns-accent)' : undefined,
                   background: showStickers ? 'var(--ns-accent-soft)' : undefined,
                 }}
-                title="官方表情包"
+                title="表情包（官方 / 主题 / 自定义）"
                 onClick={() => setShowStickers((v) => !v)}
               >
                 <IconSmile size={16} />
@@ -362,42 +355,13 @@ export function ReplyComposer({
         )}
 
         {showStickers && (
-          <div class="ns-sticker-panel">
-            <div class="ns-sticker-tabs">
-              {STICKER_GROUPS.map((g, idx) => (
-                <button
-                  key={g.group}
-                  type="button"
-                  class={`ns-chip-btn${idx === stickerGroupIdx ? ' is-active' : ''}`}
-                  style={{ height: '25px', fontSize: '12px' }}
-                  onClick={() => setStickerGroupIdx(idx)}
-                >
-                  {g.cn_text}
-                </button>
-              ))}
-            </div>
-            <div class="ns-sticker-grid">
-              {activeStickerGroup.files.map((file) => {
-                const url = stickerPreviewUrl(activeStickerGroup.group, file, activeStickerGroup.is_video);
-                const md = stickerMarkdown(activeStickerGroup.group, file);
-                return (
-                  <button
-                    key={file}
-                    type="button"
-                    class="ns-sticker-cell"
-                    title={md}
-                    onClick={() => insertAtCursor(` ${md} `)}
-                  >
-                    {activeStickerGroup.is_video ? (
-                      <video src={url} muted loop playsInline width={52} height={52} />
-                    ) : (
-                      <img src={url} alt={md} loading="lazy" decoding="async" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <StickerPicker
+            settings={settings}
+            onSelect={(md) => insertAtCursor(md)}
+            onSaveNodeImageKey={onSaveNodeImageKey}
+            onToast={onToast}
+            onClose={() => setShowStickers(false)}
+          />
         )}
       </div>
     </div>

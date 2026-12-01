@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { syncHtmlRouteClasses } from '@ns-shared/bootstrap/prepaint';
+import { StickerPicker } from '@ns-shared/components/StickerPicker';
+import { StickerSettingsSection } from '@ns-shared/components/StickerSettingsSection';
 import {
   useFeedController,
   useHotkeys,
@@ -9,10 +11,15 @@ import {
   useUnreadCounts,
 } from '@ns-shared/hooks';
 import { parseCurrentRoute } from '@ns-shared/router/routes';
-import { buildFeedUrl, getRuntimePageConfig } from '@ns-shared/services/nodeseek-api';
+import {
+  apiNewComment,
+  buildFeedUrl,
+  getRuntimePageConfig,
+} from '@ns-shared/services/nodeseek-api';
 import { loadSettings, saveSettings } from '@ns-shared/services/storage';
 import type { NsThemeRuntime } from '@ns-shared/theme/runtime';
-import type { ThemeMode } from '@ns-shared/types/nodeseek';
+import type { ThemeBaseSettings, ThemeMode } from '@ns-shared/types/nodeseek';
+import { enhanceRichProse } from '@ns-shared/utils/rich-render';
 
 export interface AppProps {
   runtime: NsThemeRuntime;
@@ -51,6 +58,20 @@ export function App({ runtime }: AppProps) {
   const initial = useMemo(() => parseCurrentRoute(true), []);
   const cfg = useMemo(() => getRuntimePageConfig(), []);
   const [settings, setSettings] = useState(() => loadSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [showStickers, setShowStickers] = useState(false);
+  const [replySending, setReplySending] = useState(false);
+  const readerRef = useRef<HTMLElement>(null);
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const updateSettings = useCallback((patch: Partial<ThemeBaseSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
 
   const isNativePage = initial.tier3 || !isStarterShellPath(location.pathname);
   const initialPostPage = useMemo(() => {
@@ -101,6 +122,52 @@ export function App({ runtime }: AppProps) {
     initialPage: initialPostPage,
     onError: (msg) => pushToast(msg, 'error'),
   });
+
+  useEffect(() => {
+    if (!reader.postId || !readerRef.current) return;
+    enhanceRichProse(readerRef.current, {
+      autoFoldLongCode: settings.autoFoldLongCode,
+      reportRenderSize: settings.reportRenderSize,
+      onToast: (msg, tone) => pushToast(msg, tone),
+    });
+  }, [reader.postId, reader.comments, settings.autoFoldLongCode, settings.reportRenderSize, pushToast]);
+
+  const insertReplySticker = useCallback((snippet: string) => {
+    const ta = replyInputRef.current;
+    if (!ta) {
+      setReplyText((prev) => `${prev}${snippet}`);
+      return;
+    }
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    const next = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+    setReplyText(next);
+    window.setTimeout(() => {
+      ta.focus();
+      const pos = start + snippet.length;
+      ta.setSelectionRange(pos, pos);
+    }, 0);
+  }, []);
+
+  const submitReply = useCallback(async () => {
+    if (!reader.postId || !replyText.trim() || replySending) return;
+    setReplySending(true);
+    try {
+      const res = await apiNewComment(reader.postId, replyText.trim());
+      if (res.success) {
+        setReplyText('');
+        setShowStickers(false);
+        pushToast('回复已发布', 'success');
+        reader.reload();
+      } else {
+        pushToast(res.message || '发送失败', 'error');
+      }
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : '发送失败', 'error');
+    } finally {
+      setReplySending(false);
+    }
+  }, [reader, replyText, replySending, pushToast]);
 
   const openPost = useCallback(
     (postId: number, page = 1) => {
@@ -208,6 +275,9 @@ export function App({ runtime }: AppProps) {
               未读 {unreadCounts.all}
             </a>
           )}
+          <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={() => setSettingsOpen(true)}>
+            设置
+          </button>
           <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={toggleTheme}>
             {themeScheme === 'dark' ? '浅色' : '深色'}
           </button>
@@ -216,7 +286,7 @@ export function App({ runtime }: AppProps) {
 
       <main className="{{CLASS_PREFIX}}-scroll" data-ns-scroller>
         {reader.postId ? (
-          <article className="{{CLASS_PREFIX}}-reader">
+          <article ref={readerRef} className="{{CLASS_PREFIX}}-reader">
             <div className="{{CLASS_PREFIX}}-reader-bar">
               <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={backToFeed}>
                 ← 返回列表
@@ -243,7 +313,7 @@ export function App({ runtime }: AppProps) {
                         <span>#{comment.floorIndex} · {comment.time.createdDateRel}</span>
                       </div>
                       <div
-                        className="{{CLASS_PREFIX}}-prose"
+                        className="{{CLASS_PREFIX}}-prose ns-prose"
                         dangerouslySetInnerHTML={{ __html: comment.html }}
                       />
                     </section>
@@ -258,6 +328,44 @@ export function App({ runtime }: AppProps) {
                   >
                     {reader.commentsLoading ? '正在加载其余回复…' : '展开全部楼层'}
                   </button>
+                )}
+                {cfg.user && !reader.post.locked && (
+                  <div className="{{CLASS_PREFIX}}-composer">
+                    <textarea
+                      ref={replyInputRef}
+                      className="{{CLASS_PREFIX}}-textarea"
+                      rows={3}
+                      value={replyText}
+                      placeholder="写下你的回复… 支持官方表情、主题表情与自定义表情"
+                      onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
+                    />
+                    <div className="{{CLASS_PREFIX}}-composer-bar">
+                      <button
+                        type="button"
+                        className={`{{CLASS_PREFIX}}-btn${showStickers ? ' is-active' : ''}`}
+                        onClick={() => setShowStickers((v) => !v)}
+                      >
+                        表情
+                      </button>
+                      <button
+                        type="button"
+                        className="{{CLASS_PREFIX}}-btn"
+                        disabled={replySending || !replyText.trim()}
+                        onClick={() => void submitReply()}
+                      >
+                        {replySending ? '发送中…' : '发送回复'}
+                      </button>
+                    </div>
+                    {showStickers && (
+                      <StickerPicker
+                        settings={settings}
+                        onSelect={insertReplySticker}
+                        onSaveNodeImageKey={(key) => updateSettings({ nodeImageApiKey: key })}
+                        onToast={(msg, tone) => pushToast(msg, tone)}
+                        onClose={() => setShowStickers(false)}
+                      />
+                    )}
+                  </div>
                 )}
               </>
             ) : null}
@@ -318,6 +426,33 @@ export function App({ runtime }: AppProps) {
           </section>
         )}
       </main>
+
+      {settingsOpen && (
+        <div
+          className="{{CLASS_PREFIX}}-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSettingsOpen(false);
+          }}
+        >
+          <div className="{{CLASS_PREFIX}}-modal" role="dialog" aria-modal="true" aria-label="主题设置">
+            <div className="{{CLASS_PREFIX}}-modal-head">
+              <strong>{runtime.displayName} 设置 · 表情包配置</strong>
+              <button
+                type="button"
+                className="{{CLASS_PREFIX}}-btn"
+                onClick={() => setSettingsOpen(false)}
+              >
+                关闭
+              </button>
+            </div>
+            <StickerSettingsSection
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onToast={(msg, tone) => pushToast(msg, tone)}
+            />
+          </div>
+        </div>
+      )}
 
       {toasts.length > 0 && (
         <div className="{{CLASS_PREFIX}}-toasts" role="status" aria-live="polite">

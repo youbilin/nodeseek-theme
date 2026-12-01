@@ -36,6 +36,7 @@
     "build:apple-ui": "node scripts/build-all.mjs --theme=apple-ui",
     "build:modern-board": "node scripts/build-all.mjs --theme=modern-board",
     "build:tg": "node scripts/build-all.mjs --theme=tg",
+    "build:claude-code": "node scripts/build-all.mjs --theme=claude-code",
     "typecheck": "node scripts/typecheck-all.mjs",
     "typecheck:all": "node scripts/typecheck-all.mjs",
     "typecheck:apple-ui": "node scripts/run-theme.mjs typecheck apple-ui",

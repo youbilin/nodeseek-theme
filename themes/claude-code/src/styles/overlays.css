@@ -1,0 +1,567 @@
+/* ==========================================================================
+   NodeSeek Claude Code — Overlays, Inbox, Community, Command Palette,
+   Settings Logo Studio, Vote Card, Lightbox & Toasts
+   ========================================================================== */
+
+/* ── Backdrop & Dialogs ─────────────────────────────────────────────────── */
+.ns-claude-code-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483050;
+  background: var(--cc-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: ns-claude-code-fade-in 140ms var(--cc-ease);
+}
+
+.ns-claude-code-modal {
+  width: min(680px, 95vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 18px;
+  box-shadow: var(--cc-shadow-popover);
+  overflow: hidden;
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-modal.is-wide {
+  width: min(820px, 96vw);
+}
+
+.ns-claude-code-modal.is-palette {
+  width: min(600px, 94vw);
+  align-self: flex-start;
+  margin-top: 9vh;
+  max-height: 70vh;
+}
+
+.ns-claude-code-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  background: var(--cc-chrome);
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ns-claude-code-modal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ns-claude-code-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.ns-claude-code-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--cc-chrome);
+  border-top: 1px solid var(--cc-border);
+}
+
+/* ── Command Palette (⌘K) ───────────────────────────────────────────────── */
+.ns-claude-code-palette-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ns-claude-code-palette-input {
+  flex: 1 1 auto;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--cc-ink);
+  outline: none;
+}
+
+.ns-claude-code-palette-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.ns-claude-code-palette-section {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cc-ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ns-claude-code-palette-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ns-claude-code-palette-row:hover,
+.ns-claude-code-palette-row.is-selected {
+  background: var(--cc-accent-soft);
+  color: var(--cc-ink);
+}
+
+/* ── Form Controls inside Modals ────────────────────────────────────────── */
+.ns-claude-code-field {
+  margin-bottom: 14px;
+}
+
+.ns-claude-code-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cc-ink-2);
+}
+
+.ns-claude-code-input,
+.ns-claude-code-select,
+.ns-claude-code-textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-canvas);
+  color: var(--cc-ink);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color var(--cc-dur-fast) var(--cc-ease), box-shadow var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-input:focus,
+.ns-claude-code-select:focus,
+.ns-claude-code-textarea:focus {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px var(--cc-accent-ring);
+}
+
+.ns-claude-code-textarea {
+  min-height: 180px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.ns-claude-code-row-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+/* ── Settings & Custom Logo Studio ──────────────────────────────────────── */
+.ns-claude-code-settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  overflow-x: auto;
+}
+
+.ns-claude-code-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.ns-claude-code-setting-row:last-child {
+  border-bottom: none;
+}
+
+.ns-claude-code-setting-title {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-setting-desc {
+  font-size: 12px;
+  color: var(--cc-ink-3);
+  margin-top: 2px;
+}
+
+.ns-claude-code-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-surface-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-switch.is-on {
+  background: var(--cc-accent);
+  border-color: transparent;
+}
+
+.ns-claude-code-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: transform var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-switch.is-on::after {
+  transform: translateX(16px);
+}
+
+.ns-claude-code-logo-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-chrome);
+}
+
+.ns-claude-code-logo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ns-claude-code-logo-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-canvas);
+  font-size: 12px;
+  color: var(--cc-ink-2);
+  cursor: pointer;
+  transition: border-color var(--cc-dur-fast) var(--cc-ease), background var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-logo-option:hover {
+  border-color: var(--cc-border-strong);
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-logo-option.is-active {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+  color: var(--cc-ink);
+  font-weight: 600;
+}
+
+/* ── Inbox Stage (Replies / @Me / Direct Messages) ──────────────────────── */
+.ns-claude-code-inbox-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.ns-claude-code-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ns-claude-code-notif-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  cursor: pointer;
+  transition: border-color var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-notif-item:hover {
+  border-color: var(--cc-accent);
+}
+
+.ns-claude-code-notif-item.is-unread {
+  border-left: 3px solid var(--cc-accent);
+}
+
+.ns-claude-code-dm-grid {
+  flex: 1 1 auto;
+  min-height: 440px;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  border: 1px solid var(--cc-border);
+  border-radius: 14px;
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+.ns-claude-code-dm-peers {
+  border-right: 1px solid var(--cc-border);
+  background: var(--cc-sidebar);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.ns-claude-code-dm-peer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ns-claude-code-dm-peer:hover {
+  background: var(--cc-hover);
+}
+
+.ns-claude-code-dm-peer.is-active {
+  background: var(--cc-surface);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.06);
+}
+
+.ns-claude-code-dm-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ns-claude-code-dm-messages {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ns-claude-code-dm-bubble {
+  max-width: 82%;
+  padding: 9px 13px;
+  border-radius: 13px;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-border);
+  font-size: 13.5px;
+  line-height: 1.55;
+  align-self: flex-start;
+}
+
+.ns-claude-code-dm-bubble.is-me {
+  align-self: flex-end;
+  background: var(--cc-accent-soft);
+  border-color: rgba(217, 119, 87, 0.28);
+}
+
+.ns-claude-code-dm-compose {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--cc-border);
+  background: var(--cc-chrome);
+}
+
+/* ── Community Views (Ruling / Providers / Friends / Members) ───────────── */
+.ns-claude-code-community-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.ns-claude-code-community-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  transition: border-color var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-community-card:hover {
+  border-color: var(--cc-accent);
+}
+
+/* ── Vote Card ──────────────────────────────────────────────────────────── */
+.ns-claude-code-vote-card {
+  margin: 14px 0;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-surface);
+}
+
+.ns-claude-code-vote-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 11px;
+  margin-top: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-canvas);
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  font-size: 13px;
+}
+
+.ns-claude-code-vote-opt.is-picked {
+  border-color: var(--cc-accent);
+}
+
+.ns-claude-code-vote-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--cc-accent-soft);
+  pointer-events: none;
+}
+
+.ns-claude-code-vote-label,
+.ns-claude-code-vote-pct {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Lightbox & Toasts ──────────────────────────────────────────────────── */
+.ns-claude-code-lightbox-img {
+  max-width: 92vw;
+  max-height: 88vh;
+  border-radius: 12px;
+  box-shadow: var(--cc-shadow-popover);
+  cursor: zoom-out;
+}
+
+.ns-claude-code-toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ns-claude-code-toast {
+  padding: 9px 14px;
+  border-radius: 11px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border-strong);
+  box-shadow: var(--cc-shadow-popover);
+  color: var(--cc-ink);
+  font-size: 13px;
+  animation: ns-claude-code-fade-in 150ms var(--cc-ease);
+}
+
+.ns-claude-code-toast.is-success {
+  border-color: rgba(46, 125, 91, 0.35);
+  color: var(--cc-sage);
+}
+
+.ns-claude-code-toast.is-error {
+  border-color: rgba(190, 58, 43, 0.4);
+  color: var(--cc-crimson);
+}
+
+/* ── Side Peek Space Card & Assets Stats ────────────────────────────────── */
+.ns-claude-code-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ns-claude-code-stat-box {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-canvas);
+  text-align: center;
+}
+
+.ns-claude-code-stat-val {
+  font-family: var(--cc-font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cc-ink);
+}
+
+.ns-claude-code-stat-lbl {
+  font-size: 11px;
+  color: var(--cc-ink-3);
+  margin-top: 2px;
+}
+
+.ns-claude-code-table-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--cc-border);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .ns-claude-code-dm-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ns-claude-code-dm-peers {
+    max-height: 170px;
+    border-right: none;
+    border-bottom: 1px solid var(--cc-border);
+  }
+}

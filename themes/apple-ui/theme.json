@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-apple-ui.user.js",
   "tags": ["apple", "minimal", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 460800,
-    "gzip": 128000
+    "raw": 491520,
+    "gzip": 138240
   },
   "runtime": {
     "classPrefix": "ns-apple",

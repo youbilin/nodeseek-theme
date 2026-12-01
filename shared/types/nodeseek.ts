@@ -422,6 +422,8 @@ export interface ThemeBaseSettings {
   nodeImageAutoFetchKey: boolean;
   nodeImageFormat: 'markdown' | 'direct';
   pollUnreadSeconds: number;
+  /** Enabled official theme sticker pack IDs (e.g. ['lulu18']) */
+  enabledThemeStickerGroups: string[];
 }
 
 /** Backwards-compatible alias used by apple-ui and shared services */
@@ -432,6 +434,34 @@ export interface StickerGroup {
   cn_text: string;
   is_video?: boolean;
   files: string[];
+}
+
+export interface ThemeOfficialStickerGroup {
+  /** Unique pack id, e.g. 'lulu18' */
+  id: string;
+  /** Display name shown in picker tabs and theme settings */
+  name: string;
+  /** Short description shown in settings */
+  description: string;
+  /** Relative asset folder inside repository, e.g. 'assets/stickers/lulu18' */
+  basePath: string;
+  /** Cover image filename used as pack thumbnail */
+  coverFile: string;
+  /** Ordered sticker filenames */
+  files: string[];
+  /** Primary raw base URL (defaults to repo GitHub raw main) */
+  rawBase?: string;
+  /** Fallback CDN base URL (defaults to jsDelivr main) */
+  cdnBase?: string;
+}
+
+export interface CustomStickerItem {
+  id: string;
+  name: string;
+  url: string;
+  addedAt: number;
+  /** True when stored as a local Data URL (preview/debug only until uploaded to NodeImage) */
+  localOnly?: boolean;
 }
 
 export interface ToastMessage {

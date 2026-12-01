@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type {
   AppleUiSettings,
   NsCategory,
@@ -7,12 +8,9 @@ import type {
   NsUser,
 } from '@ns-shared/types/nodeseek';
 import {
-  STICKER_GROUPS,
   apiEditDiscussion,
   apiNewDiscussion,
   renderBasicMarkdown,
-  stickerMarkdown,
-  stickerPreviewUrl,
 } from '@ns-shared/services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
 import { clearDraft, loadDraft, saveDraft } from '@ns-shared/services/storage';
@@ -57,7 +55,6 @@ export function NewPostModal({
   const [rank, setRank] = useState(0);
   const [viewMode, setViewMode] = useState<'write' | 'preview' | 'split'>('write');
   const [showStickers, setShowStickers] = useState(false);
-  const [stickerGroupIdx, setStickerGroupIdx] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -225,8 +222,6 @@ export function NewPostModal({
       setSubmitting(false);
     }
   };
-
-  const activeStickerGroup = STICKER_GROUPS[stickerGroupIdx] || STICKER_GROUPS[0];
 
   return (
     <div
@@ -497,42 +492,13 @@ export function NewPostModal({
           </div>
 
           {showStickers && (
-            <div class="ns-sticker-panel" style={{ marginTop: 0 }}>
-              <div class="ns-sticker-tabs">
-                {STICKER_GROUPS.map((g, idx) => (
-                  <button
-                    key={g.group}
-                    type="button"
-                    class={`ns-chip-btn${idx === stickerGroupIdx ? ' is-active' : ''}`}
-                    style={{ height: '25px', fontSize: '12px' }}
-                    onClick={() => setStickerGroupIdx(idx)}
-                  >
-                    {g.cn_text}
-                  </button>
-                ))}
-              </div>
-              <div class="ns-sticker-grid">
-                {activeStickerGroup.files.map((file) => {
-                  const url = stickerPreviewUrl(activeStickerGroup.group, file, activeStickerGroup.is_video);
-                  const md = stickerMarkdown(activeStickerGroup.group, file);
-                  return (
-                    <button
-                      key={file}
-                      type="button"
-                      class="ns-sticker-cell"
-                      title={md}
-                      onClick={() => insertAtCursor(` ${md} `)}
-                    >
-                      {activeStickerGroup.is_video ? (
-                        <video src={url} muted loop playsInline width={52} height={52} />
-                      ) : (
-                        <img src={url} alt={md} loading="lazy" decoding="async" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <StickerPicker
+              settings={settings}
+              onSelect={(md) => insertAtCursor(md)}
+              onSaveNodeImageKey={onSaveNodeImageKey}
+              onToast={onToast}
+              onClose={() => setShowStickers(false)}
+            />
           )}
         </div>
       </div>

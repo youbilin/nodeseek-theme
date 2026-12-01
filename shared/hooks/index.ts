@@ -15,3 +15,4 @@ export {
   type LoadFeedOptions,
 } from './useFeedController';
 export { usePostReader, type UsePostReaderOptions } from './usePostReader';
+export { useStickers, type UseStickersOptions } from './useStickers';

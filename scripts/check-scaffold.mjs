@@ -169,6 +169,8 @@ try {
     ['data-ns-scroller', appText],
     ['useFeedController', appText],
     ['usePostReader', appText],
+    ['StickerPicker', appText],
+    ['StickerSettingsSection', appText],
     ['mountNodeSeekTheme', mainText],
     ['../theme.json', mainText],
     ['createThemeViteConfig', viteText],

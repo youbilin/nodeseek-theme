@@ -2334,12 +2334,29 @@
 #ns-apple-root .ns-prose video.sticker {
   display: inline-block;
   vertical-align: middle;
-  height: 76px;
-  max-height: 82px;
+  height: 88px;
+  max-height: 96px;
   width: auto;
-  max-width: none;
-  margin: 2px 4px;
+  max-width: 148px;
+  object-fit: contain;
+  margin: 3px 5px;
   border-radius: 0;
+  box-shadow: none;
+  cursor: default;
+}
+
+#ns-apple-root .ns-prose img.sticker.ns-large-sticker,
+#ns-apple-root .ns-prose img[alt^="sticker:"],
+#ns-apple-root .ns-prose img[src*="/assets/stickers/"] {
+  display: inline-block;
+  vertical-align: middle;
+  height: 120px;
+  max-height: 132px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  border-radius: 10px;
+  margin: 4px 6px;
   box-shadow: none;
   cursor: default;
 }
@@ -2557,53 +2574,6 @@
   gap: 4px;
 }
 
-/* Sticker Picker Popover */
-.ns-sticker-panel {
-  margin-top: 8px;
-  border-radius: var(--ns-radius-md);
-  background: var(--ns-bg-elevated);
-  border: 0.5px solid var(--ns-border-hairline);
-  padding: 8px;
-}
-
-.ns-sticker-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 8px;
-}
-
-.ns-sticker-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 6px;
-  max-height: 230px;
-  overflow-y: auto;
-}
-
-.ns-sticker-cell {
-  width: 64px;
-  height: 64px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 120ms ease, transform 120ms ease;
-}
-
-.ns-sticker-cell:hover {
-  background: var(--ns-bg-active);
-  transform: scale(1.12);
-}
-
-.ns-sticker-cell img,
-.ns-sticker-cell video {
-  max-width: 54px;
-  max-height: 54px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-}
-
 /* ── Centered Modals (Spotlight, New Post, Settings) ──────────────────────── */
 .ns-modal-layer {
   position: fixed;
@@ -2815,12 +2785,27 @@
 #ns-apple-root .ns-imsg-bubble video.sticker {
   display: inline-block;
   vertical-align: middle;
-  height: 64px;
-  max-height: 68px;
+  height: 78px;
+  max-height: 84px;
   width: auto;
-  max-width: none;
+  max-width: 140px;
+  object-fit: contain;
   margin: 2px 4px;
   border-radius: 0;
+  box-shadow: none;
+  cursor: default;
+}
+
+#ns-apple-root .ns-imsg-bubble img.sticker.ns-large-sticker,
+#ns-apple-root .ns-imsg-bubble img[alt^="sticker:"],
+#ns-apple-root .ns-imsg-bubble img[src*="/assets/stickers/"] {
+  height: 112px;
+  max-height: 124px;
+  width: auto;
+  max-width: 196px;
+  object-fit: contain;
+  border-radius: 10px;
+  margin: 4px 5px;
   box-shadow: none;
   cursor: default;
 }

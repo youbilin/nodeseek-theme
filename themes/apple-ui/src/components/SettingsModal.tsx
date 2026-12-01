@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { StickerSettingsSection } from '@ns-shared/components/StickerSettingsSection';
 import type {
   AppleUiSettings,
   AutoCheckinMode,
@@ -593,6 +594,18 @@ export function SettingsModal({
                   ))}
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* 2.5 官方主题表情与自定义表情 */}
+          <section>
+            <h3 class="ns-settings-section-title">表情包（官方主题表情组 & 自定义表情）</h3>
+            <div class="ns-settings-group" style={{ padding: '12px 14px' }}>
+              <StickerSettingsSection
+                settings={settings}
+                onUpdateSettings={onUpdateSettings}
+                onToast={onToast}
+              />
             </div>
           </section>
 

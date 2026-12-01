@@ -8,6 +8,10 @@
 
 import type { ReportRenderSize } from '../types/nodeseek';
 import {
+  isThemeOrCustomStickerImg,
+  resolveStickerCdnFallback,
+} from '../services/stickers';
+import {
   applyReportAnsiSizing,
   estimateTerminalCols,
   isAnsiPreElement,
@@ -513,11 +517,29 @@ export function enhanceRichProse(
     wrap.setAttribute('data-report-size', renderSize);
   });
 
-  // Ensure prose images decode asynchronously and lazy-load to keep memory & main-thread peaks low
+  // Ensure prose images decode asynchronously, lazy-load, and tag theme/custom stickers
   root.querySelectorAll<HTMLImageElement>('.ns-prose img:not([data-ns-img-opt])').forEach((img) => {
     img.setAttribute('data-ns-img-opt', '1');
     if (!img.getAttribute('decoding')) img.decoding = 'async';
     if (!img.getAttribute('loading')) img.loading = 'lazy';
+    const rawSrc = img.getAttribute('src') || img.src || '';
+    const alt = img.getAttribute('alt') || '';
+    if (!img.classList.contains('sticker') && isThemeOrCustomStickerImg(rawSrc, alt)) {
+      img.classList.add('sticker', 'ns-large-sticker');
+    }
+    const cdnFallback = resolveStickerCdnFallback(rawSrc);
+    if (cdnFallback && !img.dataset.nsCdnBound) {
+      img.dataset.nsCdnBound = '1';
+      img.addEventListener(
+        'error',
+        () => {
+          if (img.dataset.nsCdnTried) return;
+          img.dataset.nsCdnTried = '1';
+          img.src = cdnFallback;
+        },
+        { once: true }
+      );
+    }
   });
 
   // 2. Enhance ANSI Terminal Blocks & Regular Code Blocks

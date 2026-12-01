@@ -8,6 +8,10 @@ import type {
   ReportRenderSize,
   ThemeMode,
 } from '../types/nodeseek';
+import {
+  DEFAULT_ENABLED_THEME_STICKER_GROUPS,
+  normalizeEnabledThemeStickerGroups,
+} from './sticker-catalog';
 
 declare function GM_getValue<T>(key: string, defaultValue: T): T;
 declare function GM_setValue<T>(key: string, value: T): void;
@@ -114,6 +118,7 @@ export const DEFAULT_SETTINGS: AppleUiSettings = {
   nodeImageAutoFetchKey: true,
   nodeImageFormat: 'markdown',
   pollUnreadSeconds: 90,
+  enabledThemeStickerGroups: [...DEFAULT_ENABLED_THEME_STICKER_GROUPS],
 };
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {
@@ -244,6 +249,7 @@ export function loadSettings(): AppleUiSettings {
     blockedUsersLocal: Array.isArray(saved.blockedUsersLocal)
       ? saved.blockedUsersLocal.filter((u): u is string => typeof u === 'string')
       : [],
+    enabledThemeStickerGroups: normalizeEnabledThemeStickerGroups(saved.enabledThemeStickerGroups),
   };
 }
 

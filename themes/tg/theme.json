@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-tg.user.js",
   "tags": ["telegram", "tg", "chat-ui", "three-column", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 471040,
-    "gzip": 132096
+    "raw": 496640,
+    "gzip": 138240
   },
   "runtime": {
     "classPrefix": "ns-tg",
