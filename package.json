@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-theme",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
   "description": "Modern Userscript theme ecosystem for NodeSeek — Zero-FOUC SPA experience, flagship Apple UI theme & full Monorepo Theme SDK",
   "keywords": [
