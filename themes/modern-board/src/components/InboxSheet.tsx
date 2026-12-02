@@ -22,6 +22,7 @@ import {
   renderBasicMarkdown,
 } from '@ns-shared/services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
+import { bindStickerImageFallbacks } from '@ns-shared/utils/rich-render';
 import { IconCheck, IconClose, IconImage, IconRefresh, IconSend, IconSmile } from './Icons';
 
 interface InboxSheetProps {
@@ -82,6 +83,7 @@ export function InboxSheet({
 
   const previewSnippet = (raw: string) =>
     raw
+      .replace(/!\[sticker:[^\]]*\]\([^)]+\)/gi, '[表情]')
       .replace(/!\[[^\]]*\]\([^)]+\)/g, '[图片]')
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/\s+/g, ' ')
@@ -198,6 +200,11 @@ export function InboxSheet({
     if (!open || tab !== 'message' || !activePeerUid) return;
     void loadThread(activePeerUid);
   }, [open, tab, activePeerUid]);
+
+  useEffect(() => {
+    if (!open || tab !== 'message') return;
+    bindStickerImageFallbacks(dmScrollRef.current, '.ns-imsg-bubble img');
+  }, [open, tab, loadedThreadUid, threadMsgs]);
 
   const markSingleNotificationRead = async (
     channel: 'reply-to-me' | 'at-me',

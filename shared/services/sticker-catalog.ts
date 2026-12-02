@@ -100,20 +100,41 @@ function getDevStickerBaseOverride(): string {
   return '';
 }
 
+/** Lookup table from any known public theme sticker URL (GitHub raw / jsDelivr / hosted)
+ *  to its relative asset path inside the repo & extension bundle (e.g. `assets/stickers/lulu18/01.gif`). */
+const THEME_STICKER_PUBLIC_URL_TO_REL = new Map<string, string>();
+for (const group of THEME_OFFICIAL_STICKER_GROUPS) {
+  const rel = group.basePath.replace(/^\/+|\/+$/g, '');
+  const rawBase = (group.rawBase || THEME_STICKERS_RAW_BASE).replace(/\/+$/, '');
+  const cdnBase = (group.cdnBase || THEME_STICKERS_CDN_BASE).replace(/\/+$/, '');
+  for (const file of group.files) {
+    const relPath = `${rel}/${file}`;
+    THEME_STICKER_PUBLIC_URL_TO_REL.set(`${THEME_STICKERS_RAW_BASE}/${relPath}`, relPath);
+    THEME_STICKER_PUBLIC_URL_TO_REL.set(`${THEME_STICKERS_CDN_BASE}/${relPath}`, relPath);
+    THEME_STICKER_PUBLIC_URL_TO_REL.set(`${rawBase}/${relPath}`, relPath);
+    THEME_STICKER_PUBLIC_URL_TO_REL.set(`${cdnBase}/${relPath}`, relPath);
+    const hosted = group.hostedUrls?.[file];
+    if (typeof hosted === 'string' && /^https?:\/\/\S+$/i.test(hosted.trim())) {
+      THEME_STICKER_PUBLIC_URL_TO_REL.set(hosted.trim(), relPath);
+    }
+  }
+}
+
 /** Public permanent URL inserted into posted Markdown so all NodeSeek users see it.
  *  Prefers optional fast NodeImage/CDN URL from `pack.json#hostedUrls` when present,
- *  falling back to GitHub raw (with jsDelivr mirror). */
+ *  falling back to jsDelivr CDN (accessible across mainland China without a proxy)
+ *  with GitHub raw as automatic mirror fallback. */
 export function themeStickerPublicUrl(group: ThemeOfficialStickerGroup, file: string): string {
   const hosted = group.hostedUrls?.[file];
   if (typeof hosted === 'string' && /^https?:\/\/\S+$/i.test(hosted.trim())) {
     return hosted.trim();
   }
-  const base = (group.rawBase || THEME_STICKERS_RAW_BASE).replace(/\/+$/, '');
+  const base = (group.cdnBase || group.rawBase || THEME_STICKERS_CDN_BASE).replace(/\/+$/, '');
   const rel = group.basePath.replace(/^\/+|\/+$/g, '');
   return `${base}/${rel}/${file}`;
 }
 
-/** Display URL for picker preview (honors optional dev override, otherwise public raw URL). */
+/** Display URL for picker preview (honors optional extension/dev local asset base, otherwise public URL). */
 export function themeStickerPreviewUrl(group: ThemeOfficialStickerGroup, file: string): string {
   const override = getDevStickerBaseOverride();
   if (override) {
@@ -123,18 +144,55 @@ export function themeStickerPreviewUrl(group: ThemeOfficialStickerGroup, file: s
   return themeStickerPublicUrl(group, file);
 }
 
-/** Fallback CDN URL when raw.githubusercontent.com fails to load. */
+/** Fallback mirror URL when the primary preview URL fails to load. */
 export function themeStickerFallbackUrl(group: ThemeOfficialStickerGroup, file: string): string {
-  const base = (group.cdnBase || THEME_STICKERS_CDN_BASE).replace(/\/+$/, '');
+  const override = getDevStickerBaseOverride();
+  const publicUrl = themeStickerPublicUrl(group, file);
+  if (override) return publicUrl;
   const rel = group.basePath.replace(/^\/+|\/+$/g, '');
-  return `${base}/${rel}/${file}`;
+  const rawUrl = `${(group.rawBase || THEME_STICKERS_RAW_BASE).replace(/\/+$/, '')}/${rel}/${file}`;
+  if (publicUrl !== rawUrl) return rawUrl;
+  const cdnUrl = `${(group.cdnBase || THEME_STICKERS_CDN_BASE).replace(/\/+$/, '')}/${rel}/${file}`;
+  return cdnUrl;
 }
 
-/** Converts a GitHub raw sticker URL to its jsDelivr mirror if applicable. */
+/** Resolves a known built-in theme sticker URL to the bundled extension local asset URL
+ *  (`chrome-extension://.../assets/stickers/...`) when available for instant 0ms rendering. */
+export function resolveLocalThemeStickerUrl(src: string): string | null {
+  if (!src) return null;
+  const override = getDevStickerBaseOverride();
+  if (!override) return null;
+  const trimmed = src.trim();
+  if (trimmed.startsWith(`${override}/`)) return trimmed;
+  const relPath = THEME_STICKER_PUBLIC_URL_TO_REL.get(trimmed);
+  if (!relPath) return null;
+  return `${override}/${relPath}`;
+}
+
+/** Resolves an alternate mirror URL for built-in theme stickers (GitHub raw <-> jsDelivr,
+ *  or extension-local -> jsDelivr) so broken images recover cleanly everywhere. */
 export function resolveStickerCdnFallback(src: string): string | null {
   if (!src) return null;
-  if (src.startsWith(`${THEME_STICKERS_RAW_BASE}/`)) {
-    return `${THEME_STICKERS_CDN_BASE}/${src.slice(THEME_STICKERS_RAW_BASE.length + 1)}`;
+  const trimmed = src.trim();
+  const override = getDevStickerBaseOverride();
+  if (override && trimmed.startsWith(`${override}/assets/stickers/`)) {
+    return `${THEME_STICKERS_CDN_BASE}/${trimmed.slice(override.length + 1)}`;
+  }
+  if (trimmed.startsWith(`${THEME_STICKERS_RAW_BASE}/`)) {
+    return `${THEME_STICKERS_CDN_BASE}/${trimmed.slice(THEME_STICKERS_RAW_BASE.length + 1)}`;
+  }
+  if (trimmed.startsWith(`${THEME_STICKERS_CDN_BASE}/`)) {
+    return `${THEME_STICKERS_RAW_BASE}/${trimmed.slice(THEME_STICKERS_CDN_BASE.length + 1)}`;
+  }
+  for (const group of THEME_OFFICIAL_STICKER_GROUPS) {
+    const rawBase = (group.rawBase || '').replace(/\/+$/, '');
+    const cdnBase = (group.cdnBase || '').replace(/\/+$/, '');
+    if (rawBase && trimmed.startsWith(`${rawBase}/`)) {
+      return `${cdnBase || THEME_STICKERS_CDN_BASE}/${trimmed.slice(rawBase.length + 1)}`;
+    }
+    if (cdnBase && trimmed.startsWith(`${cdnBase}/`)) {
+      return `${rawBase || THEME_STICKERS_RAW_BASE}/${trimmed.slice(cdnBase.length + 1)}`;
+    }
   }
   return null;
 }

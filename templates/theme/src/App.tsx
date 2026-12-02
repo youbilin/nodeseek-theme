@@ -3,6 +3,7 @@ import { syncHtmlRouteClasses } from '@ns-shared/bootstrap/prepaint';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import { StickerSettingsSection } from '@ns-shared/components/StickerSettingsSection';
 import {
+  useAutoCheckin,
   useFeedController,
   useHotkeys,
   usePostReader,
@@ -11,15 +12,23 @@ import {
   useUnreadCounts,
 } from '@ns-shared/hooks';
 import { parseCurrentRoute } from '@ns-shared/router/routes';
+import { applyNativeAdBlock, filterFeedItems } from '@ns-shared/services/filters';
+import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
 import {
+  apiEditComment,
   apiNewComment,
   buildFeedUrl,
   getRuntimePageConfig,
 } from '@ns-shared/services/nodeseek-api';
-import { loadSettings, saveSettings } from '@ns-shared/services/storage';
+import { loadReadMap, loadSettings, saveSettings } from '@ns-shared/services/storage';
+import { requestUserBadges, seedFromCurrentUser } from '@ns-shared/services/user-badges';
 import type { NsThemeRuntime } from '@ns-shared/theme/runtime';
 import type { ThemeBaseSettings, ThemeMode } from '@ns-shared/types/nodeseek';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
+import { FloorList, type FloorActionTarget } from './components/FloorList';
+import { InboxDrawer } from './components/InboxDrawer';
+import { SpaceDrawer } from './components/SpaceDrawer';
+import { UserBadge } from './components/UserBadge';
 
 export interface AppProps {
   runtime: NsThemeRuntime;
@@ -28,8 +37,10 @@ export interface AppProps {
 const STARTER_TABS = [
   { key: 'all', label: '全部' },
   { key: 'hot', label: '热榜' },
+  { key: 'lottery', label: '抽奖' },
   { key: 'daily', label: '日常' },
   { key: 'tech', label: '技术' },
+  { key: 'review', label: '测评' },
   { key: 'trade', label: '交易' },
   { key: 'award', label: '精品' },
 ] as const;
@@ -49,19 +60,38 @@ function pushUrl(url: string): void {
 }
 
 /**
- * Working starter shell wired to the shared NodeSeek Theme SDK.
- *
- * Keep `data-ns-theme-root` and `data-ns-scroller`: dev tools (`dev/measure.mjs`,
- * `dev/sweep.mjs`) and shared helpers discover the shell through them.
+ * Full-featured starter shell wired to the NodeSeek Theme SDK & Extension contracts:
+ *   - Feed with filter rules, keyword highlight classes, and per-author level/days badges
+ *   - Post reader with FloorList (reactions, quote/reply/edit, in-floor block, signatures)
+ *   - SpaceDrawer (user profile with joined Lv + days, bio/readme, follow, DM, posts)
+ *   - InboxDrawer (replies, @mentions, DM list with pin & search contract, stickers)
+ *   - Keep `data-ns-theme-root` and `data-ns-scroller` for dev/CI tools.
  */
 export function App({ runtime }: AppProps) {
   const initial = useMemo(() => parseCurrentRoute(true), []);
   const cfg = useMemo(() => getRuntimePageConfig(), []);
+  const [user, setUser] = useState(cfg.user || null);
+  const handleUpdateUser = useCallback((patch: Partial<NonNullable<typeof cfg.user>>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
+
   const [settings, setSettings] = useState(() => loadSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [spaceUid, setSpaceUid] = useState<number | null>(null);
+  const [inboxState, setInboxState] = useState<{
+    open: boolean;
+    tab: 'reply' | 'atMe' | 'message';
+    peerUid: number | null;
+    peerName: string;
+  }>({ open: false, tab: 'reply', peerUid: null, peerName: '' });
+
+  const [onlyOp, setOnlyOp] = useState(false);
   const [replyText, setReplyText] = useState('');
+  const [replyTarget, setReplyTarget] = useState<FloorActionTarget | null>(null);
   const [showStickers, setShowStickers] = useState(false);
   const [replySending, setReplySending] = useState(false);
+  const [tempShowHidden, setTempShowHidden] = useState(false);
+
   const readerRef = useRef<HTMLElement>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -72,6 +102,21 @@ export function App({ runtime }: AppProps) {
       return next;
     });
   }, []);
+
+  // Listen for live 0ms preference sync from Chrome Extension Side Panel
+  useEffect(() => {
+    const onSync = () => setSettings(loadSettings());
+    window.addEventListener('ns-ext:settings-sync', onSync);
+    return () => window.removeEventListener('ns-ext:settings-sync', onSync);
+  }, []);
+
+  useEffect(() => {
+    seedFromCurrentUser(user);
+  }, [user?.member_id]);
+
+  useEffect(() => {
+    applyNativeAdBlock(settings.adBlockEnabled);
+  }, [settings.adBlockEnabled]);
 
   const isNativePage = initial.tier3 || !isStarterShellPath(location.pathname);
   const initialPostPage = useMemo(() => {
@@ -102,11 +147,20 @@ export function App({ runtime }: AppProps) {
 
   const { toasts, pushToast } = useToasts();
 
-  const { unreadCounts } = useUnreadCounts({
-    user: cfg.user || null,
+  useAutoCheckin({
+    user,
+    enabled: settings.enabled,
+    autoCheckinEnabled: settings.autoCheckinEnabled,
+    mode: settings.autoCheckinMode,
+    onUpdateUser: handleUpdateUser,
+    onToast: (text, tone) => pushToast(text, tone),
+  });
+
+  const { unreadCounts, refreshUnread } = useUnreadCounts({
+    user,
     enabled: settings.enabled,
     pollSeconds: settings.pollUnreadSeconds,
-    initialCounts: cfg.user?.unViewedCount,
+    initialCounts: user?.unViewedCount,
   });
 
   const feed = useFeedController({
@@ -123,6 +177,42 @@ export function App({ runtime }: AppProps) {
     onError: (msg) => pushToast(msg, 'error'),
   });
 
+  const readPostIds = useMemo(() => {
+    const map = loadReadMap();
+    return new Set(Object.keys(map).map((k) => Number(k)).filter(Boolean));
+  }, [feed.items.length, reader.postId]);
+
+  const filteredFeed = useMemo(
+    () =>
+      filterFeedItems(feed.items, settings, {
+        activeCategory: feed.category,
+        officialBlockedNames: new Set(),
+        readPostIds,
+        temporarilyShowHidden: tempShowHidden,
+      }),
+    [feed.items, settings, feed.category, readPostIds, tempShowHidden]
+  );
+
+  // Hydrate author level & registration days for visible feed rows & opened post floors
+  useEffect(() => {
+    if (filteredFeed.visible.length === 0) return;
+    const uids = filteredFeed.visible
+      .slice(0, 28)
+      .map((it) => it.authorUid)
+      .filter((u) => u > 0);
+    if (uids.length > 0) requestUserBadges(uids, 'high');
+  }, [filteredFeed.visible]);
+
+  useEffect(() => {
+    if (!reader.post || reader.comments.length === 0) return;
+    const uids = new Set<number>();
+    if (reader.post.op?.uid) uids.add(reader.post.op.uid);
+    for (const c of reader.comments) {
+      if (c.poster?.uid) uids.add(c.poster.uid);
+    }
+    if (uids.size > 0) requestUserBadges(uids, 'urgent');
+  }, [reader.postId, reader.comments]);
+
   useEffect(() => {
     if (!reader.postId || !readerRef.current) return;
     enhanceRichProse(readerRef.current, {
@@ -130,7 +220,30 @@ export function App({ runtime }: AppProps) {
       reportRenderSize: settings.reportRenderSize,
       onToast: (msg, tone) => pushToast(msg, tone),
     });
-  }, [reader.postId, reader.comments, settings.autoFoldLongCode, settings.reportRenderSize, pushToast]);
+  }, [
+    reader.postId,
+    reader.comments,
+    settings.autoFoldLongCode,
+    settings.reportRenderSize,
+    pushToast,
+  ]);
+
+  const handleSelectFloorTarget = useCallback((target: FloorActionTarget) => {
+    setReplyTarget(target);
+    if (target.mode === 'edit') {
+      setReplyText(target.initialMarkdown || '');
+    } else if (target.mode === 'quote') {
+      const clean = (target.snippet || '').replace(/\s+/g, ' ').trim();
+      const quote = clean
+        ? `> @${target.authorName} #${target.floorIndex}: ${clean}\n\n`
+        : `> @${target.authorName} #${target.floorIndex}\n\n`;
+      setReplyText((prev) => `${quote}${prev}`);
+    } else {
+      const mention = `@${target.authorName} #${target.floorIndex} `;
+      setReplyText((prev) => (prev.includes(mention) ? prev : `${mention}${prev}`));
+    }
+    requestAnimationFrame(() => replyInputRef.current?.focus());
+  }, []);
 
   const insertReplySticker = useCallback((snippet: string) => {
     const ta = replyInputRef.current;
@@ -149,15 +262,41 @@ export function App({ runtime }: AppProps) {
     }, 0);
   }, []);
 
+  const handleReplyPaste = async (e: ClipboardEvent) => {
+    const files = extractImagesFromDataTransfer(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    for (const file of files) {
+      try {
+        const res = await uploadToNodeImage(file, settings, (newKey) =>
+          updateSettings({ nodeImageApiKey: newKey })
+        );
+        const snippet = settings.nodeImageFormat === 'direct' ? res.directUrl : res.markdown;
+        insertReplySticker(`\n${snippet}\n`);
+        pushToast('图片已上传并插入', 'success');
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : '图片上传失败', 'error');
+      }
+    }
+  };
+
   const submitReply = useCallback(async () => {
     if (!reader.postId || !replyText.trim() || replySending) return;
     setReplySending(true);
     try {
-      const res = await apiNewComment(reader.postId, replyText.trim());
+      const res =
+        replyTarget?.mode === 'edit'
+          ? await apiEditComment({
+              postId: reader.postId,
+              commentId: replyTarget.commentId,
+              content: replyText.trim(),
+            })
+          : await apiNewComment(reader.postId, replyText.trim());
       if (res.success) {
         setReplyText('');
+        setReplyTarget(null);
         setShowStickers(false);
-        pushToast('回复已发布', 'success');
+        pushToast(replyTarget?.mode === 'edit' ? '编辑已保存' : '回复已发布', 'success');
         reader.reload();
       } else {
         pushToast(res.message || '发送失败', 'error');
@@ -167,10 +306,12 @@ export function App({ runtime }: AppProps) {
     } finally {
       setReplySending(false);
     }
-  }, [reader, replyText, replySending, pushToast]);
+  }, [reader, replyText, replySending, replyTarget, pushToast]);
 
   const openPost = useCallback(
     (postId: number, page = 1) => {
+      setOnlyOp(false);
+      setReplyTarget(null);
       reader.openPost(postId, page);
       pushUrl(`/post-${postId}-${page}`);
     },
@@ -210,7 +351,9 @@ export function App({ runtime }: AppProps) {
   useHotkeys(
     {
       Escape: () => {
-        if (reader.postId) backToFeed();
+        if (spaceUid) setSpaceUid(null);
+        else if (inboxState.open) setInboxState((s) => ({ ...s, open: false }));
+        else if (reader.postId) backToFeed();
       },
       r: () => {
         if (reader.postId) reader.reload();
@@ -240,7 +383,12 @@ export function App({ runtime }: AppProps) {
   }
 
   return (
-    <div id={runtime.rootId} className="{{CLASS_PREFIX}}-shell" data-ns-theme-root>
+    <div
+      id={runtime.rootId}
+      className="{{CLASS_PREFIX}}-shell"
+      data-ns-theme-root
+      data-theme={themeScheme}
+    >
       <header className="{{CLASS_PREFIX}}-header">
         <a
           className="{{CLASS_PREFIX}}-brand"
@@ -270,10 +418,29 @@ export function App({ runtime }: AppProps) {
         </nav>
 
         <div className="{{CLASS_PREFIX}}-actions">
-          {unreadCounts.all > 0 && (
-            <a className="{{CLASS_PREFIX}}-badge" href="/notification">
-              未读 {unreadCounts.all}
-            </a>
+          <button
+            type="button"
+            className="{{CLASS_PREFIX}}-btn"
+            onClick={() =>
+              setInboxState({
+                open: true,
+                tab: unreadCounts.message > 0 ? 'message' : unreadCounts.atMe > 0 ? 'atMe' : 'reply',
+                peerUid: null,
+                peerName: '',
+              })
+            }
+          >
+            私信 / 通知{unreadCounts.all > 0 ? ` (${unreadCounts.all})` : ''}
+          </button>
+          {user && (
+            <button
+              type="button"
+              className="{{CLASS_PREFIX}}-btn"
+              onClick={() => setSpaceUid(user.member_id)}
+              title="查看我的主页"
+            >
+              {user.member_name}
+            </button>
           )}
           <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={() => setSettingsOpen(true)}>
             设置
@@ -291,34 +458,42 @@ export function App({ runtime }: AppProps) {
               <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={backToFeed}>
                 ← 返回列表
               </button>
+              <button
+                type="button"
+                className={`{{CLASS_PREFIX}}-tab${onlyOp ? ' is-active' : ''}`}
+                onClick={() => setOnlyOp((v) => !v)}
+              >
+                只看楼主
+              </button>
               <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={reader.reload}>
                 刷新
               </button>
             </div>
+
             {reader.loading && !reader.post ? (
               <p className="{{CLASS_PREFIX}}-state">正在加载帖子…</p>
             ) : reader.error ? (
               <p className="{{CLASS_PREFIX}}-state">{reader.error}</p>
             ) : reader.post ? (
               <>
-                <h1 className="{{CLASS_PREFIX}}-title">{reader.post.title}</h1>
+                <h1 className="{{CLASS_PREFIX}}-title ns-post-header-title">
+                  {reader.post.title}
+                </h1>
                 <p className="{{CLASS_PREFIX}}-meta">
-                  {reader.post.op.name} · {reader.comments.length} 条内容
+                  {reader.post.op.name} · {reader.post.views} 浏览 · {reader.comments.length} 层已加载
                 </p>
-                <div className="{{CLASS_PREFIX}}-floors">
-                  {reader.comments.map((comment) => (
-                    <section key={comment.commentId} className="{{CLASS_PREFIX}}-floor">
-                      <div className="{{CLASS_PREFIX}}-floor-head">
-                        <span>{comment.poster.name}</span>
-                        <span>#{comment.floorIndex} · {comment.time.createdDateRel}</span>
-                      </div>
-                      <div
-                        className="{{CLASS_PREFIX}}-prose ns-prose"
-                        dangerouslySetInnerHTML={{ __html: comment.html }}
-                      />
-                    </section>
-                  ))}
-                </div>
+
+                <FloorList
+                  comments={reader.comments}
+                  opUid={reader.post.op.uid}
+                  onlyOp={onlyOp}
+                  user={user}
+                  settings={settings}
+                  onOpenSpace={(uid) => setSpaceUid(uid)}
+                  onSelectTarget={handleSelectFloorTarget}
+                  onToast={(msg, tone) => pushToast(msg, tone)}
+                />
+
                 {reader.hasMoreComments && (
                   <button
                     type="button"
@@ -329,15 +504,35 @@ export function App({ runtime }: AppProps) {
                     {reader.commentsLoading ? '正在加载其余回复…' : '展开全部楼层'}
                   </button>
                 )}
-                {cfg.user && !reader.post.locked && (
+
+                {user && !reader.post.locked && (
                   <div className="{{CLASS_PREFIX}}-composer">
+                    {replyTarget && (
+                      <div className="{{CLASS_PREFIX}}-reply-hint">
+                        <span>
+                          {replyTarget.mode === 'edit'
+                            ? `正在编辑 #${replyTarget.floorIndex}`
+                            : replyTarget.mode === 'quote'
+                              ? `引用 @${replyTarget.authorName} #${replyTarget.floorIndex}`
+                              : `回复 @${replyTarget.authorName} #${replyTarget.floorIndex}`}
+                        </span>
+                        <button
+                          type="button"
+                          className="{{CLASS_PREFIX}}-btn"
+                          onClick={() => setReplyTarget(null)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
                     <textarea
                       ref={replyInputRef}
                       className="{{CLASS_PREFIX}}-textarea"
                       rows={3}
                       value={replyText}
-                      placeholder="写下你的回复… 支持官方表情、主题表情与自定义表情"
+                      placeholder="写下你的回复… 支持表情包、粘贴截图直传 NodeImage 与 /fm 快捷短语"
                       onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
+                      onPaste={(e) => void handleReplyPaste(e as unknown as ClipboardEvent)}
                     />
                     <div className="{{CLASS_PREFIX}}-composer-bar">
                       <button
@@ -353,7 +548,7 @@ export function App({ runtime }: AppProps) {
                         disabled={replySending || !replyText.trim()}
                         onClick={() => void submitReply()}
                       >
-                        {replySending ? '发送中…' : '发送回复'}
+                        {replySending ? '发送中…' : replyTarget?.mode === 'edit' ? '保存修改' : '发送回复'}
                       </button>
                     </div>
                     {showStickers && (
@@ -372,13 +567,30 @@ export function App({ runtime }: AppProps) {
           </article>
         ) : (
           <section className="{{CLASS_PREFIX}}-feed">
+            {filteredFeed.hiddenCount > 0 && (
+              <div className="{{CLASS_PREFIX}}-filter-bar">
+                <span>本地过滤已隐藏 {filteredFeed.hiddenCount} 条帖子</span>
+                <button
+                  type="button"
+                  className="{{CLASS_PREFIX}}-btn"
+                  onClick={() => setTempShowHidden((v) => !v)}
+                >
+                  {tempShowHidden ? '恢复过滤' : '临时显示'}
+                </button>
+              </div>
+            )}
+
             {feed.error && <p className="{{CLASS_PREFIX}}-state">{feed.error}</p>}
-            {feed.loading && feed.items.length === 0 ? (
+            {feed.loading && filteredFeed.visible.length === 0 ? (
               <p className="{{CLASS_PREFIX}}-state">正在加载讨论列表…</p>
             ) : (
               <ul className="{{CLASS_PREFIX}}-list">
-                {feed.items.map((item) => (
-                  <li key={item.postId} className="{{CLASS_PREFIX}}-row">
+                {filteredFeed.visible.map((item) => (
+                  <li
+                    key={item.postId}
+                    data-author-uid={item.authorUid}
+                    className="{{CLASS_PREFIX}}-row ns-post-row"
+                  >
                     <a
                       className="{{CLASS_PREFIX}}-row-link"
                       href={item.href}
@@ -389,10 +601,33 @@ export function App({ runtime }: AppProps) {
                         openPost(item.postId);
                       }}
                     >
-                      <span className="{{CLASS_PREFIX}}-row-title">{item.title}</span>
+                      <span className="{{CLASS_PREFIX}}-row-title ns-post-title">{item.title}</span>
                       <span className="{{CLASS_PREFIX}}-row-meta">
-                        {item.categoryName ? `${item.categoryName} · ` : ''}
-                        {item.authorName} · {item.commentsCount} 回复 · {item.lastActiveRel}
+                        <span
+                          className="{{CLASS_PREFIX}}-author-wrap ns-post-author-wrap"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (item.authorUid) setSpaceUid(item.authorUid);
+                          }}
+                        >
+                          <img
+                            className="{{CLASS_PREFIX}}-avatar-xs ns-avatar"
+                            src={item.authorAvatar || `/avatar/${item.authorUid}.png`}
+                            alt={item.authorName}
+                            width={18}
+                            height={18}
+                            loading="lazy"
+                          />
+                          <span className="ns-post-author">{item.authorName}</span>
+                          <UserBadge
+                            uid={item.authorUid}
+                            extendedLevelEnabled={settings.extendedLevelEnabled}
+                            compact
+                          />
+                        </span>
+                        {item.categoryName ? ` · ${item.categoryName}` : ''} · {item.commentsCount}{' '}
+                        回复 · {item.lastActiveRel}
                       </span>
                     </a>
                   </li>
@@ -426,6 +661,34 @@ export function App({ runtime }: AppProps) {
           </section>
         )}
       </main>
+
+      <SpaceDrawer
+        uid={spaceUid}
+        me={user}
+        extendedLevelEnabled={settings.extendedLevelEnabled}
+        onClose={() => setSpaceUid(null)}
+        onOpenPost={(pid) => openPost(pid)}
+        onMessageUser={(uid, name) =>
+          setInboxState({ open: true, tab: 'message', peerUid: uid, peerName: name || '' })
+        }
+        onToast={(msg, tone) => pushToast(msg, tone)}
+      />
+
+      <InboxDrawer
+        open={inboxState.open}
+        initialTab={inboxState.tab}
+        initialPeerUid={inboxState.peerUid}
+        initialPeerName={inboxState.peerName}
+        user={user}
+        unreadCounts={unreadCounts}
+        settings={settings}
+        onClose={() => setInboxState((s) => ({ ...s, open: false }))}
+        onOpenPost={(pid) => openPost(pid)}
+        onOpenSpace={(uid) => setSpaceUid(uid)}
+        onRefreshUnread={() => void refreshUnread()}
+        onUpdateSettings={updateSettings}
+        onToast={(msg, tone) => pushToast(msg, tone)}
+      />
 
       {settingsOpen && (
         <div

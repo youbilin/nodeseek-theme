@@ -13,6 +13,7 @@ import {
   renderBasicMarkdown,
 } from '@ns-shared/services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
+import { bindStickerImageFallbacks } from '@ns-shared/utils/rich-render';
 import type { TgWallpaperMode } from './TgWelcomeCanvas';
 import {
   IconChevronLeft,
@@ -115,6 +116,10 @@ export function TgDmCanvas({
     if (!user) return;
     void loadThread(peerUid);
   }, [peerUid, user?.member_id]);
+
+  useEffect(() => {
+    bindStickerImageFallbacks(scrollRef.current, '.tg-dm-bubble img');
+  }, [loadedUid, messages]);
 
   const handleSend = async () => {
     const text = input.trim();

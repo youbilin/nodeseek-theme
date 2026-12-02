@@ -39,6 +39,18 @@ import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '../services/user-badges';
 import { enhanceRichProse } from '../utils/rich-render';
 import { applyReportAnsiSizing, extractTabGroupsFromHtml } from '../utils/report-tabs';
+
+// Matches `@media (max-width: 1120px)` in shell.css where ReportDock switches from
+// side-by-side split layout to an overlay panel.
+const REPORT_DOCK_OVERLAY_MEDIA = '(max-width: 1120px)';
+
+function isSplitReportViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return !window.matchMedia(REPORT_DOCK_OVERLAY_MEDIA).matches;
+  }
+  return window.innerWidth > 1120;
+}
 import {
   buildPostMarkdown,
   buildSafeMdFilename,
@@ -204,9 +216,16 @@ export function PostSheet({
   // Left Split-Workbench (ReportDock) for :::: tabs (NodeQuality / TcpQuality / multi-tab posts)
   const [reportDockOpen, setReportDockOpen] = useState(false);
   const [reportDockGroupIdx, setReportDockGroupIdx] = useState(0);
-  // Composite key `${postId}:${groupCount}` so the dock re-evaluates once the
-  // tab groups are actually derived (they arrive after the first comment page).
-  const reportDockAutoInitPostRef = useRef<string | null>(null);
+  const [canAutoSplitViewport, setCanAutoSplitViewport] = useState<boolean>(() =>
+    isSplitReportViewport()
+  );
+  const reportDockLastPostIdRef = useRef<number | null>(null);
+  // Latches `${postId}:${groupCount}` ONLY after auto-open actually fires so narrow->wide
+  // viewport changes (e.g. tablet rotation or window resize) can re-evaluate cleanly.
+  const reportDockAutoOpenedKeyRef = useRef<string | null>(null);
+  // Tracks the postId where the user explicitly collapsed the dock so subsequent resizes
+  // or extra comment pages respect the user's manual choice.
+  const reportDockUserDismissedPostRef = useRef<number | null>(null);
 
   const expanded = Boolean(settings.postSheetExpanded);
 
@@ -580,33 +599,112 @@ export function PostSheet({
   const hasReportTabs = reportTabGroups.length > 0;
   const splitWorkbenchActive = Boolean(postId !== null && hasReportTabs && reportDockOpen);
 
-  // Auto-open left ReportDock on wide viewports when opening a post containing :::: tabs.
-  // NOTE: the guard used to latch on `activePost.postId` before the tab groups had
-  // been derived, so a post whose tabs only became visible after the first comment
-  // page (or after the HTML settle) never auto-opened again — the dock silently
-  // fell back to "manual open only". Gate on the settled data instead: only latch
-  // once comments have actually arrived, and re-arm whenever the group count changes.
+  // Re-evaluate split-layout eligibility when the viewport crosses 1120px
+  // (window resize, split-view drag, or tablet orientation change).
+  useEffect(() => {
+    const syncViewport = () => {
+      setCanAutoSplitViewport(isSplitReportViewport());
+    };
+    syncViewport();
+
+    const mql =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia(REPORT_DOCK_OVERLAY_MEDIA)
+        : null;
+    if (mql) {
+      if (typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', syncViewport);
+      } else if (typeof mql.addListener === 'function') {
+        mql.addListener(syncViewport);
+      }
+    }
+    window.addEventListener('resize', syncViewport, { passive: true });
+    window.addEventListener('orientationchange', syncViewport, { passive: true });
+    return () => {
+      if (mql) {
+        if (typeof mql.removeEventListener === 'function') {
+          mql.removeEventListener('change', syncViewport);
+        } else if (typeof mql.removeListener === 'function') {
+          mql.removeListener(syncViewport);
+        }
+      }
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
+
+  const handleCloseReportDock = useCallback(() => {
+    const currentPostId = activePost?.postId ?? postId;
+    if (currentPostId !== null) {
+      reportDockUserDismissedPostRef.current = currentPostId;
+    }
+    setReportDockOpen(false);
+  }, [activePost?.postId, postId]);
+
+  const handleToggleReportDock = useCallback(() => {
+    const currentPostId = activePost?.postId ?? postId;
+    setReportDockOpen((prev) => {
+      const next = !prev;
+      if (currentPostId !== null) {
+        reportDockUserDismissedPostRef.current = next ? null : currentPostId;
+      }
+      return next;
+    });
+  }, [activePost?.postId, postId]);
+
+  // Auto-open left ReportDock whenever the viewport is in side-by-side split mode (> 1120px)
+  // and the opened post contains :::: tabs / standalone ANSI reports.
+  // - Never latches when skipped due to narrow viewport or disabled setting, so rotating a tablet
+  //   or widening the window automatically triggers evaluation.
+  // - Respects manual dismissal for the current post across subsequent resizes / page loads.
   useEffect(() => {
     if (!postId) {
+      reportDockLastPostIdRef.current = null;
+      reportDockAutoOpenedKeyRef.current = null;
+      reportDockUserDismissedPostRef.current = null;
       setReportDockOpen(false);
       setReportDockGroupIdx(0);
-      reportDockAutoInitPostRef.current = null;
       return;
     }
-    if (!activePost) return;
-    // Wait for the first comment page: before that, reportTabGroups is always [].
-    if (activeComments.length === 0 && !opComment?.html) return;
+
+    const postReady = Boolean(activePost && (activeComments.length > 0 || opComment?.html));
+    const willAutoOpenNow = Boolean(
+      postReady &&
+        reportTabGroups.length > 0 &&
+        settings.autoSplitReportTabs &&
+        canAutoSplitViewport
+    );
+
+    if (reportDockLastPostIdRef.current !== postId) {
+      reportDockLastPostIdRef.current = postId;
+      reportDockAutoOpenedKeyRef.current = null;
+      reportDockUserDismissedPostRef.current = null;
+      setReportDockGroupIdx(0);
+      if (!willAutoOpenNow) {
+        setReportDockOpen(false);
+      }
+    }
+
+    if (!activePost || !postReady) return;
+
+    if (reportTabGroups.length === 0) {
+      setReportDockOpen(false);
+      return;
+    }
+
+    if (
+      !settings.autoSplitReportTabs ||
+      !canAutoSplitViewport ||
+      reportDockUserDismissedPostRef.current === activePost.postId
+    ) {
+      return;
+    }
 
     const key = `${activePost.postId}:${reportTabGroups.length}`;
-    if (reportDockAutoInitPostRef.current === key) return;
-    reportDockAutoInitPostRef.current = key;
-
-    if (reportTabGroups.length > 0 && settings.autoSplitReportTabs && window.innerWidth >= 1220) {
-      setReportDockGroupIdx(0);
-      setReportDockOpen(true);
-    } else if (reportTabGroups.length === 0) {
-      setReportDockOpen(false);
-    }
+    if (reportDockAutoOpenedKeyRef.current === key) return;
+    reportDockAutoOpenedKeyRef.current = key;
+    setReportDockGroupIdx(0);
+    setReportDockOpen(true);
   }, [
     postId,
     activePost,
@@ -614,6 +712,7 @@ export function PostSheet({
     opComment?.html,
     reportTabGroups.length,
     settings.autoSplitReportTabs,
+    canAutoSplitViewport,
   ]);
 
   // Enhance rich prose: interactive .nsk-magic-tabs, ANSI colored terminal reports, and code copy/fold toolbars
@@ -625,6 +724,7 @@ export function PostSheet({
       reportRenderSize: settings.reportRenderSize,
       onToast,
       onDockTabs: (groupIdx) => {
+        reportDockUserDismissedPostRef.current = null;
         setReportDockGroupIdx(groupIdx);
         setReportDockOpen(true);
       },
@@ -1282,7 +1382,7 @@ export function PostSheet({
         setPostSearchOpen(true);
       } else if ((e.key === 't' || e.key === 'T') && hasReportTabs) {
         e.preventDefault();
-        setReportDockOpen((v) => !v);
+        handleToggleReportDock();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1299,6 +1399,7 @@ export function PostSheet({
     hasReportTabs,
     settings.defaultMdExportMode,
     handleExportMarkdown,
+    handleToggleReportDock,
   ]);
 
   const isOpen = postId !== null;
@@ -1328,7 +1429,7 @@ export function PostSheet({
         onChangeGroup={setReportDockGroupIdx}
         onChangeRenderSize={(size) => onUpdateSettings({ reportRenderSize: size })}
         onOpenSettings={() => onOpenSettings('report')}
-        onClose={() => setReportDockOpen(false)}
+        onClose={handleCloseReportDock}
         onOpenLightbox={onOpenLightbox}
         onToast={onToast}
       />
@@ -1379,7 +1480,7 @@ export function PostSheet({
                     type="button"
                     class={`ns-chip-btn${splitWorkbenchActive ? ' is-active' : ''}`}
                     style={{ height: '28px', fontSize: '12px', gap: '5px' }}
-                    onClick={() => setReportDockOpen((v) => !v)}
+                    onClick={handleToggleReportDock}
                     title={splitWorkbenchActive ? '收起左侧展开面板 (快捷键 T)' : '在左侧展开多标签与报告内容 (快捷键 T)'}
                   >
                     <IconSplitLeft size={13} />

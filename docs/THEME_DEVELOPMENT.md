@@ -110,7 +110,7 @@ npm run theme:create -- ledger "NodeSeek Ledger" --dry-run
 ```
 
 生成器会拒绝：重复 id、与其他主题冲突的前缀/挂载点/存储命名空间、非法 id 或色值、残留占位符。
-生成的初始主题已接入 `mountNodeSeekTheme` 与 `@ns-shared/hooks`（列表/帖子/主题模式/快捷键/提示/未读），默认就能通过 `npm run check` / `typecheck` / `build`——`npm run check:scaffold` 会实际跑一遍全流程来证明这一点。
+生成的初始主题已内置全套必备组件（`UserBadge`、`FloorList`、`SpaceDrawer`、`InboxDrawer`），接入 `mountNodeSeekTheme` 与 `@ns-shared/hooks`（列表/帖子/过滤/签到/主题模式/快捷键/提示/未读）并预埋扩展生态 DOM 契约，默认就能通过 `npm run check` / `typecheck` / `build`——`npm run check:scaffold` 会实际跑一遍全流程来证明这一点。
 
 ### 工程脚本一览
 
@@ -317,14 +317,31 @@ npm run theme:create -- ledger "NodeSeek Ledger" --light=#f4f2ed --dark=#0a0c0a
 - `tsconfig.json`：继承根目录 [`tsconfig.theme.base.json`](../tsconfig.theme.base.json)。
 - `vite.config.ts`：3 行 wrapper，联动 [`build/theme-vite.ts`](../build/theme-vite.ts)。
 - `src/main.tsx`：调用 [`mountNodeSeekTheme`](../shared/theme/boot.ts) 一步完成运行时注册、存储隔离与零 FOUC 护盾安装（支持 `prepare` 自定义首帧底色与 `shellRoutes` 按需限制接管路由）。
-- `src/App.tsx`：已接入 `@ns-shared/hooks` 共享控制器（`useFeedController`、`usePostReader`、`useThemeMode`、`useToasts`、`useHotkeys`、`useUnreadCounts`）与 Tier 3 原生降级条，开箱即跑。
+- `src/App.tsx`：串联完整社区壳层（列表过滤 `filterFeedItems`、只看楼主、回复框引用/编辑/表情/粘贴传图、每日自动签到、扩展 0ms 深浅色与设置热同步 `ns-ext:settings-sync`、Tier 3 原生降级条）。
+- `src/components/UserBadge.tsx`：高并发按 UID 订阅用户等级与社区头衔。
+- `src/components/FloorList.tsx`：完整帖子楼层组件（点赞/鸡腿/反对、引用/回复/编辑、富文本签名档渲染、只看楼主）。
+- `src/components/SpaceDrawer.tsx`：用户主页抽屉（头像、等级/鸡腿/星辰/加入天数、简介与 Readme、关注/私信、主题帖/回复/收藏列表）。
+- `src/components/InboxDrawer.tsx`：收件箱与私信双栏抽屉（回复/@我/私信、全标已读、发送私信、内置 `StickerPicker` 表情包与粘贴截图直传 NodeImage）。
 
-### 第 2 步：复用共享 SDK 能力
+### 第 2 步：复用共享 SDK 与扩展生态 DOM 契约
 
 开发新主题时优先复用 `shared/` 已有基础设施，专注打磨视觉与交互差异：
 - **入口引导**：`@ns-shared/theme/boot`（`mountNodeSeekTheme`）与 `@ns-shared/bootstrap/prepaint`（`syncHtmlRouteClasses`）。
 - **状态控制器**：`@ns-shared/hooks`（`useFeedController`、`usePostReader`、`useThemeMode`、`useToasts`、`useHotkeys`、`useScrollTick`、`useUnreadCounts`、`useAutoCheckin`）。
 - **私有配置持久化**：`@ns-shared/services/storage` 的 `readNamespacedValue(suffix, fallback)` 与 `writeNamespacedValue(suffix, value)`，自动挂载当前主题命名空间并兼容 GM / `localStorage`。
+
+> [!TIP]
+> **保留以下语义类名/属性（脚手架已默认预埋）**，即可让新主题零配置无缝兼容配套浏览器扩展 [`nodeseek-extension`](../../nodeseek-extension) 的全部增强能力（且样式选择器仍锚定在 `.{{CLASS_PREFIX}}-*`，不影响样式隔离）：
+>
+> | 扩展增强能力 | 推荐保留的 DOM 契约 |
+> | :--- | :--- |
+> | **标题关键词高亮 + 左色条 + 仅看高亮** | 列表行 `.ns-post-row`、标题 `.ns-post-title` |
+> | **正文高亮 + 亮暗对比度修复 + 魔法标签页** | 正文容器 `.ns-prose` |
+> | **6 档等级底色 + 200 天连体注册天数** | 等级徽章 `.ns-user-lv-tag`（同容器带 `/avatar/<uid>.png` 或 `data-author-uid`） |
+> | **楼中一键屏蔽用户 + 回复折叠** | 楼层 `.ns-comment-item[data-floor]`、作者名 `.ns-author-name`、操作栏 `.ns-reaction-bar > .ns-reaction-group` |
+> | **用户备注标签 & 末尾编辑按钮** | 作者信息行 `.ns-author-line`（内含 `.ns-author-name`） |
+> | **用户主页连体天数 + 低龄新号预警** | 主页抽屉 `<section aria-label="用户主页">` + `a[href="/space/<uid>"]` |
+> | **私信联系人置顶 + 内联搜索筛选** | 会话列表 `.ns-dm-list`，每项为 `button.ns-menu-item`（内含 `img.ns-avatar`） |
 
 ### 第 3 步：开发、检查与构建
 

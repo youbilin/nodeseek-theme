@@ -5,6 +5,8 @@ import {
   STICKER_GROUPS,
   isThemeOrCustomStickerImg,
   resolveLocalStickerUrl,
+  resolveLocalThemeStickerUrl,
+  resolveStickerCdnFallback,
   stickerMarkdown,
   stickerPreviewUrl,
 } from '../stickers';
@@ -51,11 +53,22 @@ function renderInlineMarkdown(input: string): string {
       }
       const isSafeDataSticker = isSticker && SAFE_LOCAL_STICKER_DATA_RX.test(src);
       if (!src || (!SAFE_URL_RX.test(src) && !isSafeDataSticker)) return _;
+      const originalSrc = src;
+      const localThemeSrc = resolveLocalThemeStickerUrl(originalSrc);
+      const cdnFallback = resolveStickerCdnFallback(originalSrc);
+      const displaySrc = localThemeSrc || originalSrc;
+      const fallbackSrc = localThemeSrc
+        ? resolveStickerCdnFallback(localThemeSrc) || originalSrc
+        : cdnFallback || '';
+      const fallbackAttr =
+        fallbackSrc && fallbackSrc !== displaySrc ? ` data-ns-fallback-src="${fallbackSrc}"` : '';
       const title = title1 || title2 || title3;
       const titleAttr = title ? ` title="${title}"` : '';
       const cls = isSticker ? 'sticker ns-large-sticker' : 'ns-md-img';
       const idx = imgTokens.length;
-      imgTokens.push(`<img src="${src}" alt="${alt || (isSticker ? 'sticker' : 'image')}"${titleAttr} loading="lazy" decoding="async" class="${cls}" />`);
+      imgTokens.push(
+        `<img src="${displaySrc}"${fallbackAttr} alt="${alt || (isSticker ? 'sticker' : 'image')}"${titleAttr} loading="lazy" decoding="async" class="${cls}" />`
+      );
       return `@@MDIMG_${idx}@@`;
     }
   );
@@ -92,12 +105,7 @@ function renderInlineMarkdown(input: string): string {
   text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
   text = text.replace(/(^|[^*\w])\*([^*\n]+)\*/g, '$1<em>$2</em>');
 
-  // Restore links, images, and inline code
-  text = text.replace(/@@MDLINK_(\d+)@@/g, (_, idx) => linkTokens[Number(idx)] || '');
-  text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
-  text = text.replace(/@@INLINECODE_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)] || '');
-
-  // 6. Official NodeSeek stickers
+  // 6. Official NodeSeek stickers (run before restoring code/link/image tokens so attributes & code spans stay intact)
   text = text.replace(/:([a-z]+\d+):/g, (full, key) => {
     const st = STICKER_LOOKUP.get(key);
     if (!st) return full;
@@ -106,6 +114,11 @@ function renderInlineMarkdown(input: string): string {
     }
     return `<img class="sticker" src="${st.url}" alt="${key}" loading="lazy" />`;
   });
+
+  // Restore links, images, and inline code
+  text = text.replace(/@@MDLINK_(\d+)@@/g, (_, idx) => linkTokens[Number(idx)] || '');
+  text = text.replace(/@@MDIMG_(\d+)@@/g, (_, idx) => imgTokens[Number(idx)] || '');
+  text = text.replace(/@@INLINECODE_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)] || '');
 
   return text;
 }

@@ -1,44 +1,21 @@
 # {{DISPLAY_NAME}}
 
-NodeSeek 油猴主题，基于本仓库的共享主题 SDK（`shared/`）。
+> {{DESCRIPTION}}
 
-| 项 | 值 |
-| :--- | :--- |
-| 主题 id | `{{THEME_ID}}` |
-| 油猴脚本名 | `{{SCRIPT_NAME}}` |
-| class 前缀 | `{{CLASS_PREFIX}}` |
-| 挂载点 | `#{{MOUNT_ID}}` |
-| 存储命名空间 | `{{STORAGE_PREFIX}}` |
+由 `npm run theme:create` 生成，已预置全套必备主题组件与 `nodeseek-extension` 增强契约：
 
-## 结构
+- **`src/components/UserBadge.tsx`**：高并发用户等级与社区头衔徽章（自动接入 6 档等级色阶 + 200 天连体注册天数）
+- **`src/components/FloorList.tsx`**：完整帖子楼层组件（点赞/鸡腿/反对、引用/回复/编辑、签名档渲染、自动接入楼中屏蔽与折叠、用户备注）
+- **`src/components/SpaceDrawer.tsx`**：用户主页抽屉（连体等级与加入天数、关注/私信、主题帖/回复/收藏、自动接入新号预警与备注）
+- **`src/components/InboxDrawer.tsx`**：收件箱与私信双栏抽屉（回复/@我/私信、表情包、粘贴截图直传 NodeImage、自动接入私信置顶与内联搜索）
+- **`src/App.tsx`**：完整串联列表过滤、只看楼主、关键词高亮契约、自动签到与扩展 0ms 深浅色/设置热同步
 
-```text
-themes/{{THEME_ID}}/
-├── theme.json            # 唯一元数据来源：名称、版本、前缀、底色、预算
-├── vite.config.ts        # 3 行 wrapper，不要在这里写元数据
-├── tsconfig.json         # 继承根目录 tsconfig.theme.base.json
-└── src/
-    ├── main.tsx          # mountNodeSeekTheme() 一行引导零 FOUC 护盾与路由范围
-    ├── App.tsx           # 壳层（已接入 feed/reader/theme/hotkeys/toast 共享 hooks）
-    └── styles/
-        ├── tokens.css    # 色彩与圆角变量
-        ├── shell.css     # 主题主样式（严格锚定 .{{CLASS_PREFIX}}-*）
-        └── tier3.css     # Tier 3 原生页增强样式
-```
-
-## 命令
+## 常用命令
 
 ```bash
-npm run dev       -- --theme={{THEME_ID}}   # Vite 开发服务器
-npm run typecheck -- --theme={{THEME_ID}}   # TypeScript 类型检查
-npm run build     -- --theme={{THEME_ID}}   # 产物 themes/{{THEME_ID}}/dist/{{SCRIPT_NAME}}.user.js
-npm run check                               # 架构契约（前缀冲突 / CSS 作用域 / 清单）
-npm run dev:inject -- --theme={{THEME_ID}}  # 注入到 9222 端口已登录的 Chrome
-npm run dev:sweep  -- --theme={{THEME_ID}}  # 多视口巡检（溢出 / 对比度 / 可访问性）
+# 本地开发构建
+npm run build:{{THEME_ID}}
+
+# 类型检查
+npm run typecheck:{{THEME_ID}}
 ```
-
-## 改动须知
-
-- 版本号只写在 `theme.json`；`@version`、`@updateURL` 由 `build/theme-vite.ts` 生成。
-- CSS 选择器必须锚定 `.{{CLASS_PREFIX}}-*`、`#{{MOUNT_ID}}` 或 `[data-ns-theme-root]`，避免污染原站与其他主题。
-- 身份（前缀 / 挂载点 / 存储命名空间）通过 `getThemeRuntime()` 读取；主题私有配置使用 `readNamespacedValue()` / `writeNamespacedValue()`。

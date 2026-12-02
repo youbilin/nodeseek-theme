@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
+import { bindStickerImageFallbacks } from '@ns-shared/utils/rich-render';
 import type {
   AppleUiSettings,
   NsDirectMessage,
@@ -62,6 +63,12 @@ export function InboxStage(props: InboxStageProps) {
   const [showStickers, setShowStickers] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const dmMessagesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (tab !== 'message') return;
+    bindStickerImageFallbacks(dmMessagesRef.current, '.ns-claude-code-dm-bubble img');
+  }, [tab, peerUid, messages]);
 
   useEffect(() => {
     setTab(initialTab);
@@ -307,7 +314,7 @@ export function InboxStage(props: InboxStageProps) {
                 <div className="ns-claude-code-modal-head">
                   <strong>{peerName || `UID ${peerUid}`}</strong>
                 </div>
-                <div className="ns-claude-code-dm-messages">
+                <div ref={dmMessagesRef} className="ns-claude-code-dm-messages">
                   {messages.map((m, idx) => {
                     const isMe = m.sender_id === user.member_id;
                     return (
