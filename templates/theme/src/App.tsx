@@ -530,7 +530,7 @@ export function App({ runtime }: AppProps) {
                       className="{{CLASS_PREFIX}}-textarea"
                       rows={3}
                       value={replyText}
-                      placeholder="写下你的回复… 支持表情包、粘贴截图直传 NodeImage 与 /fm 快捷短语"
+                      placeholder="写下你的回复… 支持表情包与粘贴截图直传 NodeImage"
                       onInput={(e) => setReplyText((e.target as HTMLTextAreaElement).value)}
                       onPaste={(e) => void handleReplyPaste(e as unknown as ClipboardEvent)}
                     />
