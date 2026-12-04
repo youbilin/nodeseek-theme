@@ -1195,8 +1195,8 @@
 }
 
 #ns-tg-root .tg-unread-pill.is-muted {
-  background: var(--tg-badge-muted);
-  color: #ffffff;
+  background: #e2e6ea;
+  color: #475569;
 }
 
 #ns-tg-root[data-theme="dark"] .tg-unread-pill.is-muted {

@@ -717,7 +717,27 @@
   padding-top: 8px;
   border-top: 1px dashed var(--cc-border);
   font-size: 12px;
+  line-height: 1.55;
   color: var(--cc-ink-3);
+  overflow: hidden;
+}
+
+.ns-claude-code-sig p {
+  margin: 2px 0;
+}
+
+.ns-claude-code-sig img {
+  max-height: 84px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+
+.ns-claude-code-sig a {
+  color: var(--cc-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Floating Bottom Reply Composer (Claude Desktop Signature!) */

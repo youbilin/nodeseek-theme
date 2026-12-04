@@ -405,13 +405,18 @@
 .{{CLASS_PREFIX}}-dm-layout {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 240px 1fr;
 }
 
 .{{CLASS_PREFIX}}-dm-list {
+  min-height: 0;
   border-right: 1px solid var(--{{THEME_ID}}-border);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 8px;
   display: flex;
   flex-direction: column;
@@ -464,9 +469,11 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .{{CLASS_PREFIX}}-dm-thread-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -478,10 +485,27 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .{{CLASS_PREFIX}}-dm-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .{{CLASS_PREFIX}}-dm-list {
+    max-height: 160px;
+    flex-shrink: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--{{THEME_ID}}-border);
+  }
 }
 
 .{{CLASS_PREFIX}}-dm-bubble {

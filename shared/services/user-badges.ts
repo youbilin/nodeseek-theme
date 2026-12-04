@@ -1,31 +1,98 @@
 /* ==========================================================================
-   User Level & Role Badge Cache Service
-   - Persists compact user level/coin/roles cache in localStorage (6h TTL, LRU 900 users)
-   - Viewport-prioritized, rate-limit-safe background queue (concurrency=2, adaptive backoff)
-   - Feeds every post row (before opening!) and every floor inside PostSheet in real time
+   Rate-Limit-Safe User Level, Role & Registration Days Cache Service
+   - Captures level (`rank`, `coin`), roles, AND registration days (`joinDays`,
+     `joinDateStr`) from the EXACT same `/api/account/getInfo/<uid>` payload
+     (zero extra API calls!).
+   - Designed for opened-post & user-profile hydration ONLY (never feed bursts):
+     strict low concurrency (2 -> 1 under pressure), polite 320ms pacing,
+     12h localStorage LRU cache, cross-module inflight deduplication, and
+     hard exponential 429/403/503 circuit breaker (15s -> 30s -> 60s).
+   - Publishes `{ days, dateStr, rank, coin }` to `window.__NS_EXT_USER_META_MAP__`
+     so extension enhancements reuse 100% of cached data with zero duplicate hits.
    ========================================================================== */
 
 import type { NsSpaceProfile, NsUser, NsUserBadgeInfo } from '../types/nodeseek';
+import { computeJoinDays, formatJoinDate } from '../utils/level';
+import {
+  getGlobalRateLimitRemainingMs,
+  isGlobalRateLimited,
+  notifyGlobalRateLimit,
+} from './api/client';
 import { getStorageNamespace } from './storage';
 
-/** Per-theme key, resolved lazily so it follows the configured namespace. */
+export interface SharedUserMetaEntry {
+  uid: number;
+  name?: string;
+  rank?: number;
+  coin?: number;
+  days?: number;
+  dateStr?: string | null;
+  fetchedAt: number;
+}
+
 function storageKey(): string {
   return `${getStorageNamespace()}_user_badges_v1`;
 }
-const CACHE_TTL_MS = 6 * 3_600_000; // 6 hours
-const MAX_CACHED_USERS = 1200;
-const BASE_CONCURRENCY = 3;
-const BASE_INTERVAL_MS = 85;
+
+const CACHE_TTL_MS = 12 * 3_600_000; // 12 hours (registration dates never change)
+const MAX_CACHED_USERS = 1400;
+const BASE_CONCURRENCY = 2;
+const BASE_INTERVAL_MS = 320;
+const SHARED_META_EVENT = 'ns-ext:user-meta-seeded';
+
+function getSharedMetaMap(): Map<number, SharedUserMetaEntry> {
+  const w = window as Window & { __NS_EXT_USER_META_MAP__?: Map<number, SharedUserMetaEntry> };
+  if (!w.__NS_EXT_USER_META_MAP__) {
+    w.__NS_EXT_USER_META_MAP__ = new Map();
+  }
+  return w.__NS_EXT_USER_META_MAP__;
+}
+
+function getSharedInflightSet(): Set<number> {
+  const w = window as Window & { __NS_USER_INFO_INFLIGHT__?: Set<number> };
+  if (!w.__NS_USER_INFO_INFLIGHT__) {
+    w.__NS_USER_INFO_INFLIGHT__ = new Set();
+  }
+  return w.__NS_USER_INFO_INFLIGHT__;
+}
+
+let metaBroadcastTimer: number | null = null;
+function notifySharedMetaUpdated(): void {
+  if (metaBroadcastTimer !== null) return;
+  metaBroadcastTimer = window.setTimeout(() => {
+    metaBroadcastTimer = null;
+    try {
+      window.dispatchEvent(new CustomEvent(SHARED_META_EVENT));
+    } catch {
+      // ignore
+    }
+  }, 80);
+}
+
+function syncToSharedMeta(info: NsUserBadgeInfo): void {
+  const days = info.joinDays ?? computeJoinDays(info.createdAt) ?? undefined;
+  const dateStr = info.joinDateStr ?? formatJoinDate(info.createdAt) ?? null;
+  const map = getSharedMetaMap();
+  const prev = map.get(info.uid);
+  map.set(info.uid, {
+    uid: info.uid,
+    name: info.name ?? prev?.name,
+    rank: info.rank,
+    coin: info.coin ?? prev?.coin,
+    days: days ?? prev?.days,
+    dateStr: dateStr ?? prev?.dateStr ?? null,
+    fetchedAt: info.fetchedAt,
+  });
+  notifySharedMetaUpdated();
+}
 
 const badgeMap = new Map<number, NsUserBadgeInfo>();
 const uidListeners = new Map<number, Set<() => void>>();
 const dirtyUids = new Set<number>();
-const inFlight = new Set<number>();
-const pendingUrgent: number[] = []; // Open PostSheet OP + commenters (LIFO/front-priority)
-const pendingHigh: number[] = [];   // Currently visible feed viewport rows
+const pendingUrgent: number[] = [];
+const pendingHigh: number[] = [];
 const pendingNormal: number[] = [];
 const queuedSet = new Set<number>();
-const retryCount = new Map<number, number>();
 const cooldownUntil = new Map<number, number>();
 
 let storeLoaded = false;
@@ -34,13 +101,27 @@ let notifyTimer: number | null = null;
 let retryPumpTimer: number | null = null;
 let activeWorkers = 0;
 let globalBackoffUntil = 0;
+let rateLimitStreak = 0;
 let visibilityResumeBound = false;
+
+function effectiveConcurrency(): number {
+  return rateLimitStreak > 0 ? 1 : BASE_CONCURRENCY;
+}
+
+function effectiveIntervalMs(): number {
+  if (rateLimitStreak >= 2) return 900;
+  if (rateLimitStreak === 1) return 550;
+  return BASE_INTERVAL_MS;
+}
 
 function ensureVisibilityResumeListener(): void {
   if (visibilityResumeBound || typeof document === 'undefined') return;
   visibilityResumeBound = true;
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && (pendingUrgent.length > 0 || pendingHigh.length > 0 || pendingNormal.length > 0)) {
+    if (
+      !document.hidden &&
+      (pendingUrgent.length > 0 || pendingHigh.length > 0 || pendingNormal.length > 0)
+    ) {
       pumpQueue();
     }
   });
@@ -54,6 +135,7 @@ function setBadgeEntry(uid: number, info: NsUserBadgeInfo): void {
     if (oldest !== undefined) badgeMap.delete(oldest);
   }
   badgeMap.set(uid, info);
+  syncToSharedMeta(info);
 }
 
 function loadStoreOnce(): void {
@@ -67,14 +149,29 @@ function loadStoreOnce(): void {
     for (const [k, v] of Object.entries(parsed)) {
       if (!v || typeof v.uid !== 'number') continue;
       if (now - (v.fetchedAt || 0) <= CACHE_TTL_MS * 2) {
-        badgeMap.set(Number(k), {
+        const createdAt = typeof v.createdAt === 'string' ? v.createdAt : undefined;
+        const joinDays =
+          typeof v.joinDays === 'number' && v.joinDays > 0
+            ? v.joinDays
+            : computeJoinDays(createdAt) ?? undefined;
+        const joinDateStr =
+          typeof v.joinDateStr === 'string'
+            ? v.joinDateStr
+            : formatJoinDate(createdAt) ?? undefined;
+        const entry: NsUserBadgeInfo = {
           uid: v.uid,
           name: v.name,
           rank: Number(v.rank || 0),
           coin: typeof v.coin === 'number' ? v.coin : undefined,
           roles: Array.isArray(v.roles) ? v.roles : [],
+          createdAt,
+          joinDays,
+          joinDateStr,
+          hydrated: Boolean(v.hydrated || (typeof v.coin === 'number' && joinDays !== undefined)),
           fetchedAt: v.fetchedAt || now,
-        });
+        };
+        badgeMap.set(Number(k), entry);
+        syncToSharedMeta(entry);
       }
     }
   } catch {
@@ -98,7 +195,7 @@ function schedulePersist(): void {
     } catch {
       // ignore quota errors
     }
-  }, 900);
+  }, 1000);
 }
 
 function emitUpdate(uid?: number): void {
@@ -119,7 +216,7 @@ function emitUpdate(uid?: number): void {
         }
       });
     }
-  }, 50);
+  }, 55);
 }
 
 export function subscribeUserBadgeByUid(uid: number, cb: () => void): () => void {
@@ -150,10 +247,15 @@ export function seedUserBadge(info: {
   rank?: number;
   coin?: number;
   roles?: Array<{ name: string; display_text: string }>;
+  createdAt?: string;
+  hydrated?: boolean;
 }): void {
   if (!info.uid || info.uid <= 0) return;
   loadStoreOnce();
   const prev = badgeMap.get(info.uid);
+  const createdAt = info.createdAt ?? prev?.createdAt;
+  const joinDays = computeJoinDays(createdAt) ?? prev?.joinDays;
+  const joinDateStr = formatJoinDate(createdAt) ?? prev?.joinDateStr ?? null;
   const next: NsUserBadgeInfo = {
     uid: info.uid,
     name: info.name ?? prev?.name,
@@ -162,6 +264,10 @@ export function seedUserBadge(info: {
     roles: Array.isArray(info.roles)
       ? info.roles.map((r) => ({ name: r.name, display_text: r.display_text }))
       : prev?.roles ?? [],
+    createdAt,
+    joinDays,
+    joinDateStr,
+    hydrated: Boolean(info.hydrated ?? prev?.hydrated ?? (typeof info.coin === 'number' && joinDays !== undefined)),
     fetchedAt: Date.now(),
   };
   setBadgeEntry(info.uid, next);
@@ -177,6 +283,8 @@ export function seedFromCurrentUser(user: NsUser | null | undefined): void {
     rank: user.rank,
     coin: user.coin,
     roles: user.roles || [],
+    createdAt: user.created_at,
+    hydrated: Boolean(user.created_at),
   });
 }
 
@@ -188,14 +296,15 @@ export function seedFromSpaceProfile(profile: NsSpaceProfile | null | undefined)
     rank: profile.rank,
     coin: profile.coin,
     roles: (profile.roles || []).map((r) => ({ name: r.name, display_text: r.display_text })),
+    createdAt: profile.created_at || profile.created_at_str,
+    hydrated: true,
   });
 }
 
 function isFresh(uid: number): boolean {
   const hit = badgeMap.get(uid);
   if (!hit) return false;
-  // Consider stale if coin is missing (partial seed) or TTL expired
-  if (hit.coin === undefined) return false;
+  if (!hit.hydrated && (hit.coin === undefined || hit.joinDays === undefined)) return false;
   return Date.now() - hit.fetchedAt < CACHE_TTL_MS;
 }
 
@@ -204,42 +313,75 @@ function scheduleRetryPump(delayMs: number): void {
   retryPumpTimer = window.setTimeout(() => {
     retryPumpTimer = null;
     pumpQueue();
-  }, Math.max(120, delayMs));
+  }, Math.max(500, delayMs));
 }
 
-async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void> {
-  const now = Date.now();
-  if (globalBackoffUntil > now) {
-    await new Promise((r) => setTimeout(r, globalBackoffUntil - now));
+function clearNonUrgentQueues(): void {
+  while (pendingHigh.length > 0) {
+    const u = pendingHigh.pop();
+    if (u !== undefined) queuedSet.delete(u);
   }
+  while (pendingNormal.length > 0) {
+    const u = pendingNormal.pop();
+    if (u !== undefined) queuedSet.delete(u);
+  }
+}
+
+function tripRateLimitCircuitBreaker(status: number): void {
+  rateLimitStreak = Math.min(4, rateLimitStreak + 1);
+  // Strict exponential cooldown: 15s -> 30s -> 60s -> 90s
+  const backoffMs =
+    rateLimitStreak === 1
+      ? 15_000
+      : rateLimitStreak === 2
+        ? 30_000
+        : rateLimitStreak === 3
+          ? 60_000
+          : 90_000;
+  globalBackoffUntil = Math.max(globalBackoffUntil, Date.now() + backoffMs);
+  notifyGlobalRateLimit(backoffMs);
+  clearNonUrgentQueues();
+  // On HTTP 403 or repeated 429/503, also flush pending urgent queue so we immediately stop hammering
+  if (status === 403 || rateLimitStreak >= 2) {
+    while (pendingUrgent.length > 0) {
+      const u = pendingUrgent.pop();
+      if (u !== undefined) queuedSet.delete(u);
+    }
+  }
+}
+
+async function fetchOneUserBadge(uid: number): Promise<void> {
+  const now = Date.now();
+  const waitMs = Math.max(globalBackoffUntil - now, getGlobalRateLimitRemainingMs());
+  if (waitMs > 0) {
+    // Re-queue quietly and wait until cooldown finishes rather than holding a worker open
+    if (!queuedSet.has(uid) && pendingUrgent.length < 30) {
+      queuedSet.add(uid);
+      pendingUrgent.push(uid);
+    }
+    scheduleRetryPump(waitMs + 150);
+    return;
+  }
+
   try {
     const res = await fetch(`/api/account/getInfo/${uid}`, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
     });
-    if (res.status === 429 || res.status === 503) {
-      // Exponential brief backoff + automatic re-queue up to 2 retries so visible authors never stay blank!
-      const tries = (retryCount.get(uid) || 0) + 1;
-      retryCount.set(uid, tries);
-      const backoffMs = tries === 1 ? 650 : 1400;
-      globalBackoffUntil = Math.max(globalBackoffUntil, Date.now() + backoffMs);
-      if (tries <= 2) {
-        cooldownUntil.set(uid, Date.now() + backoffMs);
-        if (!queuedSet.has(uid)) {
-          queuedSet.add(uid);
-          if (fromUrgent) pendingUrgent.push(uid);
-          else pendingHigh.push(uid);
-        }
-        scheduleRetryPump(backoffMs + 60);
-      } else {
-        retryCount.delete(uid);
-        cooldownUntil.set(uid, Date.now() + 12_000);
-      }
+    if (res.status === 429 || res.status === 503 || res.status === 403) {
+      cooldownUntil.set(uid, Date.now() + 60_000);
+      tripRateLimitCircuitBreaker(res.status);
       return;
     }
     if (!res.ok) {
-      retryCount.delete(uid);
-      cooldownUntil.set(uid, Date.now() + 30_000);
+      cooldownUntil.set(uid, Date.now() + 120_000);
+      return;
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('json')) {
+      // HTML challenge / error page returned with 200
+      cooldownUntil.set(uid, Date.now() + 60_000);
+      tripRateLimitCircuitBreaker(403);
       return;
     }
     const json = (await res.json()) as {
@@ -249,8 +391,12 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
     } & Partial<NsSpaceProfile>;
     const p = json.detail || json.data || (json.member_id ? (json as NsSpaceProfile) : null);
     if (p && p.member_id) {
-      retryCount.delete(uid);
+      rateLimitStreak = 0;
       cooldownUntil.delete(uid);
+      const rawDate = p.created_at || p.created_at_str;
+      const joinDays = computeJoinDays(rawDate) ?? undefined;
+      const joinDateStr =
+        formatJoinDate(rawDate) || (p.created_at_str ? p.created_at_str.slice(0, 10) : null);
       setBadgeEntry(uid, {
         uid: p.member_id,
         name: p.member_name,
@@ -259,26 +405,30 @@ async function fetchOneUserBadge(uid: number, fromUrgent: boolean): Promise<void
         roles: Array.isArray(p.roles)
           ? p.roles.map((r) => ({ name: r.name, display_text: r.display_text }))
           : [],
+        createdAt: rawDate,
+        joinDays,
+        joinDateStr,
+        hydrated: true,
         fetchedAt: Date.now(),
       });
       schedulePersist();
       emitUpdate(uid);
     } else {
-      retryCount.delete(uid);
-      cooldownUntil.set(uid, Date.now() + 30_000);
+      // Account deleted / hidden / privacy-restricted: cool down 10 min so we don't loop
+      cooldownUntil.set(uid, Date.now() + 600_000);
     }
   } catch {
-    retryCount.delete(uid);
-    cooldownUntil.set(uid, Date.now() + 15_000);
+    cooldownUntil.set(uid, Date.now() + 45_000);
   }
 }
 
-function dequeueNextUid(): { uid: number; urgent: boolean } | null {
+function dequeueNextUid(): number | null {
   const now = Date.now();
-  const tryPull = (arr: number[], urgent: boolean): { uid: number; urgent: boolean } | null => {
+  const sharedInflight = getSharedInflightSet();
+  const tryPull = (arr: number[]): number | null => {
     for (let i = 0; i < arr.length; i++) {
       const uid = arr[i];
-      if (isFresh(uid) || inFlight.has(uid)) {
+      if (isFresh(uid) || sharedInflight.has(uid)) {
         arr.splice(i, 1);
         queuedSet.delete(uid);
         i--;
@@ -289,11 +439,11 @@ function dequeueNextUid(): { uid: number; urgent: boolean } | null {
       if (cd > 0) cooldownUntil.delete(uid);
       arr.splice(i, 1);
       queuedSet.delete(uid);
-      return { uid, urgent };
+      return uid;
     }
     return null;
   };
-  return tryPull(pendingUrgent, true) || tryPull(pendingHigh, false) || tryPull(pendingNormal, false);
+  return tryPull(pendingUrgent) ?? tryPull(pendingHigh) ?? tryPull(pendingNormal);
 }
 
 function pumpQueue(): void {
@@ -301,18 +451,29 @@ function pumpQueue(): void {
     ensureVisibilityResumeListener();
     return;
   }
-  while (activeWorkers < BASE_CONCURRENCY) {
-    const next = dequeueNextUid();
-    if (next === null) break;
+  const waitMs = Math.max(globalBackoffUntil - Date.now(), getGlobalRateLimitRemainingMs());
+  if (waitMs > 0) {
+    if (pendingUrgent.length > 0 || pendingHigh.length > 0 || pendingNormal.length > 0) {
+      scheduleRetryPump(waitMs + 150);
+    }
+    return;
+  }
+
+  const maxWorkers = effectiveConcurrency();
+  const sharedInflight = getSharedInflightSet();
+
+  while (activeWorkers < maxWorkers) {
+    const uid = dequeueNextUid();
+    if (uid === null) break;
     activeWorkers++;
-    inFlight.add(next.uid);
+    sharedInflight.add(uid);
     void (async () => {
       try {
-        await fetchOneUserBadge(next.uid, next.urgent);
+        await fetchOneUserBadge(uid);
       } finally {
-        inFlight.delete(next.uid);
-        await new Promise((r) => setTimeout(r, BASE_INTERVAL_MS));
-        activeWorkers--;
+        sharedInflight.delete(uid);
+        await new Promise((r) => window.setTimeout(r, effectiveIntervalMs()));
+        activeWorkers = Math.max(0, activeWorkers - 1);
         pumpQueue();
       }
     })();
@@ -325,25 +486,27 @@ function removeFromArray(arr: number[], uid: number): void {
 }
 
 /**
- * Queues a list of user UIDs to hydrate their level & role titles in background.
- * - 'urgent': open PostSheet OP + visible floors (jumps to very front!)
- * - 'high': visible FeedView rows (jumps ahead of older background rows!)
- * - 'normal': pre-warm queue
+ * Queues a bounded list of user UIDs to hydrate their level, role titles & join days.
+ * Intended ONLY for opened posts (OP + visible/current-page commenters) and profiles.
  */
 export function requestUserBadges(
   uids: Iterable<number>,
   priority: 'urgent' | 'high' | 'normal' = 'normal'
 ): void {
   loadStoreOnce();
+  if (isGlobalRateLimited() && priority !== 'urgent') return;
+
   const now = Date.now();
+  const sharedInflight = getSharedInflightSet();
   let added = false;
 
-  const list = Array.from(uids);
+  // Hard cap per batch to prevent a gigantic multi-page thread from ever flooding the queue
+  const list = Array.from(uids).slice(0, 32);
+
   if (priority === 'urgent') {
-    // Keep only fresh urgent items so newly opened post loads its commenters first
     for (let i = list.length - 1; i >= 0; i--) {
       const uid = Number(list[i]);
-      if (!uid || uid <= 0 || isFresh(uid) || inFlight.has(uid)) continue;
+      if (!uid || uid <= 0 || isFresh(uid) || sharedInflight.has(uid)) continue;
       const cd = cooldownUntil.get(uid);
       if (cd && cd > now) continue;
       if (queuedSet.has(uid)) {
@@ -356,10 +519,9 @@ export function requestUserBadges(
       added = true;
     }
   } else if (priority === 'high') {
-    // Insert current viewport rows at the front of pendingHigh so switching categories hydrates visible rows FIRST
     for (let i = list.length - 1; i >= 0; i--) {
       const uid = Number(list[i]);
-      if (!uid || uid <= 0 || isFresh(uid) || inFlight.has(uid)) continue;
+      if (!uid || uid <= 0 || isFresh(uid) || sharedInflight.has(uid)) continue;
       const cd = cooldownUntil.get(uid);
       if (cd && cd > now) continue;
       if (queuedSet.has(uid)) {
@@ -374,7 +536,7 @@ export function requestUserBadges(
   } else {
     for (const raw of list) {
       const uid = Number(raw);
-      if (!uid || uid <= 0 || isFresh(uid) || inFlight.has(uid)) continue;
+      if (!uid || uid <= 0 || isFresh(uid) || sharedInflight.has(uid)) continue;
       const cd = cooldownUntil.get(uid);
       if (cd && cd > now) continue;
       if (queuedSet.has(uid)) continue;
@@ -384,30 +546,19 @@ export function requestUserBadges(
     }
   }
 
-  // Cap queue lengths so old offscreen categories or huge threads never clog fresh views
-  while (pendingUrgent.length > 80) {
+  while (pendingUrgent.length > 36) {
     const dropped = pendingUrgent.pop();
-    if (dropped !== undefined) {
-      queuedSet.delete(dropped);
-      retryCount.delete(dropped);
-    }
+    if (dropped !== undefined) queuedSet.delete(dropped);
   }
-  while (pendingHigh.length > 60) {
+  while (pendingHigh.length > 24) {
     const dropped = pendingHigh.pop();
-    if (dropped !== undefined) {
-      queuedSet.delete(dropped);
-      retryCount.delete(dropped);
-    }
+    if (dropped !== undefined) queuedSet.delete(dropped);
   }
-  while (pendingNormal.length > 60) {
+  while (pendingNormal.length > 20) {
     const dropped = pendingNormal.pop();
-    if (dropped !== undefined) {
-      queuedSet.delete(dropped);
-      retryCount.delete(dropped);
-    }
+    if (dropped !== undefined) queuedSet.delete(dropped);
   }
-  // Prune expired cooldown entries periodically so Map never grows unbounded
-  if (cooldownUntil.size > 200) {
+  if (cooldownUntil.size > 240) {
     for (const [k, exp] of cooldownUntil) {
       if (exp <= now) cooldownUntil.delete(k);
     }
@@ -417,8 +568,7 @@ export function requestUserBadges(
 }
 
 /**
- * Returns semantic CSS class variant for official NodeSeek role names
- * (matches NodeSeek's own role palette adapted cleanly to Apple UI light/dark surfaces).
+ * Returns semantic CSS class variant for official NodeSeek role names.
  */
 export function getRoleTagClass(roleName: string): string {
   const n = (roleName || '').toLowerCase();

@@ -251,7 +251,10 @@ function checkManifests(themes, fail) {
  */
 function collectDeclaredClasses(theme) {
   const declared = new Set();
-  for (const file of sourceFiles(theme.root, ['.css'])) {
+  for (const file of [
+    ...sourceFiles(theme.root, ['.css']),
+    ...sourceFiles(join(repoRoot, 'shared', 'styles'), ['.css']),
+  ]) {
     const text = readFileSync(file, 'utf8');
     for (const match of text.matchAll(/\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)/g)) {
       declared.add(match[1]);

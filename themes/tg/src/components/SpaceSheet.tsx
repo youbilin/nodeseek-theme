@@ -22,8 +22,17 @@ import {
   prefetchPostPage,
   renderBasicMarkdown,
 } from '@ns-shared/services/nodeseek-api';
-import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '@ns-shared/utils/level';
 import { getRoleTagClass } from '@ns-shared/services/user-badges';
+import '@ns-shared/styles/badges.css';
 import {
   IconClose,
   IconExchange,
@@ -258,7 +267,7 @@ export function SpaceSheet({
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = window.setTimeout(() => {
       prefetchPostPage(postId);
-    }, 100);
+    }, 260);
   };
 
   const cancelSpacePrefetch = () => {
@@ -268,12 +277,14 @@ export function SpaceSheet({
     }
   };
 
-  const joinDays = useMemo(() => {
-    if (!activeProfile?.created_at) return null;
-    const ts = Date.parse(activeProfile.created_at);
-    if (!Number.isFinite(ts)) return null;
-    return Math.max(1, Math.ceil((Date.now() - ts) / 86_400_000));
-  }, [activeProfile?.created_at]);
+  const joinDays = useMemo(
+    () => computeJoinDays(activeProfile?.created_at || activeProfile?.created_at_str),
+    [activeProfile?.created_at, activeProfile?.created_at_str]
+  );
+  const joinDateStr = useMemo(
+    () => formatJoinDate(activeProfile?.created_at || activeProfile?.created_at_str),
+    [activeProfile?.created_at, activeProfile?.created_at_str]
+  );
 
   const profileLevel = useMemo(
     () =>
@@ -352,25 +363,41 @@ export function SpaceSheet({
                 style={{
                   fontSize: '12.5px',
                   color: 'var(--ns-text-secondary)',
-                  marginTop: '4px',
+                  marginTop: '6px',
                   display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'center',
                   gap: '10px',
                   flexWrap: 'wrap',
                 }}
                 class="ns-num"
               >
-                {profileLevel && (
-                  <span
-                    class={profileLevel.isExtended ? 'ns-micro-badge is-amber' : undefined}
-                    title={formatLevelTooltip(profileLevel)}
-                  >
-                    Lv {profileLevel.displayLevel}
+                {(profileLevel || joinDays) && (
+                  <span class={`ns-badge-pair${profileLevel && joinDays ? ' has-days' : ''}`}>
+                    {profileLevel && (
+                      <span
+                        class="ns-user-lv-tag is-profile ns-num"
+                        data-ns-lv-tier={resolveLevelTier(profileLevel.displayLevel)}
+                        data-ns-ext-lv-tier={resolveLevelTier(profileLevel.displayLevel)}
+                        title={formatLevelTooltip(profileLevel)}
+                      >
+                        Lv {profileLevel.displayLevel}
+                      </span>
+                    )}
+                    {joinDays && (
+                      <span
+                        class={`ns-join-days-tag is-profile ns-num${!profileLevel ? ' is-standalone' : ''}`}
+                        data-ns-days-tier={resolveDaysTier(joinDays)}
+                        data-ns-ext-days-tier={resolveDaysTier(joinDays)}
+                        title={formatJoinDaysTooltip(joinDays, joinDateStr)}
+                      >
+                        {joinDays}天
+                      </span>
+                    )}
                   </span>
                 )}
                 {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin.toLocaleString()}</span>}
                 {activeProfile?.stardust !== undefined && <span>星辰 {activeProfile.stardust}</span>}
-                {joinDays && <span>加入 {joinDays} 天</span>}
               </div>
               {profileLevel && profileLevel.hasExactCoin && (
                 <div

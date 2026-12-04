@@ -10,8 +10,41 @@ export function generateCsrfToken(len = 16): string {
   return out;
 }
 
-const MAX_CONCURRENCY = 4;
+const MAX_CONCURRENCY = 2;
 let activeRequests = 0;
+
+/* ── Global Rate-Limit Shield (shared by fetchDoc / fetchJson / user-badges) ─ */
+let globalRateLimitUntil = 0;
+
+export function notifyGlobalRateLimit(cooldownMs = 15_000): void {
+  const safeMs = Math.max(3_000, Math.min(120_000, cooldownMs));
+  const until = Date.now() + safeMs;
+  if (until > globalRateLimitUntil) {
+    globalRateLimitUntil = until;
+  }
+}
+
+export function getGlobalRateLimitRemainingMs(): number {
+  return Math.max(0, globalRateLimitUntil - Date.now());
+}
+
+export function isGlobalRateLimited(): boolean {
+  return Date.now() < globalRateLimitUntil;
+}
+
+function parseRetryAfterMs(headerVal: string | null): number | null {
+  if (!headerVal) return null;
+  const secs = Number(headerVal.trim());
+  if (Number.isFinite(secs) && secs > 0) {
+    return Math.min(90_000, Math.round(secs * 1000));
+  }
+  const ts = Date.parse(headerVal);
+  if (Number.isFinite(ts)) {
+    const delta = ts - Date.now();
+    if (delta > 0) return Math.min(90_000, delta);
+  }
+  return null;
+}
 
 interface QueuedTask {
   run: () => void;
@@ -438,6 +471,8 @@ export async function fetchDoc(
     });
     // Graceful automatic retry on transient HTTP 429 rate-limit (e.g. /search cooldown)
     if (res.status === 429 && !signal?.aborted) {
+      const retryMs = parseRetryAfterMs(res.headers.get('Retry-After')) ?? 2_200;
+      notifyGlobalRateLimit(Math.max(15_000, retryMs));
       await new Promise<void>((resolve, reject) => {
         const onAbort = () => {
           window.clearTimeout(timer);
@@ -446,7 +481,7 @@ export async function fetchDoc(
         const timer = window.setTimeout(() => {
           signal?.removeEventListener('abort', onAbort);
           resolve();
-        }, 1400);
+        }, Math.min(4_000, retryMs));
         signal?.addEventListener('abort', onAbort, { once: true });
       });
       res = await fetch(url, {
@@ -456,9 +491,11 @@ export async function fetchDoc(
       });
     }
     if (res.status === 429) {
-      throw new Error('请求过于频繁，请稍候 2 秒后点击重试');
+      notifyGlobalRateLimit(30_000);
+      throw new Error('请求过于频繁，请稍候片刻后点击重试');
     }
     if (res.status === 403 || res.status === 503) {
+      notifyGlobalRateLimit(30_000);
       throw new Error('CF_CHALLENGE');
     }
     if (!res.ok) {
@@ -502,7 +539,12 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
         ...(init?.headers || {}),
       },
     });
+    if (res.status === 429 || res.status === 503) {
+      notifyGlobalRateLimit(parseRetryAfterMs(res.headers.get('Retry-After')) ?? 20_000);
+      throw new Error(`请求过于频繁 (HTTP ${res.status})，请稍后重试`);
+    }
     if (res.status === 403) {
+      notifyGlobalRateLimit(25_000);
       throw new Error('请求被拒绝或需要重新验证，请刷新页面重试');
     }
     if (!res.ok) {

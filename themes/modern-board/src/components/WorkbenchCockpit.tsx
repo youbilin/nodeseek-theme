@@ -13,7 +13,6 @@ import {
   apiAttendance,
   apiTodayProgress,
   formatRelativeTime,
-  prefetchPostPage,
 } from '@ns-shared/services/nodeseek-api';
 import {
   hasCheckedInToday,
@@ -303,7 +302,6 @@ export function WorkbenchCockpit({
                       <a
                         href={`/post-${item.postId}-1`}
                         class="wb-hot-row-link"
-                        onMouseEnter={() => prefetchPostPage(item.postId)}
                         onClick={(e) => {
                           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                           e.preventDefault();

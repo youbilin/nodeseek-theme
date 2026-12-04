@@ -4,7 +4,16 @@ import {
   getRoleTagClass,
   subscribeUserBadgeByUid,
 } from '@ns-shared/services/user-badges';
-import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '@ns-shared/utils/level';
+import '@ns-shared/styles/badges.css';
 
 export interface UserBadgeProps {
   uid: number;
@@ -15,8 +24,8 @@ export interface UserBadgeProps {
 
 /**
  * Shared fine-grained per-UID badge subscriber.
- * Uses `.ns-user-lv-tag` so extension enhancements automatically attach
- * level color tiers and 200-day registration badges right beside it.
+ * Renders joined progressive-prestige `Lv X | N天` badges and community role tags
+ * inside opened posts and user profiles (never on feed rows to stay rate-limit-safe).
  */
 export function UserBadge({
   uid,
@@ -34,8 +43,17 @@ export function UserBadge({
     });
   }, [uid]);
 
-  const lvInfo = cached
+  const hasLevel = Boolean(
+    cached && (cached.hydrated || typeof cached.coin === 'number' || cached.rank > 0)
+  );
+  const lvInfo = hasLevel && cached
     ? computeLevelInfo(cached.coin, cached.rank, extendedLevelEnabled)
+    : null;
+  const joinDays = cached
+    ? cached.joinDays ?? computeJoinDays(cached.createdAt) ?? undefined
+    : undefined;
+  const joinDateStr = cached
+    ? cached.joinDateStr ?? formatJoinDate(cached.createdAt) ?? null
     : null;
 
   const roles =
@@ -45,16 +63,35 @@ export function UserBadge({
         ? fallbackRoles
         : [];
 
-  if (!lvInfo && roles.length === 0) return null;
+  if (!lvInfo && !joinDays && roles.length === 0) return null;
+
+  const lvTier = lvInfo ? resolveLevelTier(lvInfo.displayLevel) : undefined;
+  const daysTier = joinDays ? resolveDaysTier(joinDays) : undefined;
 
   return (
     <>
-      {lvInfo && (
-        <span
-          className={`{{CLASS_PREFIX}}-lv ns-user-lv-tag${compact ? ' is-compact' : ''}`}
-          title={formatLevelTooltip(lvInfo)}
-        >
-          Lv{lvInfo.displayLevel}
+      {(lvInfo || joinDays) && (
+        <span className={`ns-badge-pair${lvInfo && joinDays ? ' has-days' : ''}`}>
+          {lvInfo && (
+            <span
+              className={`{{CLASS_PREFIX}}-lv ns-user-lv-tag${compact ? ' is-compact' : ''}`}
+              data-ns-lv-tier={lvTier}
+              data-ns-ext-lv-tier={lvTier}
+              title={formatLevelTooltip(lvInfo)}
+            >
+              Lv{lvInfo.displayLevel}
+            </span>
+          )}
+          {joinDays && (
+            <span
+              className={`ns-join-days-tag${compact ? ' is-compact' : ''}${!lvInfo ? ' is-standalone' : ''}`}
+              data-ns-days-tier={daysTier}
+              data-ns-ext-days-tier={daysTier}
+              title={formatJoinDaysTooltip(joinDays, joinDateStr)}
+            >
+              {joinDays}天
+            </span>
+          )}
         </span>
       )}
       {roles.slice(0, 2).map((role) => (

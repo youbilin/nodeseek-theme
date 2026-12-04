@@ -23,7 +23,7 @@ import {
 } from '../services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '../services/nodeimage';
 import { bindStickerImageFallbacks } from '../utils/rich-render';
-import { IconCheck, IconClose, IconImage, IconRefresh, IconSend, IconSmile } from './Icons';
+import { IconCheck, IconChevronLeft, IconClose, IconImage, IconRefresh, IconSend, IconSmile } from './Icons';
 
 interface InboxSheetProps {
   open: boolean;
@@ -67,6 +67,7 @@ export function InboxSheet({
   const [conversations, setConversations] = useState<NsMessageSummary[]>([]);
   const [activePeerUid, setActivePeerUid] = useState<number | null>(initialPeerUid);
   const [activePeerName, setActivePeerName] = useState<string>('');
+  const [mobileShowThread, setMobileShowThread] = useState<boolean>(Boolean(initialPeerUid));
   const [threadMsgs, setThreadMsgs] = useState<NsDirectMessage[]>([]);
   const [loadedThreadUid, setLoadedThreadUid] = useState<number | null>(null);
   const [loadingThread, setLoadingThread] = useState(false);
@@ -108,8 +109,10 @@ export function InboxSheet({
     if (initialPeerUid) {
       setTab('message');
       setActivePeerUid(initialPeerUid);
+      setMobileShowThread(true);
       return;
     }
+    setMobileShowThread(false);
     setTab(initialTab);
   }, [open, initialTab, initialPeerUid]);
 
@@ -470,7 +473,10 @@ export function InboxSheet({
             )}
 
             {tab === 'message' && (
-              <div class="ns-dm-layout" style={{ flex: 1, minHeight: 0 }}>
+              <div
+                class={`ns-dm-layout${mobileShowThread && activePeerUid ? ' is-mobile-thread' : ''}`}
+                style={{ flex: 1, minHeight: 0 }}
+              >
                 {/* Conversation List */}
                 <div class="ns-dm-list">
                   {loading && conversations.length === 0 ? (
@@ -493,6 +499,7 @@ export function InboxSheet({
                           onClick={() => {
                             setActivePeerUid(peerUid);
                             setActivePeerName(peerName);
+                            setMobileShowThread(true);
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
@@ -548,27 +555,40 @@ export function InboxSheet({
                 <div class="ns-dm-thread">
                   {activePeerUid ? (
                     <>
-                      <div
-                        style={{
-                          padding: '10px 16px',
-                          borderBottom: '0.5px solid var(--ns-border-hairline)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <div
-                          class="ns-author-line"
-                          onClick={() => onOpenSpace(activePeerUid)}
-                        >
-                          <img
-                            class="ns-avatar"
-                            src={`/avatar/${activePeerUid}.png`}
-                            alt={activePeerName}
-                            width={28}
-                            height={28}
-                          />
-                          <strong style={{ fontSize: '14px' }}>{activePeerName || `UID ${activePeerUid}`}</strong>
+                      <div class="ns-dm-thread-head">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                          <button
+                            type="button"
+                            class="ns-icon-btn ns-dm-mobile-back"
+                            onClick={() => setMobileShowThread(false)}
+                            aria-label="返回会话列表"
+                            title="返回会话列表"
+                          >
+                            <IconChevronLeft size={16} />
+                          </button>
+                          <div
+                            class="ns-author-line"
+                            style={{ minWidth: 0 }}
+                            onClick={() => onOpenSpace(activePeerUid)}
+                          >
+                            <img
+                              class="ns-avatar"
+                              src={`/avatar/${activePeerUid}.png`}
+                              alt={activePeerName}
+                              width={28}
+                              height={28}
+                            />
+                            <strong
+                              style={{
+                                fontSize: '14px',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {activePeerName || `UID ${activePeerUid}`}
+                            </strong>
+                          </div>
                         </div>
                         <button
                           type="button"

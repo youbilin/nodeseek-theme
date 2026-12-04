@@ -75,6 +75,40 @@ export interface ThreadCanvasProps {
   onToast: (text: string, tone?: 'default' | 'success' | 'error') => void;
 }
 
+function sanitizeSignatureHtml(rawHtml: string): string {
+  if (!rawHtml) return '';
+  try {
+    const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+    doc.querySelectorAll('script, iframe, object, embed, form, style, link, meta').forEach((el) =>
+      el.remove()
+    );
+    doc.body.querySelectorAll('*').forEach((el) => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim();
+        if (name.startsWith('on')) {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if ((name === 'href' || name === 'src') && /^javascript:/i.test(val)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+      if (el.tagName === 'A') {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer nofollow');
+      }
+      if (el.tagName === 'IMG') {
+        el.setAttribute('loading', 'lazy');
+        el.setAttribute('decoding', 'async');
+      }
+    });
+    return doc.body.innerHTML;
+  } catch {
+    return '';
+  }
+}
+
 export function ThreadCanvas(props: ThreadCanvasProps) {
   const {
     post,
@@ -574,6 +608,12 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
               {post.voteIds?.map((vid) => (
                 <VoteCard key={vid} voteId={vid} onToast={onToast} />
               ))}
+              {settings.showSignatures && opComment.signature && (
+                <div
+                  className="ns-claude-code-sig ns-prose"
+                  dangerouslySetInnerHTML={{ __html: sanitizeSignatureHtml(opComment.signature) }}
+                />
+              )}
               <div className="ns-claude-code-floor-actions">
                 <button
                   type="button"
@@ -605,7 +645,14 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                 <button
                   type="button"
                   className="ns-claude-code-react-btn"
-                  onClick={() => setReplyContext(buildQuoteTarget(opComment))}
+                  onClick={() => setReplyContext(buildQuoteTarget(opComment, 'quote'))}
+                >
+                  引用主帖
+                </button>
+                <button
+                  type="button"
+                  className="ns-claude-code-react-btn"
+                  onClick={() => setReplyContext(buildQuoteTarget(opComment, 'reply'))}
                 >
                   回复楼主
                 </button>
@@ -670,7 +717,10 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                 <div className="ns-prose" dangerouslySetInnerHTML={{ __html: c.html }} />
 
                 {settings.showSignatures && c.signature && (
-                  <div className="ns-claude-code-sig">{c.signature}</div>
+                  <div
+                    className="ns-claude-code-sig ns-prose"
+                    dangerouslySetInnerHTML={{ __html: sanitizeSignatureHtml(c.signature) }}
+                  />
                 )}
 
                 <div className="ns-claude-code-floor-actions">
@@ -704,7 +754,14 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                   <button
                     type="button"
                     className="ns-claude-code-react-btn"
-                    onClick={() => setReplyContext(buildQuoteTarget(c))}
+                    onClick={() => setReplyContext(buildQuoteTarget(c, 'quote'))}
+                  >
+                    引用
+                  </button>
+                  <button
+                    type="button"
+                    className="ns-claude-code-react-btn"
+                    onClick={() => setReplyContext(buildQuoteTarget(c, 'reply'))}
                   >
                     回复
                   </button>

@@ -1,0 +1,202 @@
+/* ==========================================================================
+   Shared Progressive Prestige Metallic Badges (Level + Join Days)
+
+   Progressive luxury metallic scale (Light & Dark):
+     Lv0-1 / 0-199d:    Brushed Pewter Silver
+     Lv2-3 / 200-599d:  Celadon Aqua / Jade Satin
+     Lv4-5 / 600-799d:  Royal Sapphire Metallic
+     Lv6   / 800-999d:  Imperial Amethyst Velvet
+     Lv7-9 / 1000-1199d:Sovereign 24K Champagne Gold
+     Lv10+ / 1200d+:    Supreme Liquid Platinum (至尊铂金)
+   ========================================================================== */
+
+[data-ns-theme-root] .ns-badge-pair {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+[data-ns-theme-root] .ns-join-days-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6.5px;
+  border-radius: 0 999px 999px 0;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
+  overflow: hidden;
+  border-left: none !important;
+  box-sizing: border-box;
+}
+
+[data-ns-theme-root] .ns-join-days-tag.is-compact { height: 17px; padding: 0 6px; font-size: 10px; }
+[data-ns-theme-root] .ns-join-days-tag.is-profile { height: 21px; padding: 0 8.5px; font-size: 11.5px; }
+[data-ns-theme-root] .ns-join-days-tag.is-standalone { border-radius: 999px; border-left: 1px solid !important; }
+
+[data-ns-theme-root] .ns-badge-pair > [data-ns-lv-tier] {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: 999px !important;
+  padding: 0 6.5px !important;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+[data-ns-theme-root] .ns-badge-pair > [data-ns-lv-tier].is-compact { height: 17px; padding: 0 6px !important; font-size: 10px; }
+[data-ns-theme-root] .ns-badge-pair > [data-ns-lv-tier].is-profile { height: 21px; padding: 0 8.5px !important; font-size: 11.5px; }
+[data-ns-theme-root] .ns-badge-pair.has-days > [data-ns-lv-tier] { border-radius: 999px 0 0 999px !important; margin-right: 0 !important; }
+
+html[data-ns-ext-hide-join-days="1"] [data-ns-theme-root] .ns-join-days-tag { display: none !important; }
+html[data-ns-ext-hide-join-days="1"] [data-ns-theme-root] .ns-badge-pair.has-days > [data-ns-lv-tier] { border-radius: 999px !important; }
+
+/* ── Light Mode Metallic Tiers ────────────────────────────────────────────── */
+[data-ns-theme-root] :is([data-ns-lv-tier="lv-0"], [data-ns-days-tier="d-0"]) {
+  background: linear-gradient(135deg, #f8fafc 0%, #e4e9f0 52%, #f1f5f9 100%) !important;
+  color: #475569 !important;
+  border: 1px solid rgba(148, 163, 184, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-ns-theme-root] [data-ns-days-tier="d-1"] {
+  background: linear-gradient(135deg, #ecfeff 0%, #baeef8 50%, #dff9fd 100%) !important;
+  color: #0e5a6d !important;
+  border: 1px solid rgba(6, 182, 212, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-ns-theme-root] :is([data-ns-lv-tier="lv-2"], [data-ns-days-tier="d-2"]) {
+  background: linear-gradient(135deg, #ecfdf5 0%, #b4f4d7 48%, #d6fceb 100%) !important;
+  color: #065f46 !important;
+  border: 1px solid rgba(16, 185, 129, 0.44) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 1px 2px rgba(5, 150, 105, 0.09);
+}
+
+[data-ns-theme-root] :is([data-ns-lv-tier="lv-4"], [data-ns-days-tier="d-3"]) {
+  background: linear-gradient(135deg, #eef5ff 0%, #bdd9ff 46%, #dceaff 78%, #e4e9ff 100%) !important;
+  color: #1e3a8a !important;
+  border: 1px solid rgba(59, 130, 246, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 3px rgba(37, 99, 235, 0.12);
+}
+
+[data-ns-theme-root] :is([data-ns-lv-tier="lv-6"], [data-ns-days-tier="d-4"]) {
+  background: linear-gradient(135deg, #faf5ff 0%, #d8c7fe 44%, #ece0ff 74%, #f5eaff 100%) !important;
+  color: #5b21b6 !important;
+  border: 1px solid rgba(139, 92, 246, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 4px rgba(109, 40, 217, 0.16);
+}
+
+[data-ns-theme-root] :is([data-ns-lv-tier="lv-7"], [data-ns-days-tier="d-5"]) {
+  background: linear-gradient(130deg, #fff9e6 0%, #f8d774 36%, #fff1bf 62%, #eab308 118%) !important;
+  color: #6b3406 !important;
+  border: 1px solid rgba(217, 119, 6, 0.58) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 6px rgba(217, 119, 6, 0.24);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.55);
+}
+
+[data-ns-theme-root] [data-ns-lv-tier="lv-10"] {
+  background: linear-gradient(125deg, #171c28 0%, #2d3852 28%, #4b5978 48%, #22283a 70%, #3a4460 100%) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(15, 23, 42, 0.55), 0 1px 7px rgba(30, 41, 59, 0.32);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.42);
+}
+
+[data-ns-theme-root] [data-ns-days-tier="d-6"] {
+  background: linear-gradient(125deg, #f8fafc 0%, #dbe6f6 24%, #ffffff 46%, #e4dcf8 68%, #cbd8ee 100%) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(100, 116, 139, 0.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(148, 163, 184, 0.42), 0 1px 7px rgba(99, 102, 241, 0.24);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* ── Dark Mode Metallic & Supreme Platinum Overrides ──────────────────────── */
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-0"], [data-ns-days-tier="d-0"]) {
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.22) 0%, rgba(71, 85, 105, 0.34) 55%, rgba(148, 163, 184, 0.18) 100%) !important;
+  color: #cbd5e1 !important;
+  border-color: rgba(148, 163, 184, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) [data-ns-days-tier="d-1"] {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(14, 116, 144, 0.36) 52%, rgba(34, 211, 238, 0.24) 100%) !important;
+  color: #67e8f9 !important;
+  border-color: rgba(34, 211, 238, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(165, 243, 252, 0.18);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-2"], [data-ns-days-tier="d-2"]) {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.3) 0%, rgba(6, 95, 70, 0.4) 52%, rgba(52, 211, 153, 0.26) 100%) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(52, 211, 153, 0.44) !important;
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.2);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-4"], [data-ns-days-tier="d-3"]) {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.36) 0%, rgba(30, 64, 175, 0.44) 52%, rgba(99, 102, 241, 0.34) 100%) !important;
+  color: #bfdbfe !important;
+  border-color: rgba(96, 165, 250, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.22), 0 0 8px rgba(59, 130, 246, 0.16);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-6"], [data-ns-days-tier="d-4"]) {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.4) 0%, rgba(76, 29, 149, 0.52) 50%, rgba(192, 132, 252, 0.36) 100%) !important;
+  color: #e9d5ff !important;
+  border-color: rgba(192, 132, 252, 0.56) !important;
+  box-shadow: inset 0 1px 0 rgba(233, 213, 255, 0.24), 0 0 10px rgba(139, 92, 246, 0.22);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-7"], [data-ns-days-tier="d-5"]) {
+  background: linear-gradient(128deg, #3b2d0e 0%, #6b4c12 36%, #2b2009 64%, #7c5914 100%) !important;
+  color: #fde68a !important;
+  border-color: rgba(251, 191, 36, 0.68) !important;
+  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.32), 0 0 10px rgba(245, 158, 11, 0.26);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+:is([data-ns-theme-root][data-theme="dark"], html[data-ns-theme="dark"] [data-ns-theme-root]) :is([data-ns-lv-tier="lv-10"], [data-ns-days-tier="d-6"]) {
+  background: linear-gradient(125deg, #d8e2f0 0%, #ffffff 28%, #c7d4e8 52%, #e2dcfa 76%, #f8fafc 100%) !important;
+  color: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(100, 116, 139, 0.45), 0 0 12px rgba(226, 232, 240, 0.38);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* ── Subtle Specular Sweep on Apex Tiers (Gold / Supreme Platinum) ────────── */
+@keyframes nsPrestigeGlint {
+  0%, 72%, 100% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  78% { opacity: 0.55; }
+  92% { transform: translateX(220%) skewX(-24deg); opacity: 0; }
+}
+
+[data-ns-theme-root]:not(.is-low-memory) :is([data-ns-lv-tier="lv-7"], [data-ns-lv-tier="lv-10"], [data-ns-days-tier="d-5"], [data-ns-days-tier="d-6"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  pointer-events: none;
+  animation: nsPrestigeGlint 5.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ns-theme-root] :is([data-ns-lv-tier], [data-ns-days-tier])::after {
+    animation: none !important;
+    display: none !important;
+  }
+}

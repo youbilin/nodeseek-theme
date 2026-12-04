@@ -364,6 +364,11 @@ export interface NsUserBadgeInfo {
   rank: number;
   coin?: number;
   roles: Array<{ name: string; display_text: string }>;
+  createdAt?: string;
+  joinDays?: number;
+  joinDateStr?: string | null;
+  /** True once `/api/account/getInfo/<uid>` has actually responded (prevents infinite refetch on sparse accounts). */
+  hydrated?: boolean;
   fetchedAt: number;
 }
 

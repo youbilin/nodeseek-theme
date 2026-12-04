@@ -22,9 +22,7 @@ import {
   prefetchPostPage,
   sortHotItems,
 } from '../services/nodeseek-api';
-import { requestUserBadges } from '../services/user-badges';
 import { OFFICIAL_MAIL_DESC, OFFICIAL_MAIL_LABEL, OFFICIAL_MAIL_URL } from '@ns-shared/utils/official-links';
-import { UserInlineBadges } from './UserInlineBadges';
 import { SiteFooter } from './SiteFooter';
 import {
   IconArrowUp,
@@ -217,45 +215,6 @@ export function FeedView({
     onVisibleItemsChange?.(filtered.visible);
   }, [filtered.visible, onVisibleItemsChange]);
 
-  // Hydrate author level & role titles: first batch immediately + viewport-prioritized via IntersectionObserver
-  useEffect(() => {
-    if (loading || filtered.visible.length === 0) return;
-
-    // Immediately prioritize top 14 visible rows so above-the-fold authors get Lv & titles right away
-    const initialUids = filtered.visible
-      .slice(0, 14)
-      .map((it) => it.authorUid)
-      .filter((uid) => uid > 0);
-    if (initialUids.length > 0) {
-      requestUserBadges(initialUids, 'high');
-    }
-
-    const listEl = listContainerRef.current;
-    if (!listEl || typeof IntersectionObserver === 'undefined') return;
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visibleUids: number[] = [];
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const uidAttr = (entry.target as HTMLElement).dataset.authorUid;
-          if (uidAttr) {
-            const uid = Number(uidAttr);
-            if (uid > 0) visibleUids.push(uid);
-          }
-          io.unobserve(entry.target);
-        }
-        if (visibleUids.length > 0) {
-          requestUserBadges(visibleUids, 'high');
-        }
-      },
-      { root: mainScrollRef.current, rootMargin: '120px 0px' }
-    );
-
-    listEl.querySelectorAll<HTMLElement>('[data-author-uid]').forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [loading, filtered.visible]);
-
   // Smooth keyboard J/K selected row tracking
   useEffect(() => {
     if (selectedIndex < 0 || !listContainerRef.current) return;
@@ -329,7 +288,7 @@ export function FeedView({
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = window.setTimeout(() => {
       prefetchPostPage(postId);
-    }, 95);
+    }, 260);
   };
 
   const cancelPrefetch = () => {
@@ -796,11 +755,6 @@ export function FeedView({
                         }}
                       >
                         <span class="ns-post-author">{item.authorName}</span>
-                        <UserInlineBadges
-                          uid={item.authorUid}
-                          extendedLevelEnabled={settings.extendedLevelEnabled}
-                          compact
-                        />
                       </span>
                       {item.categoryName &&
                         (activeCategory === 'all' ||

@@ -18,7 +18,16 @@ import {
   renderBasicMarkdown,
 } from '@ns-shared/services/nodeseek-api';
 import { getRoleTagClass } from '@ns-shared/services/user-badges';
-import { computeLevelInfo, formatLevelTooltip } from '@ns-shared/utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '@ns-shared/utils/level';
+import '@ns-shared/styles/badges.css';
 
 export interface SpaceDrawerProps {
   uid: number | null;
@@ -104,12 +113,14 @@ export function SpaceDrawer({
     };
   }, [uid, tab, isMe]);
 
-  const joinDays = useMemo(() => {
-    if (!profile?.created_at) return null;
-    const ts = Date.parse(profile.created_at);
-    if (!Number.isFinite(ts)) return null;
-    return Math.max(1, Math.ceil((Date.now() - ts) / 86_400_000));
-  }, [profile?.created_at]);
+  const joinDays = useMemo(
+    () => computeJoinDays(profile?.created_at || profile?.created_at_str),
+    [profile?.created_at, profile?.created_at_str]
+  );
+  const joinDateStr = useMemo(
+    () => formatJoinDate(profile?.created_at || profile?.created_at_str),
+    [profile?.created_at, profile?.created_at_str]
+  );
 
   const levelInfo = useMemo(
     () => (profile ? computeLevelInfo(profile.coin, profile.rank, extendedLevelEnabled) : null),
@@ -185,12 +196,32 @@ export function SpaceDrawer({
               ))}
             </div>
             <div className="{{CLASS_PREFIX}}-space-stats ns-num">
-              {levelInfo && (
-                <span title={formatLevelTooltip(levelInfo)}>Lv {levelInfo.displayLevel}</span>
+              {(levelInfo || joinDays) && (
+                <span className={`ns-badge-pair${levelInfo && joinDays ? ' has-days' : ''}`}>
+                  {levelInfo && (
+                    <span
+                      className="{{CLASS_PREFIX}}-lv ns-user-lv-tag is-profile"
+                      data-ns-lv-tier={resolveLevelTier(levelInfo.displayLevel)}
+                      data-ns-ext-lv-tier={resolveLevelTier(levelInfo.displayLevel)}
+                      title={formatLevelTooltip(levelInfo)}
+                    >
+                      Lv {levelInfo.displayLevel}
+                    </span>
+                  )}
+                  {joinDays && (
+                    <span
+                      className={`ns-join-days-tag is-profile${!levelInfo ? ' is-standalone' : ''}`}
+                      data-ns-days-tier={resolveDaysTier(joinDays)}
+                      data-ns-ext-days-tier={resolveDaysTier(joinDays)}
+                      title={formatJoinDaysTooltip(joinDays, joinDateStr)}
+                    >
+                      {joinDays}天
+                    </span>
+                  )}
+                </span>
               )}
               {profile?.coin !== undefined && <span>鸡腿 {profile.coin.toLocaleString()}</span>}
               {profile?.stardust !== undefined && <span>星辰 {profile.stardust}</span>}
-              {joinDays && <span>加入 {joinDays} 天</span>}
             </div>
             {profile?.bio && <p className="{{CLASS_PREFIX}}-meta">{profile.bio}</p>}
             {profile?.readme && profile.readme.trim() !== (profile.bio || '').trim() && (

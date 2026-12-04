@@ -15,6 +15,7 @@ import {
   fetchDoc,
   getCacheEntries,
   isAbortError,
+  isGlobalRateLimited,
   parseIntSafe,
 } from './client';
 
@@ -366,9 +367,9 @@ export async function fetchHotList(options?: {
       const targetCat = mode === 'award' ? 'award' : category === 'all' ? 'all' : category;
       const plan = getHotRangeSamplePlan(timeRange, targetCat, mode);
 
-      const jobs: Array<Promise<FeedPageResult | null>> = [];
+      const tasks: Array<() => Promise<FeedPageResult | null>> = [];
       for (const p of plan.replyPages) {
-        jobs.push(
+        tasks.push(() =>
           fetchFeedPage(targetCat, p, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
             if (isAbortError(e)) throw e;
             return null;
@@ -376,7 +377,7 @@ export async function fetchHotList(options?: {
         );
       }
       for (const p of plan.postPages) {
-        jobs.push(
+        tasks.push(() =>
           fetchFeedPage(targetCat, p, 'postTime', { force: options?.force, signal: options?.signal }).catch((e) => {
             if (isAbortError(e)) throw e;
             return null;
@@ -384,7 +385,7 @@ export async function fetchHotList(options?: {
         );
       }
       if (timeRange === 'all' && mode !== 'award' && targetCat === 'all') {
-        jobs.push(
+        tasks.push(() =>
           fetchFeedPage('award', 1, 'replyTime', { force: options?.force, signal: options?.signal }).catch((e) => {
             if (isAbortError(e)) throw e;
             return null;
@@ -392,7 +393,18 @@ export async function fetchHotList(options?: {
         );
       }
 
-      const results = await Promise.all(jobs);
+      // Run in polite small batches (2 at a time + 180ms gap) and abort early if rate-limited
+      const results: Array<FeedPageResult | null> = [];
+      for (let i = 0; i < tasks.length; i += 2) {
+        if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        if (i > 0) {
+          if (isGlobalRateLimited()) break;
+          await new Promise((r) => window.setTimeout(r, 180));
+        }
+        const slice = tasks.slice(i, i + 2);
+        const batchRes = await Promise.all(slice.map((fn) => fn()));
+        results.push(...batchRes);
+      }
       if (options?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
       const byId = new Map<number, NsPostListItem>();
@@ -422,7 +434,7 @@ export async function fetchHotList(options?: {
         items: hotItems,
         fetchedAt: Date.now(),
         sampledCount: hotItems.length,
-        pages: jobs.length,
+        pages: results.filter(Boolean).length,
         timeRange,
         categories,
       };

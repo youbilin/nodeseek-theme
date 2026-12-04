@@ -9,6 +9,7 @@ import {
   generateCsrfToken,
   getActiveRequestCount,
   invalidateCache,
+  isGlobalRateLimited,
   parseIntSafe,
 } from './client';
 import { renderBasicMarkdown } from './format';
@@ -193,10 +194,17 @@ export function seedPostCache(post: NsPostDetail): void {
 }
 
 const prefetchInFlight = new Set<number>();
+let lastPrefetchAt = 0;
+const PREFETCH_COOLDOWN_MS = 900;
+
 export function prefetchPostPage(postId: number): void {
   if (!postId || prefetchInFlight.has(postId)) return;
   if (peekCachedPostPage(postId, 1)) return;
-  if (getActiveRequestCount() >= 2) return;
+  if (isGlobalRateLimited()) return;
+  if (getActiveRequestCount() >= 1) return;
+  const now = Date.now();
+  if (now - lastPrefetchAt < PREFETCH_COOLDOWN_MS) return;
+  lastPrefetchAt = now;
   prefetchInFlight.add(postId);
   void fetchPostPage(postId, 1, false)
     .catch(() => {})
@@ -254,19 +262,29 @@ export async function fetchAllPostComments(
   let done = 0;
   options?.onProgress?.(0, missing.length);
 
-  await Promise.all(
-    missing.map(async (page) => {
-      try {
-        const res = await fetchPostPage(post.postId, page, false);
-        for (const c of res.comments) {
-          if (!byId.has(c.commentId)) byId.set(c.commentId, c);
+  // Fetch in polite batches of 2 with 220ms spacing; stop early if site rate-limits
+  for (let i = 0; i < missing.length; i += 2) {
+    if (i > 0) {
+      if (isGlobalRateLimited()) break;
+      await new Promise((r) => window.setTimeout(r, 220));
+    }
+    const batch = missing.slice(i, i + 2);
+    await Promise.all(
+      batch.map(async (page) => {
+        try {
+          const res = await fetchPostPage(post.postId, page, false);
+          for (const c of res.comments) {
+            if (!byId.has(c.commentId)) byId.set(c.commentId, c);
+          }
+        } catch {
+          // Stop silently on rate-limit / error; caller still gets all loaded pages
+        } finally {
+          done++;
+          options?.onProgress?.(done, missing.length);
         }
-      } finally {
-        done++;
-        options?.onProgress?.(done, missing.length);
-      }
-    })
-  );
+      })
+    );
+  }
 
   return Array.from(byId.values()).sort((a, b) => a.floorIndex - b.floorIndex);
 }

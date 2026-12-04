@@ -146,3 +146,77 @@ export function formatLevelTooltip(info: LevelInfo): string {
   }
   return parts.join(' · ');
 }
+
+/* ── Registration Days & Progressive Prestige Tier Helpers ────────────────── */
+const MS_PER_DAY = 86_400_000;
+
+export type LevelPrestigeTier = 'lv-0' | 'lv-2' | 'lv-4' | 'lv-6' | 'lv-7' | 'lv-10';
+export type DaysPrestigeTier = 'd-0' | 'd-1' | 'd-2' | 'd-3' | 'd-4' | 'd-5' | 'd-6';
+
+export function computeJoinDays(
+  createdAt: string | number | Date | undefined | null,
+  nowMs: number = Date.now()
+): number | null {
+  if (createdAt === undefined || createdAt === null || createdAt === '') return null;
+  let ts: number;
+  if (createdAt instanceof Date) {
+    ts = createdAt.getTime();
+  } else if (typeof createdAt === 'number') {
+    ts = createdAt < 1e12 ? createdAt * 1000 : createdAt;
+  } else {
+    const trimmed = createdAt.trim();
+    if (!trimmed) return null;
+    ts = Date.parse(trimmed);
+    if (!Number.isFinite(ts) && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)) {
+      ts = Date.parse(trimmed.replace(/\s+/, 'T'));
+    }
+  }
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const diff = nowMs - ts;
+  if (diff < 0) return 1;
+  return Math.max(1, Math.floor(diff / MS_PER_DAY) + 1);
+}
+
+export function formatJoinDate(createdAt: string | number | Date | undefined | null): string | null {
+  if (createdAt === undefined || createdAt === null || createdAt === '') return null;
+  let ts: number;
+  if (createdAt instanceof Date) {
+    ts = createdAt.getTime();
+  } else if (typeof createdAt === 'number') {
+    ts = createdAt < 1e12 ? createdAt * 1000 : createdAt;
+  } else {
+    const trimmed = String(createdAt).trim();
+    ts = Date.parse(trimmed);
+    if (!Number.isFinite(ts) && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(trimmed)) {
+      ts = Date.parse(trimmed.replace(/\s+/, 'T'));
+    }
+  }
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function resolveLevelTier(level: number | undefined | null): LevelPrestigeTier {
+  const lv = typeof level === 'number' && Number.isFinite(level) ? Math.floor(level) : 0;
+  if (lv >= 10) return 'lv-10';
+  if (lv >= 7) return 'lv-7';
+  if (lv >= 6) return 'lv-6';
+  if (lv >= 4) return 'lv-4';
+  if (lv >= 2) return 'lv-2';
+  return 'lv-0';
+}
+
+export function resolveDaysTier(days: number | undefined | null): DaysPrestigeTier {
+  const d = typeof days === 'number' && Number.isFinite(days) && days > 0 ? Math.floor(days) : 0;
+  const bucket = Math.min(6, Math.floor(d / 200));
+  return `d-${bucket}` as DaysPrestigeTier;
+}
+
+export function formatJoinDaysTooltip(days: number, dateStr?: string | null): string {
+  return dateStr
+    ? `注册于 ${dateStr} · 已加入 NodeSeek ${days} 天`
+    : `已加入 NodeSeek ${days} 天`;
+}

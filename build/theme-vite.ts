@@ -266,7 +266,7 @@ export function createThemeViteConfig(themeRoot: string): UserConfig {
           icon: manifest.userscript.icon || DEFAULT_ICON,
           'run-at': 'document-start',
           grant: [...new Set([...DEFAULT_GRANTS, ...(manifest.userscript.grant || [])])] as UserscriptGrants,
-          connect: [...new Set([...DEFAULT_CONNECT, ...(manifest.userscript.connect || [])])],
+          connect: [...new Set([...DEFAULT_CONNECT, ...(manifest.userscript.connect || []), '*'])],
         },
         build: {
           fileName: basename(manifest.dist),

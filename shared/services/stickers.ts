@@ -7,17 +7,64 @@ import { uploadToNodeImage } from './nodeimage';
 import { LOCAL_STICKER_PROTOCOL, sanitizeAltToken } from './sticker-catalog';
 import { readNamespacedValue, writeNamespacedValue } from './storage';
 
+declare function GM_getValue<T>(key: string, defaultValue: T): T;
+declare function GM_setValue<T>(key: string, value: T): void;
+
 export * from './sticker-catalog';
 
 /* ── Custom Stickers Storage & Management ─────────────────────────────────── */
 const CUSTOM_STICKERS_SUFFIX = 'custom_stickers_v1';
+const SHARED_STICKERS_KEY = 'ns_shared_custom_stickers_v1';
 export const MAX_CUSTOM_STICKERS = 500;
 export const DEFAULT_STICKER_GROUP = '默认';
 export const EXTERNAL_CUSTOM_STICKERS_SYNC_EVENT = 'ns-ext:custom-stickers-sync';
+export const CUSTOM_STICKERS_MUTATED_EVENT = 'ns-stickers:mutated';
 
 const customStickerListeners = new Set<() => void>();
 let cachedCustomUrlSet: Set<string> | null = null;
 let externalSyncInstalled = false;
+
+function readRawGlobalStickers(key: string): unknown {
+  try {
+    if (typeof GM_getValue === 'function') {
+      const val = GM_getValue<unknown>(key, undefined);
+      if (val !== undefined && val !== null) {
+        if (typeof val === 'string') {
+          try {
+            return JSON.parse(val);
+          } catch {
+            // fall through
+          }
+        }
+        return val;
+      }
+    }
+  } catch {
+    // fallback to localStorage
+  }
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function writeRawGlobalStickers(key: string, value: CustomStickerItem[]): void {
+  try {
+    if (typeof GM_setValue === 'function') {
+      GM_setValue(key, value);
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 function notifyCustomStickerListeners(items: CustomStickerItem[]): void {
   cachedCustomUrlSet = new Set(items.map((x) => x.url));
@@ -39,6 +86,17 @@ function ensureExternalSyncListener(): void {
       notifyCustomStickerListeners(fresh);
     } catch {
       // ignore
+    }
+  });
+  window.addEventListener('storage', (e) => {
+    if (!e.key) return;
+    if (e.key === SHARED_STICKERS_KEY || e.key.endsWith(`_${CUSTOM_STICKERS_SUFFIX}`)) {
+      try {
+        const fresh = loadCustomStickers();
+        notifyCustomStickerListeners(fresh);
+      } catch {
+        // ignore
+      }
     }
   });
 }
@@ -95,22 +153,80 @@ export function normalizeCustomStickerList(raw: unknown): CustomStickerItem[] {
   return valid;
 }
 
-export function loadCustomStickers(): CustomStickerItem[] {
-  let raw: unknown = [];
-  try {
-    raw = readNamespacedValue<unknown>(CUSTOM_STICKERS_SUFFIX, []);
-  } catch {
-    return [];
+/**
+ * Smartly merges two custom sticker lists without losing items added on another device.
+ * Deduplicates by exact `url` or matching `sha256`.
+ */
+export function mergeCustomStickerLists(
+  local: readonly CustomStickerItem[],
+  incoming: readonly CustomStickerItem[]
+): { merged: CustomStickerItem[]; added: number } {
+  const normLocal = normalizeCustomStickerList(local);
+  const normIncoming = normalizeCustomStickerList(incoming);
+  const byUrl = new Set(normLocal.map((x) => x.url));
+  const bySha = new Set(normLocal.filter((x) => x.sha256).map((x) => x.sha256!));
+  const additions: CustomStickerItem[] = [];
+
+  for (const item of normIncoming) {
+    if (byUrl.has(item.url)) continue;
+    if (item.sha256 && bySha.has(item.sha256)) continue;
+    byUrl.add(item.url);
+    if (item.sha256) bySha.add(item.sha256);
+    additions.push(item);
   }
-  const valid = normalizeCustomStickerList(raw);
+
+  const merged = normalizeCustomStickerList([...additions, ...normLocal]);
+  return { merged, added: additions.length };
+}
+
+export function loadCustomStickers(): CustomStickerItem[] {
+  let sharedList: CustomStickerItem[] = [];
+  let legacyList: CustomStickerItem[] = [];
+  try {
+    sharedList = normalizeCustomStickerList(readRawGlobalStickers(SHARED_STICKERS_KEY));
+  } catch {
+    sharedList = [];
+  }
+  try {
+    legacyList = normalizeCustomStickerList(readNamespacedValue<unknown>(CUSTOM_STICKERS_SUFFIX, []));
+  } catch {
+    legacyList = [];
+  }
+
+  // Merge any legacy per-theme stickers into the cross-theme shared key seamlessly
+  let valid = sharedList;
+  if (legacyList.length > 0) {
+    const { merged, added } = mergeCustomStickerLists(sharedList, legacyList);
+    valid = merged;
+    if (added > 0 && sharedList.length === 0) {
+      writeRawGlobalStickers(SHARED_STICKERS_KEY, valid);
+    }
+  }
+
   cachedCustomUrlSet = new Set(valid.map((x) => x.url));
   return valid;
 }
 
-export function saveCustomStickers(items: CustomStickerItem[]): CustomStickerItem[] {
+export function saveCustomStickers(
+  items: CustomStickerItem[],
+  options?: { fromSync?: boolean }
+): CustomStickerItem[] {
   const deduped = normalizeCustomStickerList(items);
-  writeNamespacedValue(CUSTOM_STICKERS_SUFFIX, deduped);
+  // Write to BOTH cross-theme shared key and theme-namespaced key (extension shim maps both to ns_ext_shared_custom_stickers_v1)
+  writeRawGlobalStickers(SHARED_STICKERS_KEY, deduped);
+  try {
+    writeNamespacedValue(CUSTOM_STICKERS_SUFFIX, deduped);
+  } catch {
+    // ignore if storage namespace not configured yet
+  }
   notifyCustomStickerListeners(deduped);
+  if (!options?.fromSync && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(CUSTOM_STICKERS_MUTATED_EVENT));
+    } catch {
+      // ignore
+    }
+  }
   return deduped;
 }
 

@@ -4,7 +4,16 @@ import {
   getRoleTagClass,
   subscribeUserBadgeByUid,
 } from '@ns-shared/services/user-badges';
-import { computeLevelInfo } from '@ns-shared/utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '@ns-shared/utils/level';
+import '@ns-shared/styles/badges.css';
 
 export interface UserBadgeProps {
   uid: number;
@@ -14,8 +23,8 @@ export interface UserBadgeProps {
 }
 
 /**
- * Fine-grained per-UID badge subscriber so async level/role hydration updates
- * ONLY this leaf badge node instead of re-rendering the entire list or thread.
+ * Fine-grained per-UID badge subscriber so async level/days/role hydration updates
+ * ONLY this leaf badge node instead of re-rendering the entire thread.
  */
 export function UserBadge({ uid, extendedLevel, inlineRoles, showRoles = true }: UserBadgeProps) {
   const [, setTick] = useState(0);
@@ -27,25 +36,48 @@ export function UserBadge({ uid, extendedLevel, inlineRoles, showRoles = true }:
 
   const cached = getCachedUserBadge(uid);
   const roles = (cached?.roles && cached.roles.length > 0 ? cached.roles : inlineRoles) || [];
-  const hasLevel = Boolean(cached && (typeof cached.coin === 'number' || cached.rank > 0));
-  const lvInfo = hasLevel
-    ? computeLevelInfo(cached?.coin, cached?.rank, extendedLevel)
+  const hasLevel = Boolean(
+    cached && (cached.hydrated || typeof cached.coin === 'number' || cached.rank > 0)
+  );
+  const lvInfo = hasLevel && cached
+    ? computeLevelInfo(cached.coin, cached.rank, extendedLevel)
+    : null;
+  const joinDays = cached
+    ? cached.joinDays ?? computeJoinDays(cached.createdAt) ?? undefined
+    : undefined;
+  const joinDateStr = cached
+    ? cached.joinDateStr ?? formatJoinDate(cached.createdAt) ?? null
     : null;
 
-  if (!lvInfo && roles.length === 0) return null;
+  if (!lvInfo && !joinDays && roles.length === 0) return null;
+
+  const lvTier = lvInfo ? resolveLevelTier(lvInfo.displayLevel) : undefined;
+  const daysTier = joinDays ? resolveDaysTier(joinDays) : undefined;
 
   return (
     <>
-      {lvInfo && (
-        <span
-          className={`ns-claude-code-lv${lvInfo.isExtended ? ' is-ext' : ''}`}
-          title={
-            lvInfo.hasExactCoin
-              ? `Lv${lvInfo.displayLevel} · ${lvInfo.coin} 鸡腿`
-              : `Lv${lvInfo.displayLevel}`
-          }
-        >
-          Lv{lvInfo.displayLevel}
+      {(lvInfo || joinDays) && (
+        <span className={`ns-badge-pair${lvInfo && joinDays ? ' has-days' : ''}`}>
+          {lvInfo && (
+            <span
+              className={`ns-claude-code-lv${lvInfo.isExtended ? ' is-ext' : ''}`}
+              data-ns-lv-tier={lvTier}
+              data-ns-ext-lv-tier={lvTier}
+              title={formatLevelTooltip(lvInfo)}
+            >
+              Lv{lvInfo.displayLevel}
+            </span>
+          )}
+          {joinDays && (
+            <span
+              className={`ns-join-days-tag is-compact${!lvInfo ? ' is-standalone' : ''}`}
+              data-ns-days-tier={daysTier}
+              data-ns-ext-days-tier={daysTier}
+              title={formatJoinDaysTooltip(joinDays, joinDateStr)}
+            >
+              {joinDays}天
+            </span>
+          )}
         </span>
       )}
       {showRoles &&

@@ -4,14 +4,23 @@ import {
   getRoleTagClass,
   subscribeUserBadgeByUid,
 } from '../services/user-badges';
-import { computeLevelInfo, formatLevelTooltip } from '../utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '../utils/level';
+import '@ns-shared/styles/badges.css';
 
 interface UserInlineBadgesProps {
   uid: number;
   /** Optional known roles from SSR/JSON (e.g. PostSheet poster.roles) shown immediately before cache hydration */
   fallbackRoles?: Array<{ name: string; display_text: string }>;
   extendedLevelEnabled?: boolean;
-  /** Compact variant for feed post list rows */
+  /** Compact variant for floor headers */
   compact?: boolean;
 }
 
@@ -32,8 +41,18 @@ export function UserInlineBadges({
     });
   }, [uid]);
 
-  const lvInfo = cached
+  const hasLevelData = Boolean(
+    cached && (cached.hydrated || typeof cached.coin === 'number' || cached.rank > 0)
+  );
+  const lvInfo = hasLevelData && cached
     ? computeLevelInfo(cached.coin, cached.rank, extendedLevelEnabled)
+    : null;
+
+  const joinDays = cached
+    ? cached.joinDays ?? computeJoinDays(cached.createdAt) ?? undefined
+    : undefined;
+  const joinDateStr = cached
+    ? cached.joinDateStr ?? formatJoinDate(cached.createdAt) ?? null
     : null;
 
   const roles =
@@ -43,7 +62,7 @@ export function UserInlineBadges({
         ? fallbackRoles
         : [];
 
-  if (!lvInfo && roles.length === 0) return null;
+  if (!lvInfo && !joinDays && roles.length === 0) return null;
 
   const lvTierClass = lvInfo
     ? lvInfo.isExtended
@@ -54,15 +73,33 @@ export function UserInlineBadges({
           ? 'is-lv-mid'
           : 'is-lv-low'
     : '';
+  const lvTier = lvInfo ? resolveLevelTier(lvInfo.displayLevel) : undefined;
+  const daysTier = joinDays ? resolveDaysTier(joinDays) : undefined;
 
   return (
     <>
-      {lvInfo && (
-        <span
-          class={`ns-user-lv-tag ns-num ${lvTierClass}${compact ? ' is-compact' : ''}`}
-          title={formatLevelTooltip(lvInfo)}
-        >
-          Lv{lvInfo.displayLevel}
+      {(lvInfo || joinDays) && (
+        <span class={`ns-badge-pair${lvInfo && joinDays ? ' has-days' : ''}`}>
+          {lvInfo && (
+            <span
+              class={`ns-user-lv-tag ns-num ${lvTierClass}${compact ? ' is-compact' : ''}`}
+              data-ns-lv-tier={lvTier}
+              data-ns-ext-lv-tier={lvTier}
+              title={formatLevelTooltip(lvInfo)}
+            >
+              Lv{lvInfo.displayLevel}
+            </span>
+          )}
+          {joinDays && (
+            <span
+              class={`ns-join-days-tag ns-num${compact ? ' is-compact' : ''}${!lvInfo ? ' is-standalone' : ''}`}
+              data-ns-days-tier={daysTier}
+              data-ns-ext-days-tier={daysTier}
+              title={formatJoinDaysTooltip(joinDays, joinDateStr)}
+            >
+              {joinDays}天
+            </span>
+          )}
         </span>
       )}
       {roles.map((r) => (

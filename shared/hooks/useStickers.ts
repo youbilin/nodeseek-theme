@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import type { CustomStickerItem, ThemeBaseSettings } from '../types/nodeseek';
 import {
+  CUSTOM_STICKERS_MUTATED_EVENT,
   STICKER_GROUPS,
   THEME_OFFICIAL_STICKER_GROUPS,
   addCustomStickerFromFile,
@@ -17,6 +18,10 @@ import {
   subscribeCustomStickers,
   syncLocalStickerToNodeImage,
 } from '../services/stickers';
+import {
+  maybeAutoPullStickersFromWebDav,
+  scheduleAutoPushStickersToWebDav,
+} from '../services/webdav-sync';
 
 export interface UseStickersOptions {
   settings: ThemeBaseSettings;
@@ -30,9 +35,16 @@ export function useStickers({ settings, onSaveNodeImageKey }: UseStickersOptions
 
   useEffect(() => {
     setCustomStickers(loadCustomStickers());
-    return subscribeCustomStickers(() => {
+    maybeAutoPullStickersFromWebDav();
+    const unsub = subscribeCustomStickers(() => {
       setCustomStickers(loadCustomStickers());
     });
+    const onMutated = () => scheduleAutoPushStickersToWebDav();
+    window.addEventListener(CUSTOM_STICKERS_MUTATED_EVENT, onMutated);
+    return () => {
+      unsub();
+      window.removeEventListener(CUSTOM_STICKERS_MUTATED_EVENT, onMutated);
+    };
   }, []);
 
   const enabledThemeGroups = useMemo(

@@ -11,10 +11,11 @@ import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/ser
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
 
 export interface ReplyContextTarget {
-  mode: 'reply' | 'edit';
+  mode: 'reply' | 'quote' | 'edit';
   floorIndex: number;
   commentId: number;
   authorName: string;
+  snippet?: string;
   initialMarkdown?: string;
 }
 
@@ -89,12 +90,18 @@ export function SessionComposer(props: SessionComposerProps) {
     if (!contextTarget) return;
     if (contextTarget.mode === 'edit') {
       setText(contextTarget.initialMarkdown || '');
+    } else if (contextTarget.mode === 'quote') {
+      const page = contextTarget.floorIndex === 0 ? 1 : Math.floor((contextTarget.floorIndex - 1) / 10) + 1;
+      const cleanSnippet = (contextTarget.snippet || '').replace(/\r/g, '').trim();
+      const bodyLine = cleanSnippet ? `\n> ${cleanSnippet.replace(/\n/g, '\n> ')}` : '';
+      const prefix = `> @${contextTarget.authorName} [#${contextTarget.floorIndex}](https://www.nodeseek.com/post-${postId}-${page}#${contextTarget.floorIndex})${bodyLine}\n\n`;
+      setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${prefix}` : prefix));
     } else {
       const mention = `@${contextTarget.authorName} #${contextTarget.floorIndex} `;
       setText((prev) => (prev.includes(mention) ? prev : `${mention}${prev}`));
     }
     requestAnimationFrame(() => textareaRef.current?.focus());
-  }, [contextTarget]);
+  }, [contextTarget, postId]);
 
   const updateText = (val: string) => {
     setText(val);
@@ -196,7 +203,9 @@ export function SessionComposer(props: SessionComposerProps) {
             <span>
               {contextTarget.mode === 'edit'
                 ? `编辑 #${contextTarget.floorIndex} 楼`
-                : `回复 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`}
+                : contextTarget.mode === 'quote'
+                  ? `引用 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`
+                  : `回复 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`}
             </span>
             <button
               type="button"
@@ -331,11 +340,15 @@ export function SessionComposer(props: SessionComposerProps) {
   );
 }
 
-export function buildQuoteTarget(comment: NsCommentItem): ReplyContextTarget {
+export function buildQuoteTarget(
+  comment: NsCommentItem,
+  mode: 'reply' | 'quote' = 'reply'
+): ReplyContextTarget {
   return {
-    mode: 'reply',
+    mode,
     floorIndex: comment.floorIndex,
     commentId: comment.commentId,
     authorName: comment.poster.name,
+    snippet: mode === 'quote' ? (comment.markdown || '').trim().slice(0, 140) : undefined,
   };
 }

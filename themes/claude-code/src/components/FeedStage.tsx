@@ -13,11 +13,9 @@ import type {
 import type { ReadRecord } from '@ns-shared/services/storage';
 import { filterFeedItems } from '@ns-shared/services/filters';
 import { filterLotteryItems } from '@ns-shared/services/nodeseek-api';
-import { requestUserBadges } from '@ns-shared/services/user-badges';
 import { getAllNavCategoryOptions } from '@ns-shared/utils/categories';
 import { BrandLogo } from './BrandLogo';
 import { HighlightText } from './HighlightText';
-import { UserBadge } from './UserBadge';
 import type { ClaudeLogoConfig } from '../services/preferences';
 import { IconClaudeStarburst, IconPlus, IconRefresh, IconSearch, IconTerminal } from './Icons';
 
@@ -142,12 +140,6 @@ export function FeedStage(props: FeedStageProps) {
     [baseItems, settings, category, officialBlockedNames, readPostIds, showHidden, localInput]
   );
 
-  // Batch-hydrate author Lv badges for visible feed rows
-  useEffect(() => {
-    const uids = filtered.visible.slice(0, 30).map((it) => it.authorUid).filter((u) => u > 0);
-    if (uids.length > 0) requestUserBadges(uids, 'high');
-  }, [filtered.visible]);
-
   const catOptions = useMemo(
     () => getAllNavCategoryOptions(categories, user?.isAdmin),
     [categories, user?.isAdmin]
@@ -159,7 +151,7 @@ export function FeedStage(props: FeedStageProps) {
 
   const schedulePrefetch = (postId: number) => {
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = window.setTimeout(() => onPrefetchPost(postId), 80);
+    hoverTimerRef.current = window.setTimeout(() => onPrefetchPost(postId), 260);
   };
 
   const cancelPrefetch = () => {
@@ -459,9 +451,6 @@ export function FeedStage(props: FeedStageProps) {
                       )}
                       <span>{item.authorName}</span>
                     </button>
-                    {item.authorUid > 0 && (
-                      <UserBadge uid={item.authorUid} extendedLevel={settings.extendedLevelEnabled} />
-                    )}
                     <span>· {item.lastActiveRel || '刚刚'}</span>
                     {item.lastCommenterName && <span>最后回复 {item.lastCommenterName}</span>}
                   </div>

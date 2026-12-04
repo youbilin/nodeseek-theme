@@ -140,9 +140,11 @@ export function StickerPicker({
         '已插入本地调试表情（建议点击表情右上角 ↑ 上传至 NodeImage 后公开发帖）',
         'warning'
       );
+      onClose?.();
       return;
     }
     onSelect(` ${customStickerMarkdown(item)} `);
+    onClose?.();
   };
 
   const handleSyncItem = async (item: CustomStickerItem) => {
@@ -217,7 +219,10 @@ export function StickerPicker({
                 type="button"
                 class="ns-spk-cell"
                 title={md}
-                onClick={() => onSelect(` ${md} `)}
+                onClick={() => {
+                  onSelect(` ${md} `);
+                  onClose?.();
+                }}
               >
                 {activeOfficial.is_video ? (
                   <video src={url} muted loop playsInline autoPlay width={60} height={60} />
@@ -244,7 +249,10 @@ export function StickerPicker({
                 type="button"
                 class="ns-spk-cell"
                 title={label}
-                onClick={() => onSelect(` ${md} `)}
+                onClick={() => {
+                  onSelect(` ${md} `);
+                  onClose?.();
+                }}
               >
                 <img
                   src={primaryUrl}

@@ -20,7 +20,16 @@ import {
   peekCachedUserInfo,
   renderBasicMarkdown,
 } from '@ns-shared/services/nodeseek-api';
-import { computeLevelInfo } from '@ns-shared/utils/level';
+import {
+  computeJoinDays,
+  computeLevelInfo,
+  formatJoinDate,
+  formatJoinDaysTooltip,
+  formatLevelTooltip,
+  resolveDaysTier,
+  resolveLevelTier,
+} from '@ns-shared/utils/level';
+import '@ns-shared/styles/badges.css';
 import {
   REPORT_RENDER_SIZE_OPTIONS,
   applyReportAnsiSizing,
@@ -184,6 +193,12 @@ export function InspectorPane(props: InspectorPaneProps) {
 
   const profileLv = profile
     ? computeLevelInfo(profile.coin, profile.rank, settings.extendedLevelEnabled)
+    : null;
+  const profileJoinDays = profile
+    ? computeJoinDays(profile.created_at || profile.created_at_str)
+    : null;
+  const profileJoinDate = profile
+    ? formatJoinDate(profile.created_at || profile.created_at_str)
     : null;
 
   return (
@@ -466,9 +481,28 @@ export function InspectorPane(props: InspectorPaneProps) {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <strong style={{ fontSize: 16 }}>{profile.member_name}</strong>
-                      {profileLv && (
-                        <span className={`ns-claude-code-lv${profileLv.isExtended ? ' is-ext' : ''}`}>
-                          Lv{profileLv.displayLevel}
+                      {(profileLv || profileJoinDays) && (
+                        <span className={`ns-badge-pair${profileLv && profileJoinDays ? ' has-days' : ''}`}>
+                          {profileLv && (
+                            <span
+                              className={`ns-claude-code-lv is-profile${profileLv.isExtended ? ' is-ext' : ''}`}
+                              data-ns-lv-tier={resolveLevelTier(profileLv.displayLevel)}
+                              data-ns-ext-lv-tier={resolveLevelTier(profileLv.displayLevel)}
+                              title={formatLevelTooltip(profileLv)}
+                            >
+                              Lv{profileLv.displayLevel}
+                            </span>
+                          )}
+                          {profileJoinDays && (
+                            <span
+                              className={`ns-join-days-tag is-profile${!profileLv ? ' is-standalone' : ''}`}
+                              data-ns-days-tier={resolveDaysTier(profileJoinDays)}
+                              data-ns-ext-days-tier={resolveDaysTier(profileJoinDays)}
+                              title={formatJoinDaysTooltip(profileJoinDays, profileJoinDate)}
+                            >
+                              {profileJoinDays}天
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>

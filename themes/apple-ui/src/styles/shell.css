@@ -2704,29 +2704,57 @@
 /* ── Inbox iMessage-style Direct Messages ─────────────────────────────────── */
 .ns-dm-layout {
   display: flex;
-  height: 100%;
+  flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .ns-dm-list {
   width: 240px;
   flex-shrink: 0;
+  min-height: 0;
   border-right: 0.5px solid var(--ns-border-hairline);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 8px;
 }
 
 .ns-dm-thread {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.ns-dm-thread-head {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-bottom: 0.5px solid var(--ns-border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ns-dm-mobile-back {
+  display: none;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
 }
 
 .ns-dm-messages {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -4240,12 +4268,19 @@
   }
   .ns-dm-layout {
     flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
   }
   .ns-dm-list {
     width: 100%;
-    max-height: 180px;
+    max-height: 170px;
     border-right: none;
     border-bottom: 0.5px solid var(--ns-border-hairline);
+  }
+  .ns-dm-thread {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
@@ -4364,6 +4399,30 @@
   }
   .ns-sheet-scroll {
     padding: 14px 14px 28px;
+  }
+  /* Mobile iMessage-style full-height master-detail DM switching for smooth touch scroll */
+  .ns-dm-mobile-back {
+    display: inline-flex;
+  }
+  .ns-dm-layout .ns-dm-list {
+    flex: 1;
+    max-height: none;
+    border-bottom: none;
+  }
+  .ns-dm-layout:not(.is-mobile-thread) .ns-dm-thread {
+    display: none;
+  }
+  .ns-dm-layout.is-mobile-thread .ns-dm-list {
+    display: none;
+  }
+  .ns-dm-layout.is-mobile-thread .ns-dm-thread {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ns-dm-messages {
+    padding: 12px;
   }
 }
 

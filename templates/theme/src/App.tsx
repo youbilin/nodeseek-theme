@@ -28,7 +28,6 @@ import { enhanceRichProse } from '@ns-shared/utils/rich-render';
 import { FloorList, type FloorActionTarget } from './components/FloorList';
 import { InboxDrawer } from './components/InboxDrawer';
 import { SpaceDrawer } from './components/SpaceDrawer';
-import { UserBadge } from './components/UserBadge';
 
 export interface AppProps {
   runtime: NsThemeRuntime;
@@ -193,16 +192,7 @@ export function App({ runtime }: AppProps) {
     [feed.items, settings, feed.category, readPostIds, tempShowHidden]
   );
 
-  // Hydrate author level & registration days for visible feed rows & opened post floors
-  useEffect(() => {
-    if (filteredFeed.visible.length === 0) return;
-    const uids = filteredFeed.visible
-      .slice(0, 28)
-      .map((it) => it.authorUid)
-      .filter((u) => u > 0);
-    if (uids.length > 0) requestUserBadges(uids, 'high');
-  }, [filteredFeed.visible]);
-
+  // Hydrate author level & registration days ONLY when viewing an opened post
   useEffect(() => {
     if (!reader.post || reader.comments.length === 0) return;
     const uids = new Set<number>();
@@ -594,7 +584,6 @@ export function App({ runtime }: AppProps) {
                     <a
                       className="{{CLASS_PREFIX}}-row-link"
                       href={item.href}
-                      onMouseEnter={() => reader.prefetch(item.postId)}
                       onClick={(e) => {
                         if (e.metaKey || e.ctrlKey || e.shiftKey) return;
                         e.preventDefault();
@@ -620,11 +609,6 @@ export function App({ runtime }: AppProps) {
                             loading="lazy"
                           />
                           <span className="ns-post-author">{item.authorName}</span>
-                          <UserBadge
-                            uid={item.authorUid}
-                            extendedLevelEnabled={settings.extendedLevelEnabled}
-                            compact
-                          />
                         </span>
                         {item.categoryName ? ` · ${item.categoryName}` : ''} · {item.commentsCount}{' '}
                         回复 · {item.lastActiveRel}
