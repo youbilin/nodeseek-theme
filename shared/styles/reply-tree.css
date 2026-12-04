@@ -1,0 +1,279 @@
+/* ==========================================================================
+   Shared Cross-Page Reply Tree Styles (All 4 Themes + Scaffold)
+
+   Zero-bloat, theme-aware styles using standard CSS variables with clean
+   fallbacks so Apple UI, Modern Board, TG, Claude Code, and starter themes
+   harmonize automatically in both light & dark modes.
+   ========================================================================== */
+
+[data-ns-theme-root] .ns-rt-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ns-bg-seg-track, var(--cc-surface-2, rgba(148, 163, 184, 0.14)));
+  border: 1px solid var(--ns-border-hairline, var(--cc-border, rgba(148, 163, 184, 0.2)));
+  flex-shrink: 0;
+}
+
+[data-ns-theme-root] .ns-rt-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--ns-text-secondary, var(--cc-ink-2, #64748b));
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+[data-ns-theme-root] .ns-rt-toggle-btn:hover {
+  color: var(--ns-text-primary, var(--cc-ink, inherit));
+}
+
+[data-ns-theme-root] .ns-rt-toggle-btn.is-active {
+  background: var(--ns-bg-seg-thumb, var(--cc-surface, #ffffff));
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+[data-ns-theme-root] .ns-rt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 14%, transparent);
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+}
+
+/* ── Inline Parent Context Bar (Timeline & Tree cross-page parent) ────────── */
+[data-ns-theme-root] .ns-rt-parent-wrap {
+  margin: 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-ns-theme-root] .ns-rt-parent-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ns-border-hairline, var(--cc-border, rgba(148, 163, 184, 0.24)));
+  border-left: 2.5px solid var(--ns-accent, var(--cc-accent, #0071e3));
+  background: var(--ns-bg-elevated, var(--cc-surface-2, rgba(148, 163, 184, 0.08)));
+  color: var(--ns-text-secondary, var(--cc-ink-2, #64748b));
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+[data-ns-theme-root] .ns-rt-parent-bar:hover {
+  background: var(--ns-bg-hover, var(--cc-hover, rgba(148, 163, 184, 0.14)));
+  color: var(--ns-text-primary, var(--cc-ink, inherit));
+}
+
+[data-ns-theme-root] .ns-rt-parent-bar.is-missing {
+  border-left-style: dashed;
+}
+
+[data-ns-theme-root] .ns-rt-parent-arrow {
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+[data-ns-theme-root] .ns-rt-parent-tag {
+  font-weight: 650;
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+[data-ns-theme-root] .ns-rt-parent-snippet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.88;
+}
+
+[data-ns-theme-root] .ns-rt-parent-action {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  white-space: nowrap;
+}
+
+/* Inline Parent Preview Card */
+[data-ns-theme-root] .ns-rt-preview-card {
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--ns-bg-elevated, var(--cc-surface-2, rgba(148, 163, 184, 0.1)));
+  border: 1px solid var(--ns-border-hairline, var(--cc-border, rgba(148, 163, 184, 0.22)));
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ns-text-secondary, var(--cc-ink-2, inherit));
+}
+
+[data-ns-theme-root] .ns-rt-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+}
+
+[data-ns-theme-root] .ns-rt-preview-jump {
+  border: none;
+  background: transparent;
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+[data-ns-theme-root] .ns-rt-preview-jump:hover {
+  text-decoration: underline;
+}
+
+/* ── Timeline Inline Branch Pill & Mini-Tree Preview ──────────────────────── */
+[data-ns-theme-root] .ns-rt-branch-wrap {
+  margin-top: 8px;
+}
+
+[data-ns-theme-root] .ns-rt-branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 26%, transparent);
+  background: color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 8%, transparent);
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+[data-ns-theme-root] .ns-rt-branch-pill:hover {
+  background: color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 15%, transparent);
+}
+
+[data-ns-theme-root] .ns-rt-branch-list {
+  margin-top: 7px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 34%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-ns-theme-root] .ns-rt-branch-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ns-border-hairline, var(--cc-border, rgba(148, 163, 184, 0.18)));
+  background: var(--ns-bg-elevated, var(--cc-surface-2, rgba(148, 163, 184, 0.06)));
+  color: var(--ns-text-primary, var(--cc-ink, inherit));
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+[data-ns-theme-root] .ns-rt-branch-item:hover {
+  border-color: var(--ns-accent, var(--cc-accent, #0071e3));
+  background: var(--ns-bg-hover, var(--cc-hover, rgba(148, 163, 184, 0.12)));
+}
+
+[data-ns-theme-root] .ns-rt-branch-item[data-rt-rel="2"] { margin-left: 14px; }
+[data-ns-theme-root] .ns-rt-branch-item[data-rt-rel="3"] { margin-left: 26px; }
+
+/* ── Tree View Mode Indentation & Vertical Thread Guide Rails (Max 3 Levels) ─ */
+[data-ns-theme-root] .ns-rt-tree-item {
+  position: relative;
+}
+
+[data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="1"] {
+  margin-left: 22px;
+  padding-left: 14px;
+  border-left: 2px solid color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 32%, transparent);
+}
+
+[data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="2"] {
+  margin-left: 42px;
+  padding-left: 14px;
+  border-left: 2px solid color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 24%, transparent);
+}
+
+[data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="3"] {
+  margin-left: 58px;
+  padding-left: 14px;
+  border-left: 2px dashed color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 24%, transparent);
+}
+
+[data-ns-theme-root] .ns-rt-collapsed-row {
+  padding: 6px 0;
+}
+
+[data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="1"] { margin-left: 22px; }
+[data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="2"] { margin-left: 42px; }
+[data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="3"] { margin-left: 58px; }
+
+[data-ns-theme-root] .ns-rt-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px dashed var(--ns-border-subtle, var(--cc-border-strong, rgba(148, 163, 184, 0.4)));
+  background: var(--ns-bg-elevated, var(--cc-surface-2, rgba(148, 163, 184, 0.08)));
+  color: var(--ns-accent, var(--cc-accent, #0071e3));
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-ns-theme-root] .ns-rt-expand-btn:hover {
+  border-style: solid;
+  border-color: var(--ns-accent, var(--cc-accent, #0071e3));
+}
+
+@media (max-width: 640px) {
+  [data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="1"] { margin-left: 10px; padding-left: 10px; }
+  [data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="2"] { margin-left: 20px; padding-left: 10px; }
+  [data-ns-theme-root] .ns-rt-tree-item[data-rt-depth="3"] { margin-left: 28px; padding-left: 10px; }
+  [data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="1"] { margin-left: 10px; }
+  [data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="2"] { margin-left: 20px; }
+  [data-ns-theme-root] .ns-rt-collapsed-row[data-rt-depth="3"] { margin-left: 28px; }
+}

@@ -7,6 +7,11 @@ import {
   formatRelativeTime,
   hasEditedTime,
 } from '@ns-shared/services/nodeseek-api';
+import {
+  ReplyBranchFooter,
+  ReplyParentContext,
+} from '@ns-shared/components/ReplyTreeUi';
+import type { ReplyTreeIndex, ReplyTreeNode } from '@ns-shared/utils/reply-tree';
 import { UserInlineBadges } from './UserInlineBadges';
 import type { ReplyTarget } from './ReplyComposer';
 import {
@@ -38,6 +43,14 @@ export interface TgMessageBubbleProps {
   onChickenLeg: (c: NsCommentItem) => void;
   onDislike: (c: NsCommentItem) => void;
   onPin: (c: NsCommentItem) => void;
+  replyNode?: ReplyTreeNode;
+  parentComment?: NsCommentItem;
+  replyTree?: ReplyTreeIndex;
+  commentByFloor?: ReadonlyMap<number, NsCommentItem>;
+  inTreeMode?: boolean;
+  loadingTreePage?: number | null;
+  onJumpFloor?: (floor: number) => void;
+  onLoadTreePage?: (page: number, targetFloor: number) => void;
 }
 
 /**
@@ -60,12 +73,22 @@ function TgMessageBubbleImpl({
   onChickenLeg,
   onDislike,
   onPin,
+  replyNode,
+  parentComment,
+  replyTree,
+  commentByFloor,
+  inTreeMode = false,
+  loadingTreePage = null,
+  onJumpFloor,
+  onLoadTreePage,
 }: TgMessageBubbleProps) {
+  const isTreeChild = Boolean(inTreeMode && replyNode && replyNode.visualDepth > 0);
   return (
     <div
       data-floor={c.floorIndex}
       data-comment-id={c.commentId}
-      class={`tg-msg-row${isOutgoing ? ' is-out' : ' is-in'}${highlighted ? ' is-highlighted' : ''}`}
+      data-rt-depth={isTreeChild ? replyNode!.visualDepth : undefined}
+      class={`tg-msg-row${isOutgoing ? ' is-out' : ' is-in'}${isTreeChild ? ' ns-rt-tree-item' : ''}${highlighted ? ' is-highlighted' : ''}`}
     >
       {!isOutgoing && (
         <button
@@ -107,6 +130,17 @@ function TgMessageBubbleImpl({
           </div>
           <span class="tg-bubble-floor ns-num">#{c.floorIndex}</span>
         </div>
+
+        {replyNode && onJumpFloor && (
+          <ReplyParentContext
+            node={replyNode}
+            parentComment={parentComment}
+            loadingPage={loadingTreePage}
+            onJumpFloor={onJumpFloor}
+            onLoadPage={onLoadTreePage}
+            inTreeMode={inTreeMode}
+          />
+        )}
 
         <div class="ns-prose tg-bubble-prose" dangerouslySetInnerHTML={{ __html: c.html }} />
 
@@ -226,6 +260,15 @@ function TgMessageBubbleImpl({
             {isOutgoing && <span class="tg-out-ticks" aria-label="已发送" />}
           </span>
         </div>
+
+        {!inTreeMode && replyNode && replyTree && commentByFloor && onJumpFloor && (
+          <ReplyBranchFooter
+            node={replyNode}
+            tree={replyTree}
+            commentByFloor={commentByFloor}
+            onJumpFloor={onJumpFloor}
+          />
+        )}
       </div>
     </div>
   );

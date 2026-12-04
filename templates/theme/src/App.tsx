@@ -474,11 +474,15 @@ export function App({ runtime }: AppProps) {
                 </p>
 
                 <FloorList
+                  postId={reader.post.postId}
+                  commentsPerPage={reader.post.commentsPerPage}
                   comments={reader.comments}
                   opUid={reader.post.op.uid}
                   onlyOp={onlyOp}
                   user={user}
                   settings={settings}
+                  loadingExtraPage={reader.loadingExtraPage}
+                  onLoadExtraPage={(pg) => void reader.loadExtraPage(pg)}
                   onOpenSpace={(uid) => setSpaceUid(uid)}
                   onSelectTarget={handleSelectFloorTarget}
                   onToast={(msg, tone) => pushToast(msg, tone)}

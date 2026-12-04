@@ -36,6 +36,17 @@ import { ReplyComposer, type ReplyTarget } from './ReplyComposer';
 import { VoteCard } from './VoteCard';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '@ns-shared/services/user-badges';
+import {
+  ReplyBranchFooter,
+  ReplyCollapsedRow,
+  ReplyParentContext,
+  ReplyViewToggle,
+} from '@ns-shared/components/ReplyTreeUi';
+import {
+  buildReplyTree,
+  flattenReplyTree,
+  type ReplyViewMode,
+} from '@ns-shared/utils/reply-tree';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
 import { applyReportAnsiSizing } from '@ns-shared/utils/report-tabs';
 import {
@@ -188,6 +199,9 @@ export function PostSheet({
   const [loadingPrev, setLoadingPrev] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
+  const [commentViewMode, setCommentViewMode] = useState<ReplyViewMode>('timeline');
+  const [expandedBranches, setExpandedBranches] = useState<Set<number>>(() => new Set());
+  const [loadingTreePage, setLoadingTreePage] = useState<number | null>(null);
   const [showHeaderTitle, setShowHeaderTitle] = useState(false);
   const [showQuickJump, setShowQuickJump] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
@@ -298,6 +312,9 @@ export function PostSheet({
       setError(null);
       setReplyTarget(null);
       setOnlyOp(false);
+      setCommentViewMode('timeline');
+      setExpandedBranches(new Set());
+      setLoadingTreePage(null);
       setShowHeaderTitle(false);
       if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
       setShowQuickJump(false);
@@ -678,6 +695,32 @@ export function PostSheet({
       if (expectedReq === reqIdRef.current) setLoadingPrev(false);
     }
   }, [post, postId, loadingPrev, prevUnloadedPage, onToast]);
+
+  const loadSpecificPage = useCallback(
+    async (pageNum: number, _targetFloor?: number) => {
+      if (!post || !postId || post.postId !== postId || loadingTreePage !== null) return;
+      if (pageNum < 1 || pageNum > post.postPageCount || loadedPages.includes(pageNum)) return;
+      const expectedReq = reqIdRef.current;
+      setLoadingTreePage(pageNum);
+      try {
+        const data = await fetchPostPage(postId, pageNum, false);
+        if (expectedReq !== reqIdRef.current) return;
+        setComments((prev) => {
+          const seen = new Set(prev.map((c) => c.commentId));
+          const merged = [...prev];
+          appendUniqueComments(merged, data.comments, seen);
+          return sortCommentsForDisplay(merged);
+        });
+        setLoadedPages((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum].sort((a, b) => a - b)));
+      } catch (e) {
+        if (expectedReq !== reqIdRef.current || isAbortError(e)) return;
+        onToast(e instanceof Error ? e.message : `加载第 ${pageNum} 页失败`, 'error');
+      } finally {
+        if (expectedReq === reqIdRef.current) setLoadingTreePage(null);
+      }
+    },
+    [post, postId, loadingTreePage, loadedPages, onToast]
+  );
 
   // Auto load next comment page near bottom (depends on activePost & commentsDomSig because sentinel mounts only once activePost renders)
   useEffect(() => {
@@ -1082,6 +1125,47 @@ export function PostSheet({
     const list = activeComments.filter((c) => c.floorIndex > 0);
     return onlyOp && activePost ? list.filter((c) => c.poster.uid === activePost.op.uid) : list;
   }, [activeComments, onlyOp, activePost]);
+
+  const commentByFloor = useMemo(() => {
+    const map = new Map<number, NsCommentItem>();
+    for (const c of activeComments) map.set(c.floorIndex, c);
+    return map;
+  }, [activeComments]);
+
+  const replyTree = useMemo(
+    () =>
+      buildReplyTree(
+        replyComments.map((c) => ({
+          commentId: c.commentId,
+          floorIndex: c.floorIndex,
+          posterName: c.poster.name,
+          markdown: c.markdown,
+          html: c.html,
+        })),
+        {
+          postId: activePost?.postId || 0,
+          commentsPerPage: activePost?.commentsPerPage || 10,
+        }
+      ),
+    [replyComments, activePost?.postId, activePost?.commentsPerPage]
+  );
+
+  const flattenedTreeRows = useMemo(
+    () =>
+      commentViewMode === 'tree'
+        ? flattenReplyTree(replyTree, { expandedParents: expandedBranches })
+        : [],
+    [commentViewMode, replyTree, expandedBranches]
+  );
+
+  const expandBranch = useCallback((parentFloor: number) => {
+    setExpandedBranches((prev) => {
+      if (prev.has(parentFloor)) return prev;
+      const next = new Set(prev);
+      next.add(parentFloor);
+      return next;
+    });
+  }, []);
 
   // In-post fuzzy search across OP & all loaded floors
   const postSearchMatches = useMemo(() => {
@@ -1878,15 +1962,24 @@ export function PostSheet({
                 <span class="ns-comments-title ns-num">
                   讨论楼层（已加载 {replyComments.length} 条 · 共 {activePost.postPageCount} 页）
                 </span>
-                {activePost.postPageCount > 1 && maxLoadedPage < activePost.postPageCount && (
-                  <button
-                    type="button"
-                    class="ns-btn ns-btn-ghost ns-btn-sm"
-                    onClick={() => postId && void loadPost(postId, activePost.postPageCount, false)}
-                  >
-                    跳至最新页 (第 {activePost.postPageCount} 页)
-                  </button>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {replyComments.length > 1 && (
+                    <ReplyViewToggle
+                      mode={commentViewMode}
+                      onChange={setCommentViewMode}
+                      linkedCount={replyTree.linkedCount}
+                    />
+                  )}
+                  {activePost.postPageCount > 1 && maxLoadedPage < activePost.postPageCount && (
+                    <button
+                      type="button"
+                      class="ns-btn ns-btn-ghost ns-btn-sm"
+                      onClick={() => postId && void loadPost(postId, activePost.postPageCount, false)}
+                    >
+                      跳至最新页 (第 {activePost.postPageCount} 页)
+                    </button>
+                  )}
+                </div>
               </div>
 
               {replyComments.length === 0 ? (
@@ -1895,12 +1988,38 @@ export function PostSheet({
                 </div>
               ) : (
                 <div>
-                  {replyComments.map((c) => (
+                  {(commentViewMode === 'tree'
+                    ? flattenedTreeRows
+                    : replyComments.map((c) => ({
+                        kind: 'comment' as const,
+                        floorIndex: c.floorIndex,
+                        node: replyTree.nodes.get(c.floorIndex),
+                      }))
+                  ).map((row) => {
+                    if (row.kind === 'collapsed') {
+                      return (
+                        <ReplyCollapsedRow
+                          key={`collapse-${row.parentFloor}`}
+                          parentFloor={row.parentFloor}
+                          hiddenCount={row.hiddenCount}
+                          visualDepth={row.visualDepth}
+                          onExpand={expandBranch}
+                        />
+                      );
+                    }
+                    const c = commentByFloor.get(row.floorIndex);
+                    if (!c) return null;
+                    const node = row.node;
+                    const parentComment =
+                      node && node.parentFloor !== null ? commentByFloor.get(node.parentFloor) : undefined;
+                    const isTreeChild = commentViewMode === 'tree' && Boolean(node && node.visualDepth > 0);
+                    return (
                     <div
                       key={c.commentId}
                       data-floor={c.floorIndex}
                       data-comment-id={c.commentId}
-                      class={`ns-comment-item${highlightedFloor === c.floorIndex ? ' is-highlighted' : ''}`}
+                      data-rt-depth={isTreeChild ? node!.visualDepth : undefined}
+                      class={`ns-comment-item${isTreeChild ? ' ns-rt-tree-item' : ''}${highlightedFloor === c.floorIndex ? ' is-highlighted' : ''}`}
                     >
                       <div class="ns-comment-head">
                         <div
@@ -1949,6 +2068,14 @@ export function PostSheet({
                       </div>
 
                       <div class="ns-comment-body">
+                        <ReplyParentContext
+                          node={node}
+                          parentComment={parentComment}
+                          loadingPage={loadingTreePage}
+                          onJumpFloor={(fl) => void jumpToFloor(fl)}
+                          onLoadPage={(pg, fl) => void loadSpecificPage(pg, fl)}
+                          inTreeMode={commentViewMode === 'tree'}
+                        />
                         <div
                           class="ns-prose"
                           style={{ fontSize: '14.5px' }}
@@ -2056,9 +2183,19 @@ export function PostSheet({
                             </button>
                           </div>
                         </div>
+
+                        {commentViewMode === 'timeline' && (
+                          <ReplyBranchFooter
+                            node={node}
+                            tree={replyTree}
+                            commentByFloor={commentByFloor}
+                            onJumpFloor={(fl) => void jumpToFloor(fl)}
+                          />
+                        )}
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
 

@@ -2,7 +2,7 @@
   "id": "claude-code",
   "name": "nodeseek-claude-code",
   "displayName": "NodeSeek Claude Code",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "youbilin",
   "license": "MIT",
   "description": "Claude Code Desktop inspired warm editorial & multi-session workspace for NodeSeek: Warm Parchment & Stone Charcoal, Terracotta accent, parallel post sessions, floating capsule composer, on-demand ANSI/Artifact split inspector, customizable logo, Zero-FOUC & 60fps silky motion.",

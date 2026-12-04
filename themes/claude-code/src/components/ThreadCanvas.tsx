@@ -1,4 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  ReplyBranchFooter,
+  ReplyCollapsedRow,
+  ReplyParentContext,
+  ReplyViewToggle,
+} from '@ns-shared/components/ReplyTreeUi';
+import {
+  buildReplyTree,
+  flattenReplyTree,
+  type ReplyViewMode,
+} from '@ns-shared/utils/reply-tree';
 import type {
   AppleUiSettings,
   NsCommentItem,
@@ -65,6 +76,8 @@ export interface ThreadCanvasProps {
   onReload: () => void;
   onGoPage: (page: number) => void;
   onLoadAllComments: () => void;
+  loadingExtraPage?: number | null;
+  onLoadExtraPage?: (pageNo: number) => void;
   onSaveScroll: (postId: number, scrollTop: number) => void;
   onDraftStateChange: (postId: number, hasDraft: boolean) => void;
   onOpenArtifact: (kind: 'report' | 'code', index: number) => void;
@@ -128,6 +141,8 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
     onReload,
     onGoPage,
     onLoadAllComments,
+    loadingExtraPage = null,
+    onLoadExtraPage,
     onSaveScroll,
     onDraftStateChange,
     onOpenArtifact,
@@ -143,6 +158,8 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
   const progressRef = useRef<HTMLDivElement>(null);
 
   const [onlyOp, setOnlyOp] = useState(false);
+  const [commentViewMode, setCommentViewMode] = useState<ReplyViewMode>('timeline');
+  const [expandedBranches, setExpandedBranches] = useState<Set<number>>(() => new Set());
   const [collapseReportsInline, setCollapseReportsInline] = useState(artifactCollapseDefault);
   const [collected, setCollected] = useState(Boolean(post?.collected));
   const [showBackTop, setShowBackTop] = useState(false);
@@ -232,6 +249,61 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
     if (!onlyOp || !post) return list;
     return list.filter((c) => c.poster.uid === post.op.uid || c.poster.isOp);
   }, [comments, onlyOp, post]);
+
+  useEffect(() => {
+    setCommentViewMode('timeline');
+    setExpandedBranches(new Set());
+  }, [post?.postId]);
+
+  const commentByFloor = useMemo(() => {
+    const map = new Map<number, NsCommentItem>();
+    for (const c of comments) map.set(c.floorIndex, c);
+    return map;
+  }, [comments]);
+
+  const replyTree = useMemo(
+    () =>
+      buildReplyTree(
+        replies.map((c) => ({
+          commentId: c.commentId,
+          floorIndex: c.floorIndex,
+          posterName: c.poster.name,
+          markdown: c.markdown,
+          html: c.html,
+        })),
+        {
+          postId: post?.postId || 0,
+          commentsPerPage: post?.commentsPerPage || 10,
+        }
+      ),
+    [replies, post?.postId, post?.commentsPerPage]
+  );
+
+  const flattenedTreeRows = useMemo(
+    () =>
+      commentViewMode === 'tree'
+        ? flattenReplyTree(replyTree, { expandedParents: expandedBranches })
+        : [],
+    [commentViewMode, replyTree, expandedBranches]
+  );
+
+  const expandBranch = useCallback((parentFloor: number) => {
+    setExpandedBranches((prev) => {
+      if (prev.has(parentFloor)) return prev;
+      const next = new Set(prev);
+      next.add(parentFloor);
+      return next;
+    });
+  }, []);
+
+  const jumpToFloor = useCallback((floor: number) => {
+    const el = scrollerRef.current?.querySelector<HTMLElement>(`[data-floor="${floor}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('is-target');
+      window.setTimeout(() => el.classList.remove('is-target'), 2000);
+    }
+  }, []);
 
   const handleToggleCollect = async () => {
     if (!post || !user) {
@@ -665,14 +737,47 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
             <span>
               {onlyOp ? `仅看楼主回复 (${replies.length})` : `社区回复 (${replies.length})`}
             </span>
-            {post.postPageCount > 1 && (
-              <span>
-                第 {page} / {post.postPageCount} 页
-              </span>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {replies.length > 1 && (
+                <ReplyViewToggle
+                  mode={commentViewMode}
+                  onChange={setCommentViewMode}
+                  linkedCount={replyTree.linkedCount}
+                />
+              )}
+              {post.postPageCount > 1 && (
+                <span>
+                  第 {page} / {post.postPageCount} 页
+                </span>
+              )}
+            </div>
           </div>
 
-          {replies.map((c) => {
+          {(commentViewMode === 'tree'
+            ? flattenedTreeRows
+            : replies.map((c) => ({
+                kind: 'comment' as const,
+                floorIndex: c.floorIndex,
+                node: replyTree.nodes.get(c.floorIndex),
+              }))
+          ).map((row) => {
+            if (row.kind === 'collapsed') {
+              return (
+                <ReplyCollapsedRow
+                  key={`collapse-${row.parentFloor}`}
+                  parentFloor={row.parentFloor}
+                  hiddenCount={row.hiddenCount}
+                  visualDepth={row.visualDepth}
+                  onExpand={expandBranch}
+                />
+              );
+            }
+            const c = commentByFloor.get(row.floorIndex);
+            if (!c) return null;
+            const node = row.node;
+            const parentComment =
+              node && node.parentFloor !== null ? commentByFloor.get(node.parentFloor) : undefined;
+            const isTreeChild = commentViewMode === 'tree' && Boolean(node && node.visualDepth > 0);
             const isOp = c.poster.uid === post.op.uid || Boolean(c.poster.isOp);
             const isMe = Boolean(user && c.poster.uid === user.member_id);
             const rx = localReactions[c.commentId];
@@ -682,7 +787,8 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
               <section
                 key={c.commentId}
                 data-floor={c.floorIndex}
-                className={`ns-claude-code-floor${isOp ? ' is-op' : ''}${targetFloor === c.floorIndex ? ' is-target' : ''}`}
+                data-rt-depth={isTreeChild ? node!.visualDepth : undefined}
+                className={`ns-claude-code-floor${isTreeChild ? ' ns-rt-tree-item' : ''}${isOp ? ' is-op' : ''}${targetFloor === c.floorIndex ? ' is-target' : ''}`}
               >
                 <div className="ns-claude-code-floor-head">
                   <div className="ns-claude-code-floor-author">
@@ -713,6 +819,15 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                     {hasEditedTime(c.time) ? ` · ${formatEditedText(c.time)}` : ''}
                   </span>
                 </div>
+
+                <ReplyParentContext
+                  node={node}
+                  parentComment={parentComment}
+                  loadingPage={loadingExtraPage}
+                  onJumpFloor={jumpToFloor}
+                  onLoadPage={onLoadExtraPage ? (pg) => onLoadExtraPage(pg) : undefined}
+                  inTreeMode={commentViewMode === 'tree'}
+                />
 
                 <div className="ns-prose" dangerouslySetInnerHTML={{ __html: c.html }} />
 
@@ -793,6 +908,15 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                     </button>
                   )}
                 </div>
+
+                {commentViewMode === 'timeline' && (
+                  <ReplyBranchFooter
+                    node={node}
+                    tree={replyTree}
+                    commentByFloor={commentByFloor}
+                    onJumpFloor={jumpToFloor}
+                  />
+                )}
               </section>
             );
           })}

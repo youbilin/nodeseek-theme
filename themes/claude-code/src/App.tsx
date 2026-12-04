@@ -614,6 +614,8 @@ export function App({ runtime }: AppProps) {
                 pushUrl(`/post-${reader.postId}-${p}`);
               }}
               onLoadAllComments={() => void reader.loadAllComments()}
+              loadingExtraPage={reader.loadingExtraPage}
+              onLoadExtraPage={(pg) => void reader.loadExtraPage(pg)}
               onSaveScroll={sessionStore.rememberScroll}
               onDraftStateChange={sessionStore.setSessionDraftFlag}
               onOpenArtifact={handleOpenArtifact}

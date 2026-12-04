@@ -37,6 +37,12 @@ import { VoteCard } from './VoteCard';
 import { TgMessageBubble } from './TgMessageBubble';
 import { UserInlineBadges } from './UserInlineBadges';
 import { requestUserBadges } from '@ns-shared/services/user-badges';
+import { ReplyCollapsedRow, ReplyViewToggle } from '@ns-shared/components/ReplyTreeUi';
+import {
+  buildReplyTree,
+  flattenReplyTree,
+  type ReplyViewMode,
+} from '@ns-shared/utils/reply-tree';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
 import { applyReportAnsiSizing } from '@ns-shared/utils/report-tabs';
 import {
@@ -202,6 +208,9 @@ export function TgChatCanvas({
   const [loadingPrev, setLoadingPrev] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
+  const [commentViewMode, setCommentViewMode] = useState<ReplyViewMode>('timeline');
+  const [expandedBranches, setExpandedBranches] = useState<Set<number>>(() => new Set());
+  const [loadingTreePage, setLoadingTreePage] = useState<number | null>(null);
   // Quick-jump visibility is driven straight off the scroll container's
   // data attribute: setState here would re-render the entire message list on
   // every scroll frame.
@@ -307,6 +316,9 @@ export function TgChatCanvas({
       setError(null);
       setReplyTarget(null);
       setOnlyOp(false);
+      setCommentViewMode('timeline');
+      setExpandedBranches(new Set());
+      setLoadingTreePage(null);
       if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(0)';
       quickJumpRef.current?.classList.remove('is-visible');
       setExportMenuOpen(false);
@@ -644,6 +656,31 @@ export function TgChatCanvas({
       setLoadingPrev(false);
     }
   }, [activePost, loadingPrev, prevUnloadedPage, postId, onToast]);
+
+  const loadSpecificPage = useCallback(
+    async (pageNum: number, _targetFloor?: number) => {
+      if (!activePost || loadingTreePage !== null) return;
+      if (pageNum < 1 || pageNum > activePost.postPageCount || loadedPages.includes(pageNum)) return;
+      const targetPid = activePost.postId;
+      setLoadingTreePage(pageNum);
+      try {
+        const pData = await fetchPostPage(targetPid, pageNum);
+        if (targetPid !== postId) return;
+        setComments((prev) => {
+          const seen = new Set(prev.map((c) => c.commentId));
+          const merged = [...prev];
+          appendUniqueComments(merged, pData.comments, seen);
+          return sortCommentsForDisplay(merged);
+        });
+        setLoadedPages((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum].sort((a, b) => a - b)));
+      } catch (e) {
+        onToast(e instanceof Error ? e.message : `加载第 ${pageNum} 页失败`, 'error');
+      } finally {
+        setLoadingTreePage(null);
+      }
+    },
+    [activePost, loadingTreePage, loadedPages, postId, onToast]
+  );
 
   useEffect(() => {
     const sentinel = moreSentinelRef.current;
@@ -1004,6 +1041,61 @@ export function TgChatCanvas({
     const list = activeComments.filter((c) => c.floorIndex > 0);
     return onlyOp && activePost ? list.filter((c) => c.poster.uid === activePost.op.uid) : list;
   }, [activeComments, onlyOp, activePost]);
+
+  const commentByFloor = useMemo(() => {
+    const map = new Map<number, NsCommentItem>();
+    for (const c of activeComments) map.set(c.floorIndex, c);
+    return map;
+  }, [activeComments]);
+
+  const replyTree = useMemo(
+    () =>
+      buildReplyTree(
+        replyComments.map((c) => ({
+          commentId: c.commentId,
+          floorIndex: c.floorIndex,
+          posterName: c.poster.name,
+          markdown: c.markdown,
+          html: c.html,
+        })),
+        {
+          postId: activePost?.postId || 0,
+          commentsPerPage: activePost?.commentsPerPage || 10,
+        }
+      ),
+    [replyComments, activePost?.postId, activePost?.commentsPerPage]
+  );
+
+  const flattenedTreeRows = useMemo(
+    () =>
+      commentViewMode === 'tree'
+        ? flattenReplyTree(replyTree, { expandedParents: expandedBranches })
+        : [],
+    [commentViewMode, replyTree, expandedBranches]
+  );
+
+  const expandBranch = useCallback((parentFloor: number) => {
+    setExpandedBranches((prev) => {
+      if (prev.has(parentFloor)) return prev;
+      const next = new Set(prev);
+      next.add(parentFloor);
+      return next;
+    });
+  }, []);
+
+  const handleJumpFloorSync = useCallback(
+    (floor: number) => {
+      void jumpToFloor(floor);
+    },
+    [jumpToFloor]
+  );
+
+  const handleLoadTreePageSync = useCallback(
+    (page: number, floor: number) => {
+      void loadSpecificPage(page, floor);
+    },
+    [loadSpecificPage]
+  );
 
   const postSearchMatches = useMemo(() => {
     const q = postSearchQuery.trim();
@@ -1824,6 +1916,13 @@ export function TgChatCanvas({
                 <span class="tg-service-pill ns-num">
                   讨论消息 · 已加载 {replyComments.length} 条 · 共 {activePost.postPageCount} 页
                 </span>
+                {replyComments.length > 1 && (
+                  <ReplyViewToggle
+                    mode={commentViewMode}
+                    onChange={setCommentViewMode}
+                    linkedCount={replyTree.linkedCount}
+                  />
+                )}
                 {activePost.postPageCount > 1 && maxLoadedPage < activePost.postPageCount && (
                   <button
                     type="button"
@@ -1844,24 +1943,57 @@ export function TgChatCanvas({
                 </div>
               ) : (
                 <div class="tg-bubbles-list">
-                  {replyComments.map((c) => (
-                    <TgMessageBubble
-                      key={c.commentId}
-                      comment={c}
-                      isOutgoing={Boolean(alignMeRight && c.poster.isMe)}
-                      highlighted={highlightedFloor === c.floorIndex}
-                      isPostOwner={isPostOwner}
-                      alignMeRight={alignMeRight}
-                      settings={settings}
-                      user={user}
-                      onOpenSpace={onOpenSpace}
-                      onSetReplyTarget={setReplyTarget}
-                      onUpvote={handleUpvote}
-                      onChickenLeg={handleChickenLeg}
-                      onDislike={handleDislike}
-                      onPin={handlePin}
-                    />
-                  ))}
+                  {(commentViewMode === 'tree'
+                    ? flattenedTreeRows
+                    : replyComments.map((c) => ({
+                        kind: 'comment' as const,
+                        floorIndex: c.floorIndex,
+                        node: replyTree.nodes.get(c.floorIndex),
+                      }))
+                  ).map((row) => {
+                    if (row.kind === 'collapsed') {
+                      return (
+                        <ReplyCollapsedRow
+                          key={`collapse-${row.parentFloor}`}
+                          parentFloor={row.parentFloor}
+                          hiddenCount={row.hiddenCount}
+                          visualDepth={row.visualDepth}
+                          onExpand={expandBranch}
+                        />
+                      );
+                    }
+                    const c = commentByFloor.get(row.floorIndex);
+                    if (!c) return null;
+                    const node = row.node;
+                    const parentComment =
+                      node && node.parentFloor !== null ? commentByFloor.get(node.parentFloor) : undefined;
+                    return (
+                      <TgMessageBubble
+                        key={c.commentId}
+                        comment={c}
+                        isOutgoing={Boolean(alignMeRight && c.poster.isMe && commentViewMode !== 'tree')}
+                        highlighted={highlightedFloor === c.floorIndex}
+                        isPostOwner={isPostOwner}
+                        alignMeRight={alignMeRight}
+                        settings={settings}
+                        user={user}
+                        onOpenSpace={onOpenSpace}
+                        onSetReplyTarget={setReplyTarget}
+                        onUpvote={handleUpvote}
+                        onChickenLeg={handleChickenLeg}
+                        onDislike={handleDislike}
+                        onPin={handlePin}
+                        replyNode={node}
+                        parentComment={parentComment}
+                        replyTree={replyTree}
+                        commentByFloor={commentByFloor}
+                        inTreeMode={commentViewMode === 'tree'}
+                        loadingTreePage={loadingTreePage}
+                        onJumpFloor={handleJumpFloorSync}
+                        onLoadTreePage={handleLoadTreePageSync}
+                      />
+                    );
+                  })}
                 </div>
               )}
 

@@ -46,6 +46,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
   const [loadedPages, setLoadedPages] = useState<number[]>(() => (post ? [Math.max(1, initialPage)] : []));
   const [loading, setLoading] = useState(false);
   const [commentsLoading, setCommentsLoading] = useState(false);
+  const [loadingExtraPage, setLoadingExtraPage] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -150,6 +151,35 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     }
   }, [post, comments, loadedPages, commentsLoading, maxAllCommentPages]);
 
+  /** Scheme A cross-page lazy loader: fetches ONLY one target page and merges it into current comments. */
+  const loadExtraPage = useCallback(
+    async (pageNo: number): Promise<boolean> => {
+      if (!post || !postId || pageNo < 1 || pageNo > post.postPageCount) return false;
+      if (loadedPages.includes(pageNo) || loadingExtraPage === pageNo) return true;
+      setLoadingExtraPage(pageNo);
+      try {
+        const res = await fetchPostPage(postId, pageNo, false);
+        setComments((prev) => {
+          const byId = new Map<number, NsCommentItem>();
+          for (const c of prev) byId.set(c.commentId, c);
+          for (const c of res.comments) {
+            if (!byId.has(c.commentId)) byId.set(c.commentId, c);
+          }
+          return Array.from(byId.values()).sort((a, b) => a.floorIndex - b.floorIndex);
+        });
+        setLoadedPages((prev) => (prev.includes(pageNo) ? prev : [...prev, pageNo].sort((a, b) => a - b)));
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : `加载第 ${pageNo} 页失败`;
+        callbacksRef.current.onError?.(msg);
+        return false;
+      } finally {
+        setLoadingExtraPage((cur) => (cur === pageNo ? null : cur));
+      }
+    },
+    [post, postId, loadedPages, loadingExtraPage]
+  );
+
   const prefetch = useCallback((id: number) => {
     prefetchPostPage(id);
   }, []);
@@ -164,6 +194,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     loadedPages,
     loading,
     commentsLoading,
+    loadingExtraPage,
     error,
     hasMoreComments,
     openPost,
@@ -171,6 +202,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     goPage,
     reload,
     loadAllComments,
+    loadExtraPage,
     prefetch,
   };
 }
