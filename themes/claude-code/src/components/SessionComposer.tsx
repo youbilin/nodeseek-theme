@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
+import {
+  applyComposerTarget,
+  type ComposerTarget,
+  type EditCommentSession,
+} from '@ns-shared/utils/reply-composer';
 import type { AppleUiSettings, NsCommentItem } from '@ns-shared/types/nodeseek';
 import {
   apiEditComment,
@@ -10,17 +15,11 @@ import { clearDraft, loadDraft, saveDraft } from '@ns-shared/services/storage';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '@ns-shared/services/nodeimage';
 import { IconClose, IconImage, IconSend, IconSmile } from './Icons';
 
-export interface ReplyContextTarget {
-  mode: 'reply' | 'quote' | 'edit';
-  floorIndex: number;
-  commentId: number;
-  authorName: string;
-  snippet?: string;
-  initialMarkdown?: string;
-}
+export type ReplyContextTarget = ComposerTarget;
 
 export interface SessionComposerProps {
   postId: number;
+  commentsPerPage?: number;
   locked: boolean;
   loggedIn: boolean;
   settings: AppleUiSettings;
@@ -28,17 +27,19 @@ export interface SessionComposerProps {
   onClearContext: () => void;
   onUpdateSettings: (patch: Partial<AppleUiSettings>) => void;
   onDraftStateChange: (postId: number, hasDraft: boolean) => void;
-  onSubmitted: () => void;
+  onSubmitted: (mode: 'new' | 'edit', editFloor?: number) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error') => void;
 }
 
 /**
- * Isolated Claude Code floating bottom composer.
+ * Isolated Claude Code bottom capsule composer.
  * Owns its own text state so keystrokes NEVER trigger re-renders in ThreadCanvas.
+ * Preserves active comment edit sessions when the user clicks Quote / Reply on any floor.
  */
 export function SessionComposer(props: SessionComposerProps) {
   const {
     postId,
+    commentsPerPage = 10,
     locked,
     loggedIn,
     settings,
@@ -52,6 +53,8 @@ export function SessionComposer(props: SessionComposerProps) {
 
   const draftKey = `reply:${postId}`;
   const [text, setText] = useState(() => loadDraft(draftKey));
+  const [editSession, setEditSession] = useState<EditCommentSession | null>(null);
+  const [lastInsertedNote, setLastInsertedNote] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -61,6 +64,12 @@ export function SessionComposer(props: SessionComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<{ key: string; val: string } | null>(null);
+  const textRef = useRef(text);
+  textRef.current = text;
+  const editSessionRef = useRef<EditCommentSession | null>(editSession);
+  editSessionRef.current = editSession;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
 
   const flushPendingDraft = () => {
     if (draftTimerRef.current !== null) {
@@ -74,38 +83,53 @@ export function SessionComposer(props: SessionComposerProps) {
     }
   };
 
-  // Sync draft when switching sessions (flushing any pending write for the previous post first)
+  // Sync draft & clear edit session when switching sessions
   useEffect(() => {
     flushPendingDraft();
     const saved = loadDraft(`reply:${postId}`);
     setText(saved);
+    textRef.current = saved;
+    setEditSession(null);
+    editSessionRef.current = null;
+    setLastInsertedNote(null);
     setPreview(false);
     setStickerOpen(false);
   }, [postId]);
 
   useEffect(() => flushPendingDraft, []);
 
-  // Apply quote-reply or edit-comment context
+  // Apply quote-reply or edit-comment context while preserving active edit sessions
   useEffect(() => {
     if (!contextTarget) return;
-    if (contextTarget.mode === 'edit') {
-      setText(contextTarget.initialMarkdown || '');
-    } else if (contextTarget.mode === 'quote') {
-      const page = contextTarget.floorIndex === 0 ? 1 : Math.floor((contextTarget.floorIndex - 1) / 10) + 1;
-      const cleanSnippet = (contextTarget.snippet || '').replace(/\r/g, '').trim();
-      const bodyLine = cleanSnippet ? `\n> ${cleanSnippet.replace(/\n/g, '\n> ')}` : '';
-      const prefix = `> @${contextTarget.authorName} [#${contextTarget.floorIndex}](https://www.nodeseek.com/post-${postId}-${page}#${contextTarget.floorIndex})${bodyLine}\n\n`;
-      setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${prefix}` : prefix));
-    } else {
-      const mention = `@${contextTarget.authorName} #${contextTarget.floorIndex} `;
-      setText((prev) => (prev.includes(mention) ? prev : `${mention}${prev}`));
+    const applied = applyComposerTarget(
+      { content: textRef.current, editSession: editSessionRef.current },
+      contextTarget,
+      postId,
+      commentsPerPage
+    );
+    setEditSession(applied.editSession);
+    editSessionRef.current = applied.editSession;
+    setText(applied.content);
+    textRef.current = applied.content;
+    setLastInsertedNote(applied.insertedIntoEditLabel);
+    if (applied.insertedIntoEditLabel && applied.editSession) {
+      onToastRef.current(
+        `正在编辑 #${applied.editSession.floorIndex} 楼 · ${applied.insertedIntoEditLabel}`,
+        'default'
+      );
     }
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }, [contextTarget, postId]);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+    });
+  }, [contextTarget, postId, commentsPerPage]);
 
   const updateText = (val: string) => {
     setText(val);
-    if (contextTarget?.mode !== 'edit') {
+    if (!editSessionRef.current) {
       onDraftStateChange(postId, Boolean(val.trim()));
       pendingDraftRef.current = { key: draftKey, val };
       if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
@@ -159,19 +183,26 @@ export function SessionComposer(props: SessionComposerProps) {
   const handleSubmit = async () => {
     const content = text.trim();
     if (!content || sending || locked || !loggedIn) return;
+    const activeEdit = editSessionRef.current;
     setSending(true);
     try {
-      const res =
-        contextTarget?.mode === 'edit'
-          ? await apiEditComment({
-              postId,
-              commentId: contextTarget.commentId,
-              content,
-            })
-          : await apiNewComment(postId, content);
+      const res = activeEdit
+        ? await apiEditComment({
+            postId,
+            commentId: activeEdit.commentId,
+            content,
+          })
+        : await apiNewComment(postId, content);
 
       if (res.success) {
-        if (contextTarget?.mode !== 'edit') {
+        if (activeEdit) {
+          setEditSession(null);
+          editSessionRef.current = null;
+          setLastInsertedNote(null);
+          const restored = loadDraft(draftKey);
+          setText(restored);
+          textRef.current = restored;
+        } else {
           if (draftTimerRef.current !== null) {
             window.clearTimeout(draftTimerRef.current);
             draftTimerRef.current = null;
@@ -179,12 +210,13 @@ export function SessionComposer(props: SessionComposerProps) {
           pendingDraftRef.current = null;
           clearDraft(draftKey);
           onDraftStateChange(postId, false);
+          setText('');
+          textRef.current = '';
         }
-        setText('');
         setPreview(false);
         onClearContext();
-        onToast(contextTarget?.mode === 'edit' ? '评论已更新' : '回复已发布', 'success');
-        onSubmitted();
+        onToast(activeEdit ? '评论已更新' : '回复已发布', 'success');
+        onSubmitted(activeEdit ? 'edit' : 'new', activeEdit?.floorIndex);
       } else {
         onToast(res.message || '发送失败', 'error');
       }
@@ -195,24 +227,35 @@ export function SessionComposer(props: SessionComposerProps) {
     }
   };
 
+  const activeContextLabel = editSession
+    ? lastInsertedNote
+      ? `正在编辑 #${editSession.floorIndex} 楼 · ${lastInsertedNote}`
+      : `正在编辑 #${editSession.floorIndex} 楼（可点引用/回复插入，保存仍修改原楼层）`
+    : contextTarget
+      ? contextTarget.mode === 'quote'
+        ? `引用 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`
+        : `回复 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`
+      : null;
+
   return (
     <div className="ns-claude-code-composer-dock">
       <div className="ns-claude-code-composer-card">
-        {contextTarget && (
+        {activeContextLabel && (
           <div className="ns-claude-code-context-chip">
-            <span>
-              {contextTarget.mode === 'edit'
-                ? `编辑 #${contextTarget.floorIndex} 楼`
-                : contextTarget.mode === 'quote'
-                  ? `引用 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`
-                  : `回复 @${contextTarget.authorName} · #${contextTarget.floorIndex}F`}
-            </span>
+            <span>{activeContextLabel}</span>
             <button
               type="button"
               style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
-              aria-label="取消上下文"
+              aria-label={editSession ? '取消编辑' : '取消上下文'}
               onClick={() => {
-                if (contextTarget.mode === 'edit') setText(loadDraft(draftKey));
+                if (editSession) {
+                  setEditSession(null);
+                  editSessionRef.current = null;
+                  setLastInsertedNote(null);
+                  const restored = loadDraft(draftKey);
+                  setText(restored);
+                  textRef.current = restored;
+                }
                 onClearContext();
               }}
             >
@@ -320,14 +363,14 @@ export function SessionComposer(props: SessionComposerProps) {
           <div className="ns-claude-code-composer-submit">
             {loggedIn && !locked && (
               <span className="ns-claude-code-composer-hint">
-                {contextTarget?.mode === 'edit' ? '保存修改 · ⌘↵' : '⌘↵'}
+                {editSession ? '保存修改 · ⌘↵' : '⌘↵'}
               </span>
             )}
             <button
               type="button"
               className="ns-claude-code-send-btn"
-              title={sending ? '发送中…' : contextTarget?.mode === 'edit' ? '保存修改 (⌘↵)' : '发送回复 (⌘↵)'}
-              aria-label={contextTarget?.mode === 'edit' ? '保存修改' : '发送回复'}
+              title={sending ? '发送中…' : editSession ? '保存修改 (⌘↵)' : '发送回复 (⌘↵)'}
+              aria-label={editSession ? '保存修改' : '发送回复'}
               disabled={!loggedIn || locked || sending || !text.trim()}
               onClick={() => void handleSubmit()}
             >

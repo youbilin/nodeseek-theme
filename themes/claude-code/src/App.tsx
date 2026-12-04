@@ -609,6 +609,8 @@ export function App({ runtime }: AppProps) {
               artifactDeck={artifactDeck}
               onBackToFeed={backToFeed}
               onReload={reader.reload}
+              onRefreshCommentPage={(pg) => void reader.refreshCommentPage(pg)}
+              onReloadLatest={() => void reader.reloadLatestPage()}
               onGoPage={(p) => {
                 reader.goPage(p);
                 pushUrl(`/post-${reader.postId}-${p}`);

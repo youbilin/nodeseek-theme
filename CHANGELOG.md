@@ -4,6 +4,28 @@
 
 ---
 
+## [apple-ui v1.7.0] / [modern-board v2.1.0] / [tg v1.2.0] / [claude-code v1.1.0] - 2026-12-05
+
+### Fixed
+- **全主题与脚手架修复：编辑已发评论时点击「引用」或「回复」误发为新楼层**：
+  - 根因：点击楼层「引用」或「回复」时直接覆盖了编辑器的 `replyTarget`，将 `mode: 'edit'` 清除为 `'quote' | 'reply'`，导致点击发送时走 `apiNewComment` 发成了一条新评论而非修改原楼层。
+  - 新增共享纯状态机 `shared/utils/reply-composer.ts`（`applyComposerTarget`），独立维护 `editSession`（保留 `commentId` 与 `floorIndex`）：编辑评论期间点击任意楼层（含主帖）的「引用」或「回复」，将直接插入标准引用块/`@`提及并继续保持编辑状态，保存仍调用 `apiEditComment` 原地更新该楼层（不清空未发新回复草稿、不丢已加载分页与滚动位置）。
+  - 同步升级 `templates/theme/` 脚手架（同时修复脚手架 `FloorList` 对 0 楼误显评论编辑按钮的问题）。
+- **全 4 套主题修复：点开帖子时的快速上划/下滑浮动胶囊遮挡回帖/发送按钮**：
+  - 根因：`apple-ui`、`modern-board`、`tg` 与 `claude-code` 此前将浮动快捷定位按钮用硬编码 `bottom: 84px / 104px` 绝对定位在外层容器中，回复框展开/多行输入/打开表情包时会直接盖住右侧发送按钮，常规浏览时亦会遮挡楼层右侧「回复」按钮。
+  - 改为结构性隔离布局：在全部 4 套主题中新增滚动视口舞台容器（`.ns-sheet-stage` / `.tg-chat-stage` / `.ns-claude-code-thread-stage`）严格位于底部回复区之上（回复区 `z-index: 25` > 胶囊 `z-index: 12`），无论输入框展开多高或打开表情包都绝不遮挡发送按钮；同时为桌面/平板滚动区预留右侧安全槽与底部留白，确保任何楼层右侧「引用/回复」按钮永不被遮挡，并在移动端输入聚焦时自动隐退浮动胶囊。
+- **稀疏分页跳末页后倒拉前页与向上翻页失效修复**：
+  - 新增共享稀疏分页工具 `shared/utils/post-pagination.ts`（`getNextUnloadedPage`、`getPrevUnloadedPage`、`getCommentPageGap`、`isFloorAfterGap`）。
+  - 修复跳转末页（如 `[1, 50]`）后底部哨兵错误返回第 2 页并在后台狂拉 2–49 页的 Bug，以及 `prevUnloadedPage` 因 `minLoaded` 恒为 1 导致向上加载按钮从不显示的 Bug。
+
+### Added
+- **全主题与脚手架新增一键「直达评论末页」快捷跳转**：
+  - 在全部 4 套主题的粘性顶栏、评论区头部及快捷定位胶囊（`↑ / 评 / 末`）均提供一键直达最后一页评论，仅发 1 次请求直接加载末页并平滑滚动到最新楼层，不再需要一路下滑加载中间所有页面。
+  - 在跳过中间页的楼层断层处内联渲染页间省略提示条（如 `已跳过第 2 – 49 页（共 48 页） · 加载第 49 页 ↑`），支持按需逐页回看更早评论。
+  - `shared/hooks/usePostReader.ts` 新增 `goLastPage()`、`refreshCommentPage()`、`reloadLatestPage()`，切页时保留主帖 0 楼内容，`claude-code` 与 `templates/theme` 同步升级分页体验。
+
+---
+
 ## [nodeseek-tg v1.1.4] / [1.6.1] / [2.0.8] - 2026-12-01
 
 ### Fixed

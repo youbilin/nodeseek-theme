@@ -42,7 +42,9 @@ import {
 import { UserBadge } from './UserBadge';
 import { VoteCard } from './VoteCard';
 import {
+  IconArrowDown,
   IconArrowLeft,
+  IconArrowUp,
   IconBookmark,
   IconClaudeStarburst,
   IconCode,
@@ -74,6 +76,8 @@ export interface ThreadCanvasProps {
   artifactDeck: ArtifactDeck;
   onBackToFeed: () => void;
   onReload: () => void;
+  onRefreshCommentPage?: (pageNo?: number) => void;
+  onReloadLatest?: () => void;
   onGoPage: (page: number) => void;
   onLoadAllComments: () => void;
   loadingExtraPage?: number | null;
@@ -139,6 +143,8 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
     artifactDeck,
     onBackToFeed,
     onReload,
+    onRefreshCommentPage,
+    onReloadLatest,
     onGoPage,
     onLoadAllComments,
     loadingExtraPage = null,
@@ -156,6 +162,9 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
+  const repliesHeadRef = useRef<HTMLDivElement>(null);
+  const pendingScrollBottomRef = useRef(false);
+  const replySeqRef = useRef(0);
 
   const [onlyOp, setOnlyOp] = useState(false);
   const [commentViewMode, setCommentViewMode] = useState<ReplyViewMode>('timeline');
@@ -164,6 +173,9 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
   const [collected, setCollected] = useState(Boolean(post?.collected));
   const [showBackTop, setShowBackTop] = useState(false);
   const [replyContext, setReplyContext] = useState<ReplyContextTarget | null>(null);
+  const selectReplyContext = useCallback((target: Omit<ReplyContextTarget, 'seq'>) => {
+    setReplyContext({ ...target, seq: ++replySeqRef.current });
+  }, []);
   const [localReactions, setLocalReactions] = useState<
     Record<
       number,
@@ -203,6 +215,57 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
       scroller.scrollTop = savedScrollTop > 0 ? savedScrollTop : 0;
     });
   }, [post?.postId, targetFloor, savedScrollTop]);
+
+  // Scroll smoothly to bottom once a jump-to-last-page or new-reply reload completes
+  useEffect(() => {
+    if (!pendingScrollBottomRef.current || loading || !post) return;
+    pendingScrollBottomRef.current = false;
+    requestAnimationFrame(() => {
+      const scroller = scrollerRef.current;
+      if (scroller) {
+        scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+      }
+    });
+  }, [post?.postId, page, loading, comments.length]);
+
+  const isOnLastPage = Boolean(post && page >= post.postPageCount);
+  const hasUnloadedLastPage = Boolean(post && post.postPageCount > 1 && page < post.postPageCount);
+
+  const handleJumpLastPage = useCallback(() => {
+    if (!post) return;
+    if (page < post.postPageCount) {
+      pendingScrollBottomRef.current = true;
+      onGoPage(post.postPageCount);
+    } else {
+      const scroller = scrollerRef.current;
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    }
+  }, [post, page, onGoPage]);
+
+  const handleComposerSubmitted = useCallback(
+    (mode: 'new' | 'edit', editFloor?: number) => {
+      if (mode === 'edit') {
+        if (onRefreshCommentPage) {
+          const perPage = Math.max(1, post?.commentsPerPage || 10);
+          const editPage =
+            editFloor && editFloor > 0
+              ? Math.min(Math.max(1, Math.floor((editFloor - 1) / perPage) + 1), post?.postPageCount || 1)
+              : page;
+          onRefreshCommentPage(editPage);
+        } else {
+          onReload();
+        }
+        return;
+      }
+      pendingScrollBottomRef.current = true;
+      if (onReloadLatest) {
+        onReloadLatest();
+      } else {
+        onReload();
+      }
+    },
+    [post?.commentsPerPage, post?.postPageCount, page, onRefreshCommentPage, onReloadLatest, onReload]
+  );
 
   // Zero-VDOM GPU reading progress bar + volatile scroll memory + floating back-to-top pill
   useScrollTick(
@@ -497,6 +560,18 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
             只看楼主
           </button>
 
+          {post.postPageCount > 1 && (
+            <button
+              type="button"
+              className={`ns-claude-code-btn is-ghost is-sm${hasUnloadedLastPage ? ' is-active' : ''}`}
+              title={`直达最后一页评论（第 ${post.postPageCount} 页，不加载中间页）`}
+              onClick={handleJumpLastPage}
+            >
+              <IconArrowDown size={12} />
+              <span>{isOnLastPage ? `第 ${page}/${post.postPageCount} 页` : `末页 (${post.postPageCount})`}</span>
+            </button>
+          )}
+
           {artifactDeck.totalCount > 0 && (
             <button
               type="button"
@@ -562,6 +637,8 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
         <div ref={progressRef} className="ns-claude-code-progress-line" />
       </div>
 
+      {/* Scrollable Thread Stage (keeps floating Quick-Jump strictly above SessionComposer) */}
+      <div className="ns-claude-code-thread-stage">
       {/* Main Scrollable Thread Stream */}
       <div
         ref={scrollerRef}
@@ -717,14 +794,14 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                 <button
                   type="button"
                   className="ns-claude-code-react-btn"
-                  onClick={() => setReplyContext(buildQuoteTarget(opComment, 'quote'))}
+                  onClick={() => selectReplyContext(buildQuoteTarget(opComment, 'quote'))}
                 >
                   引用主帖
                 </button>
                 <button
                   type="button"
                   className="ns-claude-code-react-btn"
-                  onClick={() => setReplyContext(buildQuoteTarget(opComment, 'reply'))}
+                  onClick={() => selectReplyContext(buildQuoteTarget(opComment, 'reply'))}
                 >
                   回复楼主
                 </button>
@@ -733,7 +810,7 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
           )}
 
           {/* Replies Section */}
-          <div className="ns-claude-code-replies-head">
+          <div ref={repliesHeadRef} className="ns-claude-code-replies-head">
             <span>
               {onlyOp ? `仅看楼主回复 (${replies.length})` : `社区回复 (${replies.length})`}
             </span>
@@ -749,6 +826,15 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                 <span>
                   第 {page} / {post.postPageCount} 页
                 </span>
+              )}
+              {hasUnloadedLastPage && (
+                <button
+                  type="button"
+                  className="ns-claude-code-btn is-ghost is-sm"
+                  onClick={handleJumpLastPage}
+                >
+                  直达末页 (第 {post.postPageCount} 页) ↓
+                </button>
               )}
             </div>
           </div>
@@ -869,14 +955,14 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                   <button
                     type="button"
                     className="ns-claude-code-react-btn"
-                    onClick={() => setReplyContext(buildQuoteTarget(c, 'quote'))}
+                    onClick={() => selectReplyContext(buildQuoteTarget(c, 'quote'))}
                   >
                     引用
                   </button>
                   <button
                     type="button"
                     className="ns-claude-code-react-btn"
-                    onClick={() => setReplyContext(buildQuoteTarget(c, 'reply'))}
+                    onClick={() => selectReplyContext(buildQuoteTarget(c, 'reply'))}
                   >
                     回复
                   </button>
@@ -885,7 +971,7 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                       type="button"
                       className="ns-claude-code-react-btn"
                       onClick={() =>
-                        setReplyContext({
+                        selectReplyContext({
                           mode: 'edit',
                           floorIndex: c.floorIndex,
                           commentId: c.commentId,
@@ -921,11 +1007,20 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
             );
           })}
 
-          {/* Thread pagination / Expand all */}
+          {/* Thread pagination / Quick last page / Expand all */}
           {(hasMoreComments || post.postPageCount > 1) && (
             <div className="ns-claude-code-pager">
               {post.postPageCount > 1 && (
                 <>
+                  {page > 2 && (
+                    <button
+                      type="button"
+                      className="ns-claude-code-btn is-sm"
+                      onClick={() => onGoPage(1)}
+                    >
+                      首页
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="ns-claude-code-btn is-sm"
@@ -945,6 +1040,15 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                   >
                     下一页
                   </button>
+                  {page < post.postPageCount && (
+                    <button
+                      type="button"
+                      className="ns-claude-code-btn is-sm is-active"
+                      onClick={handleJumpLastPage}
+                    >
+                      末页 ({post.postPageCount}) ↓
+                    </button>
+                  )}
                 </>
               )}
               {hasMoreComments && (
@@ -962,20 +1066,54 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
         </article>
       </div>
 
-      {/* Floating Scroll-to-Top Warm Glass Pill */}
-      <button
-        type="button"
-        className={`ns-claude-code-top-pill${showBackTop ? ' is-visible' : ''}`}
-        title="回到主帖顶部"
-        aria-label="回到主帖顶部"
-        onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+      {/* Floating Quick-Jump Capsule (inside .ns-claude-code-thread-stage: NEVER overlaps SessionComposer!) */}
+      <div
+        className={`ns-claude-code-quickjump${showBackTop || hasUnloadedLastPage ? ' is-visible' : ''}`}
+        role="group"
+        aria-label="快捷定位"
       >
-        ↑ 顶部
-      </button>
+        <button
+          type="button"
+          className="ns-claude-code-qj-btn"
+          title="回到主帖顶部"
+          aria-label="回到顶部"
+          onClick={() => scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <IconArrowUp size={14} />
+        </button>
+        <button
+          type="button"
+          className="ns-claude-code-qj-btn"
+          title="跳至评论区"
+          aria-label="跳至评论区"
+          onClick={() => repliesHeadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
+          <span style={{ fontSize: '11px', fontWeight: 600 }}>评</span>
+        </button>
+        <button
+          type="button"
+          className={`ns-claude-code-qj-btn${hasUnloadedLastPage ? ' is-last-page' : ''}`}
+          title={
+            hasUnloadedLastPage
+              ? `直达最后一页评论（第 ${post.postPageCount} 页）`
+              : '直达最新楼层'
+          }
+          aria-label={hasUnloadedLastPage ? '直达最后一页评论' : '直达底部'}
+          onClick={handleJumpLastPage}
+        >
+          {hasUnloadedLastPage ? (
+            <span style={{ fontSize: '11px', fontWeight: 700 }}>末</span>
+          ) : (
+            <IconArrowDown size={14} />
+          )}
+        </button>
+      </div>
+      </div>
 
-      {/* Floating Capsule Composer */}
+      {/* Docked Warm Capsule Composer */}
       <SessionComposer
         postId={post.postId}
+        commentsPerPage={post.commentsPerPage}
         locked={post.locked > 0}
         loggedIn={Boolean(user)}
         settings={settings}
@@ -983,7 +1121,7 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
         onClearContext={() => setReplyContext(null)}
         onUpdateSettings={onUpdateSettings}
         onDraftStateChange={onDraftStateChange}
-        onSubmitted={onReload}
+        onSubmitted={handleComposerSubmitted}
         onToast={onToast}
       />
     </div>

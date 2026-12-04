@@ -3,8 +3,11 @@ import type { NsCommentItem, NsUser, ThemeBaseSettings } from '@ns-shared/types/
 import {
   apiLikeOrDislike,
   apiUpvote,
+  formatEditedText,
+  formatEditedTooltip,
   formatExactTime,
   formatRelativeTime,
+  hasEditedTime,
 } from '@ns-shared/services/nodeseek-api';
 import {
   ReplyBranchFooter,
@@ -251,6 +254,14 @@ export function FloorList({
             >
               {formatRelativeTime(c.time.createdDate, c.time.createdDateRel)}
             </span>
+            {hasEditedTime(c.time) && (
+              <span
+                className="{{CLASS_PREFIX}}-meta"
+                title={formatEditedTooltip(c.time)}
+              >
+                · {formatEditedText(c.time)}
+              </span>
+            )}
           </div>
           <span className="{{CLASS_PREFIX}}-floor-num">#{c.floorIndex}</span>
         </div>
@@ -307,7 +318,7 @@ export function FloorList({
           </div>
 
           <div className="{{CLASS_PREFIX}}-reaction-group ns-reaction-group">
-            {isMe && (
+            {isMe && c.floorIndex > 0 && (
               <button
                 type="button"
                 className="{{CLASS_PREFIX}}-react-btn ns-react-btn"

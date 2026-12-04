@@ -847,7 +847,21 @@
     padding-right: 14px;
   }
 
+  .ns-claude-code-thread-body {
+    padding-bottom: 76px;
+  }
+
+  .ns-claude-code-quickjump {
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .ns-claude-code-thread-shell:has(.ns-claude-code-composer-dock:focus-within) .ns-claude-code-quickjump {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .ns-claude-code-composer-dock {
-    padding: 20px 12px 10px;
+    padding: 8px 12px 10px;
   }
 }

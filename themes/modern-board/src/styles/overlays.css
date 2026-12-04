@@ -875,13 +875,22 @@
   transform: translateY(0);
 }
 
+.ns-sheet-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .ns-sheet-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 24px 30px 36px;
+  padding: 24px 56px 72px 30px;
 }
 
 /* ── Post Detail Typography & Content Rendering ───────────────────────────── */
@@ -1733,6 +1742,8 @@
 /* ── Elastic Bottom Reply Composer ────────────────────────────────────────── */
 
 .ns-composer-dock {
+  position: relative;
+  z-index: 25;
   flex-shrink: 0;
   padding: 10px 20px 14px;
   background: var(--ns-bg-glass);
@@ -3013,13 +3024,13 @@
   color: var(--ns-text-primary);
 }
 
-/* PostSheet Floating Quick-Jump Capsule */
+/* PostSheet Floating Quick-Jump Capsule (anchored inside .ns-sheet-stage, above .ns-composer-dock) */
 
 .ns-sheet-quickjump {
   position: absolute;
-  right: 18px;
-  bottom: 84px;
-  z-index: 20;
+  right: 10px;
+  bottom: 14px;
+  z-index: 12;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -3029,6 +3040,7 @@
   backdrop-filter: saturate(180%) blur(18px);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   box-shadow: var(--ns-shadow-popover), var(--ns-inner-highlight);
+  transition: opacity 150ms ease;
   animation: nsFadeIn 160ms ease;
 }
 
@@ -3046,6 +3058,34 @@
 .ns-quickjump-btn:hover {
   background: var(--ns-bg-active);
   color: var(--ns-accent);
+}
+
+.ns-quickjump-btn.is-last-page {
+  color: var(--ns-accent);
+  background: var(--ns-accent-soft);
+}
+
+.ns-quickjump-btn.is-last-page:hover {
+  background: var(--ns-accent);
+  color: var(--ns-accent-text);
+}
+
+.ns-page-gap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-bg-elevated);
+  border: 1px dashed var(--ns-border-subtle);
+}
+
+.ns-page-gap-text {
+  font-size: 12.5px;
+  color: var(--ns-text-secondary);
 }
 
 /* FeedView Floating Back-to-Top Glass Pill */
@@ -3084,7 +3124,7 @@
   }
 
 .ns-sheet-scroll {
-    padding: 18px 18px 28px;
+    padding: 18px 52px 72px 18px;
   }
 
 .ns-dm-layout {
@@ -3146,6 +3186,15 @@
 
 .ns-sheet-quickjump {
     right: 10px;
-    bottom: 76px;
+    bottom: 10px;
+  }
+
+.ns-sheet-panel:has(.ns-composer-dock:focus-within) .ns-sheet-quickjump {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+.ns-sheet-scroll {
+    padding: 14px 14px 76px;
   }
 }

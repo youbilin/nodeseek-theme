@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
   AppleUiSettings,
@@ -48,6 +49,12 @@ import {
   flattenReplyTree,
   type ReplyViewMode,
 } from '@ns-shared/utils/reply-tree';
+import {
+  getCommentPageGap,
+  getNextUnloadedPage,
+  getPrevUnloadedPage,
+  isFloorAfterGap,
+} from '@ns-shared/utils/post-pagination';
 import { enhanceRichProse } from '../utils/rich-render';
 import { applyReportAnsiSizing, extractTabGroupsFromHtml } from '../utils/report-tabs';
 
@@ -158,15 +165,6 @@ function matchesTargetComment(
   return undefined;
 }
 
-function getNextUnloadedPage(loadedPages: number[], totalPages: number): number | null {
-  if (totalPages <= 1) return null;
-  const loadedSet = new Set(loadedPages);
-  for (let p = 1; p <= totalPages; p++) {
-    if (!loadedSet.has(p)) return p;
-  }
-  return null;
-}
-
 export function PostSheet({
   postId,
   initialTitle,
@@ -205,6 +203,7 @@ export function PostSheet({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingPrev, setLoadingPrev] = useState(false);
+  const [jumpingLast, setJumpingLast] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   const [commentViewMode, setCommentViewMode] = useState<ReplyViewMode>('timeline');
@@ -214,6 +213,10 @@ export function PostSheet({
   const [showQuickJump, setShowQuickJump] = useState(false);
   const [highlightedFloor, setHighlightedFloor] = useState<number | null>(null);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const replySeqRef = useRef(0);
+  const selectReplyTarget = useCallback((target: Omit<ReplyTarget, 'seq'>) => {
+    setReplyTarget({ ...target, seq: ++replySeqRef.current });
+  }, []);
 
   // One-click Markdown export menu & status
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -805,17 +808,75 @@ export function PostSheet({
   const nextUnloadedPage = activePost ? getNextUnloadedPage(loadedPages, activePost.postPageCount) : null;
   const hasMorePages = nextUnloadedPage !== null;
 
-  // Upward pagination, mirroring the downward one. A notification jump now loads
-  // only its own page, so anything above the loaded window is fetched on demand.
-  const prevUnloadedPage = useMemo(() => {
-    if (!activePost || activePost.postPageCount <= 1) return null;
-    const minLoaded = loadedPages.length > 0 ? Math.min(...loadedPages) : 1;
-    for (let p = minLoaded - 1; p >= 2; p--) {
-      if (!loadedPages.includes(p)) return p;
-    }
-    return null;
-  }, [activePost, loadedPages]);
+  // Sparse-window upward pagination: when user jumps directly to the last page
+  // or a notification target page (e.g. loadedPages = [1, 50]), `prevUnloadedPage`
+  // walks downward from `maxLoadedPage - 1` (49 -> 48 -> ...) while `nextUnloadedPage`
+  // stays null so scrolling to the bottom never auto-downloads skipped pages 2..49.
+  const prevUnloadedPage = useMemo(
+    () => (activePost ? getPrevUnloadedPage(loadedPages, activePost.postPageCount) : null),
+    [activePost, loadedPages]
+  );
+  const pageGap = useMemo(
+    () => (activePost ? getCommentPageGap(loadedPages, activePost.postPageCount) : null),
+    [activePost, loadedPages]
+  );
   const hasPrevPages = prevUnloadedPage !== null;
+  const hasUnloadedLastPage = Boolean(
+    activePost && activePost.postPageCount > 1 && maxLoadedPage < activePost.postPageCount
+  );
+
+  const jumpToLastPage = useCallback(async () => {
+    const scroller = scrollRef.current;
+    if (!activePost || !postId || activePost.postId !== postId) return;
+    if (maxLoadedPage >= activePost.postPageCount) {
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+      return;
+    }
+    if (jumpingLast) return;
+    const expectedReq = reqIdRef.current;
+    setJumpingLast(true);
+    try {
+      let targetPage = activePost.postPageCount;
+      let data = await fetchPostPage(postId, targetPage, false);
+      if (expectedReq !== reqIdRef.current) return;
+      if (data.postPageCount > targetPage) {
+        targetPage = data.postPageCount;
+        data = await fetchPostPage(postId, targetPage, false);
+        if (expectedReq !== reqIdRef.current) return;
+      }
+      if (data.postPageCount > activePost.postPageCount) {
+        setPost((prev) =>
+          prev && prev.postId === postId ? { ...prev, postPageCount: data.postPageCount } : prev
+        );
+      }
+      setComments((prev) => {
+        const seen = new Set(prev.map((c) => c.commentId));
+        const merged = [...prev];
+        appendUniqueComments(merged, data.comments, seen);
+        return sortCommentsForDisplay(merged);
+      });
+      setLoadedPages((prev) =>
+        prev.includes(targetPage) ? prev : [...prev, targetPage].sort((a, b) => a - b)
+      );
+      const latestFloor = data.comments.reduce(
+        (max, c) => (c.floorIndex > max ? c.floorIndex : max),
+        0
+      );
+      if (jumpScrollTimerRef.current !== null) window.clearTimeout(jumpScrollTimerRef.current);
+      jumpScrollTimerRef.current = window.setTimeout(() => {
+        jumpScrollTimerRef.current = null;
+        if (expectedReq !== reqIdRef.current) return;
+        const el = scrollRef.current;
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        if (latestFloor > 0) scheduleHighlightFloor(latestFloor, 2000);
+      }, 60);
+    } catch (e) {
+      if (expectedReq !== reqIdRef.current || isAbortError(e)) return;
+      onToast(e instanceof Error ? e.message : '跳转最后一页失败', 'error');
+    } finally {
+      if (expectedReq === reqIdRef.current) setJumpingLast(false);
+    }
+  }, [activePost, postId, maxLoadedPage, jumpingLast, scheduleHighlightFloor, onToast]);
 
   const loadNextPage = useCallback(async () => {
     if (!post || !postId || post.postId !== postId || loadingMore || nextUnloadedPage === null) return;
@@ -1257,14 +1318,37 @@ export function PostSheet({
     }
   };
 
-  const handleSubmitComment = async (content: string, editCommentId?: number): Promise<boolean> => {
+  const handleSubmitComment = async (
+    content: string,
+    editCommentId?: number,
+    editFloor?: number
+  ): Promise<boolean> => {
     if (!postId) return false;
     try {
       if (editCommentId) {
         const res = await apiEditComment({ commentId: editCommentId, content, postId });
         if (res.success) {
           onToast('评论修改成功', 'success');
-          await loadPost(postId, maxLoadedPage, true);
+          const perPage = Math.max(1, post?.commentsPerPage || 10);
+          const editPage =
+            editFloor && editFloor > 0
+              ? Math.min(Math.max(1, Math.floor((editFloor - 1) / perPage) + 1), post?.postPageCount || 1)
+              : maxLoadedPage;
+          try {
+            const fresh = await fetchPostPage(postId, editPage, true);
+            if (fresh.comments.some((c) => c.commentId === editCommentId)) {
+              setComments((prev) => {
+                const byId = new Map<number, NsCommentItem>();
+                for (const c of prev) byId.set(c.commentId, c);
+                for (const c of fresh.comments) byId.set(c.commentId, c);
+                return sortCommentsForDisplay(Array.from(byId.values()));
+              });
+              return true;
+            }
+          } catch {
+            // fall through to reload
+          }
+          await loadPost(postId, editPage, true);
           return true;
         }
         onToast(res.message || '修改失败', 'error');
@@ -1581,6 +1665,20 @@ export function PostSheet({
                   只看楼主
                 </button>
 
+                {activePost.postPageCount > 1 && (
+                  <button
+                    type="button"
+                    class={`ns-chip-btn${hasUnloadedLastPage ? ' is-active' : ''}`}
+                    style={{ height: '28px', fontSize: '12px', gap: '4px' }}
+                    disabled={jumpingLast}
+                    onClick={() => void jumpToLastPage()}
+                    title={`直达最后一页评论（第 ${activePost.postPageCount} 页，不加载中间页）`}
+                  >
+                    <IconArrowDown size={12} />
+                    <span>{jumpingLast ? '跳转中…' : `末页 (${activePost.postPageCount})`}</span>
+                  </button>
+                )}
+
                 {/* One-Click Save to Markdown Split-Button */}
                 <div class="ns-split-btn" role="group" aria-label="保存为 Markdown 文档">
                   <button
@@ -1843,7 +1941,8 @@ export function PostSheet({
           </>
         )}
 
-        {/* Scrollable Content */}
+        {/* Scrollable Stage (keeps floating Quick-Jump strictly above ReplyComposer) */}
+        <div class="ns-sheet-stage">
         <div
           class="ns-sheet-scroll"
           ref={scrollRef}
@@ -2105,7 +2204,7 @@ export function PostSheet({
                         type="button"
                         class="ns-react-btn"
                         onClick={() =>
-                          setReplyTarget({
+                          selectReplyTarget({
                             mode: 'quote',
                             floorIndex: 0,
                             commentId: opComment.commentId,
@@ -2121,7 +2220,7 @@ export function PostSheet({
                         type="button"
                         class="ns-react-btn"
                         onClick={() =>
-                          setReplyTarget({
+                          selectReplyTarget({
                             mode: 'reply',
                             floorIndex: 0,
                             commentId: opComment.commentId,
@@ -2138,22 +2237,6 @@ export function PostSheet({
               )}
 
               {/* Comments Timeline */}
-              {/* Upward pagination: pages above the active window load on demand */}
-              {hasPrevPages && (
-                <div class="ns-load-more" style={{ paddingBottom: '8px' }}>
-                  <button
-                    type="button"
-                    class="ns-btn ns-btn-secondary ns-btn-sm"
-                    disabled={loadingPrev}
-                    onClick={() => void loadPrevPage()}
-                  >
-                    {loadingPrev
-                      ? '正在加载…'
-                      : `加载更早的第 ${prevUnloadedPage} 页回复（已加载 ${loadedPages.length}/${activePost.postPageCount} 页）↑`}
-                  </button>
-                </div>
-              )}
-
               <div class="ns-comments-head" ref={commentsHeadRef}>
                 <span class="ns-comments-title ns-num">
                   讨论楼层（已加载 {replyComments.length} 条 · 共 {activePost.postPageCount} 页）
@@ -2166,13 +2249,14 @@ export function PostSheet({
                       linkedCount={replyTree.linkedCount}
                     />
                   )}
-                  {activePost.postPageCount > 1 && maxLoadedPage < activePost.postPageCount && (
+                  {hasUnloadedLastPage && (
                     <button
                       type="button"
                       class="ns-btn ns-btn-ghost ns-btn-sm"
-                      onClick={() => postId && void loadPost(postId, activePost.postPageCount, false)}
+                      disabled={jumpingLast}
+                      onClick={() => void jumpToLastPage()}
                     >
-                      跳至最新页 (第 {activePost.postPageCount} 页)
+                      {jumpingLast ? '正在跳转…' : `直达末页 (第 ${activePost.postPageCount} 页) ↓`}
                     </button>
                   )}
                 </div>
@@ -2184,14 +2268,17 @@ export function PostSheet({
                 </div>
               ) : (
                 <div>
-                  {(commentViewMode === 'tree'
-                    ? flattenedTreeRows
-                    : replyComments.map((c) => ({
-                        kind: 'comment' as const,
-                        floorIndex: c.floorIndex,
-                        node: replyTree.nodes.get(c.floorIndex),
-                      }))
-                  ).map((row) => {
+                  {(() => {
+                    let gapRendered = false;
+                    const rows =
+                      commentViewMode === 'tree'
+                        ? flattenedTreeRows
+                        : replyComments.map((c) => ({
+                            kind: 'comment' as const,
+                            floorIndex: c.floorIndex,
+                            node: replyTree.nodes.get(c.floorIndex),
+                          }));
+                    return rows.map((row) => {
                     if (row.kind === 'collapsed') {
                       return (
                         <ReplyCollapsedRow
@@ -2205,13 +2292,38 @@ export function PostSheet({
                     }
                     const c = commentByFloor.get(row.floorIndex);
                     if (!c) return null;
+                    const showGapBefore =
+                      !gapRendered &&
+                      pageGap !== null &&
+                      commentViewMode === 'timeline' &&
+                      !c.pined &&
+                      !c.hot &&
+                      isFloorAfterGap(c.floorIndex, pageGap, activePost.commentsPerPage);
+                    if (showGapBefore) gapRendered = true;
                     const node = row.node;
                     const parentComment =
                       node && node.parentFloor !== null ? commentByFloor.get(node.parentFloor) : undefined;
                     const isTreeChild = commentViewMode === 'tree' && Boolean(node && node.visualDepth > 0);
                     return (
+                    <Fragment key={c.commentId}>
+                    {showGapBefore && pageGap && (
+                      <div class="ns-page-gap-row">
+                        <span class="ns-page-gap-text ns-num">
+                          {pageGap.count === 1
+                            ? `省略第 ${pageGap.fromPage} 页`
+                            : `已跳过第 ${pageGap.fromPage} – ${pageGap.toPage} 页（共 ${pageGap.count} 页）`}
+                        </span>
+                        <button
+                          type="button"
+                          class="ns-btn ns-btn-secondary ns-btn-sm"
+                          disabled={loadingPrev}
+                          onClick={() => void loadPrevPage()}
+                        >
+                          {loadingPrev ? '正在加载…' : `加载第 ${pageGap.nextUpPage} 页 ↑`}
+                        </button>
+                      </div>
+                    )}
                     <div
-                      key={c.commentId}
                       data-floor={c.floorIndex}
                       data-comment-id={c.commentId}
                       data-rt-depth={isTreeChild ? node!.visualDepth : undefined}
@@ -2333,7 +2445,7 @@ export function PostSheet({
                                 type="button"
                                 class="ns-react-btn"
                                 onClick={() =>
-                                  setReplyTarget({
+                                  selectReplyTarget({
                                     mode: 'edit',
                                     floorIndex: c.floorIndex,
                                     commentId: c.commentId,
@@ -2350,7 +2462,7 @@ export function PostSheet({
                               type="button"
                               class="ns-react-btn"
                               onClick={() =>
-                                setReplyTarget({
+                                selectReplyTarget({
                                   mode: 'quote',
                                   floorIndex: c.floorIndex,
                                   commentId: c.commentId,
@@ -2366,7 +2478,7 @@ export function PostSheet({
                               type="button"
                               class="ns-react-btn"
                               onClick={() =>
-                                setReplyTarget({
+                                selectReplyTarget({
                                   mode: 'reply',
                                   floorIndex: c.floorIndex,
                                   commentId: c.commentId,
@@ -2390,8 +2502,26 @@ export function PostSheet({
                         )}
                       </div>
                     </div>
+                    </Fragment>
                   );
-                  })}
+                  });
+                  })()}
+                </div>
+              )}
+
+              {hasPrevPages && commentViewMode === 'tree' && pageGap && (
+                <div class="ns-page-gap-row" style={{ marginTop: '12px' }}>
+                  <span class="ns-page-gap-text ns-num">
+                    仍有更早的第 {pageGap.fromPage} – {pageGap.toPage} 页未加载
+                  </span>
+                  <button
+                    type="button"
+                    class="ns-btn ns-btn-secondary ns-btn-sm"
+                    disabled={loadingPrev}
+                    onClick={() => void loadPrevPage()}
+                  >
+                    {loadingPrev ? '正在加载…' : `加载第 ${pageGap.nextUpPage} 页 ↑`}
+                  </button>
                 </div>
               )}
 
@@ -2402,21 +2532,33 @@ export function PostSheet({
                     正在加载第 {nextUnloadedPage} 页回复…
                   </span>
                 ) : hasMorePages && nextUnloadedPage !== null ? (
-                  <button
-                    type="button"
-                    class="ns-btn ns-btn-secondary ns-btn-sm"
-                    onClick={() => void loadNextPage()}
-                  >
-                    加载第 {nextUnloadedPage} 页回复（已加载 {loadedPages.length}/{activePost.postPageCount} 页）
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      class="ns-btn ns-btn-secondary ns-btn-sm"
+                      onClick={() => void loadNextPage()}
+                    >
+                      加载第 {nextUnloadedPage} 页回复（已加载 {loadedPages.length}/{activePost.postPageCount} 页）
+                    </button>
+                    {hasUnloadedLastPage && nextUnloadedPage < activePost.postPageCount && (
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn-ghost ns-btn-sm"
+                        disabled={jumpingLast}
+                        onClick={() => void jumpToLastPage()}
+                      >
+                        {jumpingLast ? '跳转中…' : `直达末页 (第 ${activePost.postPageCount} 页) ↓`}
+                      </button>
+                    )}
+                  </div>
                 ) : null}
               </div>
             </div>
           )}
         </div>
 
-        {/* Floating Quick-Jump Capsule (Top / Comments / Bottom) */}
-        {activePost && showQuickJump && (
+        {/* Floating Quick-Jump Capsule (inside .ns-sheet-stage: NEVER overlaps ReplyComposer!) */}
+        {activePost && (showQuickJump || hasUnloadedLastPage) && (
           <div class="ns-sheet-quickjump" role="group" aria-label="快捷定位">
             <button
               type="button"
@@ -2438,22 +2580,31 @@ export function PostSheet({
             </button>
             <button
               type="button"
-              class="ns-quickjump-btn"
-              onClick={() =>
-                scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+              class={`ns-quickjump-btn${hasUnloadedLastPage ? ' is-last-page' : ''}`}
+              disabled={jumpingLast}
+              onClick={() => void jumpToLastPage()}
+              title={
+                hasUnloadedLastPage
+                  ? `直达最后一页评论（第 ${activePost.postPageCount} 页）`
+                  : '直达最新楼层'
               }
-              title="直达最新楼层"
-              aria-label="直达底部"
+              aria-label={hasUnloadedLastPage ? '直达最后一页评论' : '直达底部'}
             >
-              <IconArrowDown size={14} />
+              {hasUnloadedLastPage ? (
+                <span style={{ fontSize: '11px', fontWeight: 700 }}>{jumpingLast ? '…' : '末'}</span>
+              ) : (
+                <IconArrowDown size={14} />
+              )}
             </button>
           </div>
         )}
+        </div>
 
         {/* Docked Elastic Bottom Composer */}
         {postId && (
           <ReplyComposer
             postId={postId}
+            commentsPerPage={activePost?.commentsPerPage}
             locked={Boolean(activePost?.locked)}
             isLoggedIn={Boolean(user)}
             replyTarget={replyTarget}

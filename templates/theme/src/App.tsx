@@ -24,6 +24,7 @@ import { loadReadMap, loadSettings, saveSettings } from '@ns-shared/services/sto
 import { requestUserBadges, seedFromCurrentUser } from '@ns-shared/services/user-badges';
 import type { NsThemeRuntime } from '@ns-shared/theme/runtime';
 import type { ThemeBaseSettings, ThemeMode } from '@ns-shared/types/nodeseek';
+import { applyComposerTarget, type EditCommentSession } from '@ns-shared/utils/reply-composer';
 import { enhanceRichProse } from '@ns-shared/utils/rich-render';
 import { FloorList, type FloorActionTarget } from './components/FloorList';
 import { InboxDrawer } from './components/InboxDrawer';
@@ -87,12 +88,18 @@ export function App({ runtime }: AppProps) {
   const [onlyOp, setOnlyOp] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyTarget, setReplyTarget] = useState<FloorActionTarget | null>(null);
+  const [editSession, setEditSession] = useState<EditCommentSession | null>(null);
+  const [lastInsertedNote, setLastInsertedNote] = useState<string | null>(null);
   const [showStickers, setShowStickers] = useState(false);
   const [replySending, setReplySending] = useState(false);
   const [tempShowHidden, setTempShowHidden] = useState(false);
 
   const readerRef = useRef<HTMLElement>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const replyTextRef = useRef(replyText);
+  replyTextRef.current = replyText;
+  const editSessionRef = useRef<EditCommentSession | null>(editSession);
+  editSessionRef.current = editSession;
 
   const updateSettings = useCallback((patch: Partial<ThemeBaseSettings>) => {
     setSettings((prev) => {
@@ -218,22 +225,34 @@ export function App({ runtime }: AppProps) {
     pushToast,
   ]);
 
-  const handleSelectFloorTarget = useCallback((target: FloorActionTarget) => {
-    setReplyTarget(target);
-    if (target.mode === 'edit') {
-      setReplyText(target.initialMarkdown || '');
-    } else if (target.mode === 'quote') {
-      const clean = (target.snippet || '').replace(/\s+/g, ' ').trim();
-      const quote = clean
-        ? `> @${target.authorName} #${target.floorIndex}: ${clean}\n\n`
-        : `> @${target.authorName} #${target.floorIndex}\n\n`;
-      setReplyText((prev) => `${quote}${prev}`);
-    } else {
-      const mention = `@${target.authorName} #${target.floorIndex} `;
-      setReplyText((prev) => (prev.includes(mention) ? prev : `${mention}${prev}`));
-    }
-    requestAnimationFrame(() => replyInputRef.current?.focus());
-  }, []);
+  const handleSelectFloorTarget = useCallback(
+    (target: FloorActionTarget) => {
+      if (!reader.postId) return;
+      const applied = applyComposerTarget(
+        { content: replyTextRef.current, editSession: editSessionRef.current },
+        target,
+        reader.postId,
+        reader.post?.commentsPerPage || 10
+      );
+      setReplyTarget(target);
+      setEditSession(applied.editSession);
+      editSessionRef.current = applied.editSession;
+      setReplyText(applied.content);
+      replyTextRef.current = applied.content;
+      setLastInsertedNote(applied.insertedIntoEditLabel);
+      if (applied.insertedIntoEditLabel && applied.editSession) {
+        pushToast(`正在编辑 #${applied.editSession.floorIndex} 楼 · ${applied.insertedIntoEditLabel}`);
+      }
+      requestAnimationFrame(() => {
+        const ta = replyInputRef.current;
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+      });
+    },
+    [reader.postId, reader.post?.commentsPerPage, pushToast]
+  );
 
   const insertReplySticker = useCallback((snippet: string) => {
     const ta = replyInputRef.current;
@@ -272,22 +291,35 @@ export function App({ runtime }: AppProps) {
 
   const submitReply = useCallback(async () => {
     if (!reader.postId || !replyText.trim() || replySending) return;
+    const activeEdit = editSessionRef.current;
     setReplySending(true);
     try {
-      const res =
-        replyTarget?.mode === 'edit'
-          ? await apiEditComment({
-              postId: reader.postId,
-              commentId: replyTarget.commentId,
-              content: replyText.trim(),
-            })
-          : await apiNewComment(reader.postId, replyText.trim());
+      const res = activeEdit
+        ? await apiEditComment({
+            postId: reader.postId,
+            commentId: activeEdit.commentId,
+            content: replyText.trim(),
+          })
+        : await apiNewComment(reader.postId, replyText.trim());
       if (res.success) {
         setReplyText('');
+        replyTextRef.current = '';
         setReplyTarget(null);
+        setEditSession(null);
+        editSessionRef.current = null;
+        setLastInsertedNote(null);
         setShowStickers(false);
-        pushToast(replyTarget?.mode === 'edit' ? '编辑已保存' : '回复已发布', 'success');
-        reader.reload();
+        pushToast(activeEdit ? '编辑已保存' : '回复已发布', 'success');
+        if (activeEdit) {
+          const perPage = Math.max(1, reader.post?.commentsPerPage || 10);
+          const editPage =
+            activeEdit.floorIndex > 0
+              ? Math.floor((activeEdit.floorIndex - 1) / perPage) + 1
+              : reader.page;
+          void reader.refreshCommentPage(editPage);
+        } else {
+          void reader.reloadLatestPage();
+        }
       } else {
         pushToast(res.message || '发送失败', 'error');
       }
@@ -296,12 +328,15 @@ export function App({ runtime }: AppProps) {
     } finally {
       setReplySending(false);
     }
-  }, [reader, replyText, replySending, replyTarget, pushToast]);
+  }, [reader, replyText, replySending, pushToast]);
 
   const openPost = useCallback(
     (postId: number, page = 1) => {
       setOnlyOp(false);
       setReplyTarget(null);
+      setEditSession(null);
+      editSessionRef.current = null;
+      setLastInsertedNote(null);
       reader.openPost(postId, page);
       pushUrl(`/post-${postId}-${page}`);
     },
@@ -458,6 +493,18 @@ export function App({ runtime }: AppProps) {
               <button type="button" className="{{CLASS_PREFIX}}-btn" onClick={reader.reload}>
                 刷新
               </button>
+              {reader.post && reader.post.postPageCount > 1 && reader.page < reader.post.postPageCount && (
+                <button
+                  type="button"
+                  className="{{CLASS_PREFIX}}-tab is-active"
+                  onClick={() => {
+                    reader.goLastPage();
+                    pushUrl(`/post-${reader.post!.postId}-${reader.post!.postPageCount}`);
+                  }}
+                >
+                  直达末页 (第 {reader.post.postPageCount} 页) ↓
+                </button>
+              )}
             </div>
 
             {reader.loading && !reader.post ? (
@@ -488,32 +535,102 @@ export function App({ runtime }: AppProps) {
                   onToast={(msg, tone) => pushToast(msg, tone)}
                 />
 
-                {reader.hasMoreComments && (
-                  <button
-                    type="button"
-                    className="{{CLASS_PREFIX}}-btn"
-                    disabled={reader.commentsLoading}
-                    onClick={() => void reader.loadAllComments()}
-                  >
-                    {reader.commentsLoading ? '正在加载其余回复…' : '展开全部楼层'}
-                  </button>
-                )}
-
-                {user && !reader.post.locked && (
-                  <div className="{{CLASS_PREFIX}}-composer">
-                    {replyTarget && (
-                      <div className="{{CLASS_PREFIX}}-reply-hint">
-                        <span>
-                          {replyTarget.mode === 'edit'
-                            ? `正在编辑 #${replyTarget.floorIndex}`
-                            : replyTarget.mode === 'quote'
-                              ? `引用 @${replyTarget.authorName} #${replyTarget.floorIndex}`
-                              : `回复 @${replyTarget.authorName} #${replyTarget.floorIndex}`}
+                {(reader.hasMoreComments || reader.post.postPageCount > 1) && (
+                  <div className="{{CLASS_PREFIX}}-pager">
+                    {reader.post.postPageCount > 1 && (
+                      <>
+                        {reader.page > 2 && (
+                          <button
+                            type="button"
+                            className="{{CLASS_PREFIX}}-btn"
+                            onClick={() => {
+                              reader.goPage(1);
+                              pushUrl(`/post-${reader.post!.postId}-1`);
+                            }}
+                          >
+                            首页
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="{{CLASS_PREFIX}}-btn"
+                          disabled={reader.page <= 1}
+                          onClick={() => {
+                            const prev = Math.max(1, reader.page - 1);
+                            reader.goPage(prev);
+                            pushUrl(`/post-${reader.post!.postId}-${prev}`);
+                          }}
+                        >
+                          上一页
+                        </button>
+                        <span className="{{CLASS_PREFIX}}-meta">
+                          第 {reader.page} / {reader.post.postPageCount} 页
                         </span>
                         <button
                           type="button"
                           className="{{CLASS_PREFIX}}-btn"
-                          onClick={() => setReplyTarget(null)}
+                          disabled={reader.page >= reader.post.postPageCount}
+                          onClick={() => {
+                            const next = Math.min(reader.post!.postPageCount, reader.page + 1);
+                            reader.goPage(next);
+                            pushUrl(`/post-${reader.post!.postId}-${next}`);
+                          }}
+                        >
+                          下一页
+                        </button>
+                        {reader.page < reader.post.postPageCount && (
+                          <button
+                            type="button"
+                            className="{{CLASS_PREFIX}}-tab is-active"
+                            onClick={() => {
+                              reader.goLastPage();
+                              pushUrl(`/post-${reader.post!.postId}-${reader.post!.postPageCount}`);
+                            }}
+                          >
+                            末页 ({reader.post.postPageCount}) ↓
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {reader.hasMoreComments && (
+                      <button
+                        type="button"
+                        className="{{CLASS_PREFIX}}-btn"
+                        disabled={reader.commentsLoading}
+                        onClick={() => void reader.loadAllComments()}
+                      >
+                        {reader.commentsLoading ? '正在加载其余回复…' : '展开全部楼层'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {user && !reader.post.locked && (
+                  <div className="{{CLASS_PREFIX}}-composer">
+                    {(editSession || replyTarget) && (
+                      <div className="{{CLASS_PREFIX}}-reply-hint">
+                        <span>
+                          {editSession
+                            ? lastInsertedNote
+                              ? `正在编辑 #${editSession.floorIndex} 楼 · ${lastInsertedNote}`
+                              : `正在编辑 #${editSession.floorIndex} 楼（可点引用/回复插入，保存仍修改原楼层）`
+                            : replyTarget?.mode === 'quote'
+                              ? `引用 @${replyTarget.authorName} #${replyTarget.floorIndex}`
+                              : `回复 @${replyTarget?.authorName} #${replyTarget?.floorIndex}`}
+                        </span>
+                        <button
+                          type="button"
+                          className="{{CLASS_PREFIX}}-btn"
+                          onClick={() => {
+                            if (editSession) {
+                              setEditSession(null);
+                              editSessionRef.current = null;
+                              setLastInsertedNote(null);
+                              setReplyText('');
+                              replyTextRef.current = '';
+                            }
+                            setReplyTarget(null);
+                          }}
                         >
                           取消
                         </button>
@@ -542,7 +659,7 @@ export function App({ runtime }: AppProps) {
                         disabled={replySending || !replyText.trim()}
                         onClick={() => void submitReply()}
                       >
-                        {replySending ? '发送中…' : replyTarget?.mode === 'edit' ? '保存修改' : '发送回复'}
+                        {replySending ? '发送中…' : editSession ? '保存修改' : '发送回复'}
                       </button>
                     </div>
                     {showStickers && (

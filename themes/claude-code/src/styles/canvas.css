@@ -419,41 +419,71 @@
   color: var(--cc-ink-2);
 }
 
-.ns-claude-code-top-pill {
+.ns-claude-code-thread-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ns-claude-code-quickjump {
   position: absolute;
-  right: 22px;
-  bottom: 104px;
-  z-index: 18;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
+  right: 12px;
+  bottom: 14px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
   border: 1px solid var(--cc-border-strong);
   background: var(--cc-chrome);
   backdrop-filter: var(--cc-blur);
   -webkit-backdrop-filter: var(--cc-blur);
   box-shadow: var(--cc-shadow-card);
-  color: var(--cc-ink-2);
-  font-size: 12px;
-  font-weight: 550;
-  cursor: pointer;
   opacity: 0;
-  transform: translate3d(0, 10px, 0) scale(0.94);
+  transform: translate3d(0, 8px, 0) scale(0.95);
   pointer-events: none;
   transition: opacity var(--cc-dur-mid) var(--cc-ease),
-    transform var(--cc-dur-mid) var(--cc-spring),
-    color var(--cc-dur-fast) var(--cc-ease),
-    border-color var(--cc-dur-fast) var(--cc-ease);
+    transform var(--cc-dur-mid) var(--cc-spring);
 }
 
-.ns-claude-code-top-pill.is-visible {
+.ns-claude-code-quickjump.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   pointer-events: auto;
 }
 
-.ns-claude-code-top-pill:hover {
-  border-color: var(--cc-accent);
+.ns-claude-code-qj-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--cc-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--cc-dur-fast) var(--cc-ease),
+    color var(--cc-dur-fast) var(--cc-ease);
+}
+
+.ns-claude-code-qj-btn:hover {
+  background: var(--cc-hover);
   color: var(--cc-accent);
+}
+
+.ns-claude-code-qj-btn.is-last-page {
+  color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+}
+
+.ns-claude-code-qj-btn.is-last-page:hover {
+  background: var(--cc-accent);
+  color: #ffffff;
 }
 
 .ns-claude-code-progress-line {
@@ -495,7 +525,7 @@
 .ns-claude-code-thread-body {
   max-width: 820px;
   margin: 0 auto;
-  padding: 24px 24px 180px;
+  padding: 24px 56px 72px 24px;
   animation: ns-claude-code-fade-in var(--cc-dur-mid) var(--cc-ease);
 }
 
@@ -740,16 +770,14 @@
   text-underline-offset: 2px;
 }
 
-/* Floating Bottom Reply Composer (Claude Desktop Signature!) */
+/* Docked Bottom Reply Composer (Claude Desktop Signature — flex-docked so Quick-Jump NEVER overlaps!) */
 .ns-claude-code-composer-dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 28px 24px 14px;
-  background: linear-gradient(180deg, transparent 0%, var(--cc-canvas) 38%);
-  pointer-events: none;
-  z-index: 16;
+  flex: 0 0 auto;
+  position: relative;
+  padding: 10px 24px 14px;
+  background: var(--cc-canvas);
+  border-top: 1px solid var(--cc-border);
+  z-index: 25;
 }
 
 .ns-claude-code-composer-card {

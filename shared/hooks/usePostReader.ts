@@ -51,9 +51,30 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
 
   const abortRef = useRef<AbortController | null>(null);
   const reqIdRef = useRef(0);
+  const opCacheRef = useRef<{ postId: number; comment: NsCommentItem } | null>(
+    post && initialPostId
+      ? (() => {
+          const op = post.comments.find((c) => c.floorIndex === 0);
+          return op ? { postId: initialPostId, comment: op } : null;
+        })()
+      : null
+  );
 
   const callbacksRef = useRef({ onReadUpdated, onHistoryUpdated, onError });
   callbacksRef.current = { onReadUpdated, onHistoryUpdated, onError };
+
+  const mergeOpIfNeeded = useCallback((pid: number, list: NsCommentItem[]): NsCommentItem[] => {
+    const incomingOp = list.find((c) => c.floorIndex === 0);
+    if (incomingOp) {
+      opCacheRef.current = { postId: pid, comment: incomingOp };
+      return list;
+    }
+    const cachedOp = opCacheRef.current;
+    if (cachedOp && cachedOp.postId === pid) {
+      return [cachedOp.comment, ...list];
+    }
+    return list;
+  }, []);
 
   const loadPost = useCallback(async (id: number, pageNo = 1, force = false) => {
     abortRef.current?.abort();
@@ -64,7 +85,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     const warm = !force ? peekCachedPostPage(id, pageNo) : null;
     if (warm) {
       setPost(warm);
-      setComments(warm.comments);
+      setComments(mergeOpIfNeeded(id, warm.comments));
       setLoadedPages([pageNo]);
       setLoading(false);
       setError(null);
@@ -77,7 +98,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
       const detail = await fetchPostPage(id, pageNo, force, controller.signal);
       if (reqId !== reqIdRef.current) return;
       setPost(detail);
-      setComments(detail.comments);
+      setComments(mergeOpIfNeeded(id, detail.comments));
       setLoadedPages([pageNo]);
       const nextRead = markPostRead(id, (detail.comments || []).length);
       callbacksRef.current.onReadUpdated?.(nextRead);
@@ -98,7 +119,7 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     } finally {
       if (reqId === reqIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [mergeOpIfNeeded]);
 
   useEffect(() => {
     if (!postId) return;
@@ -111,16 +132,20 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
   const openPost = useCallback((id: number, pageNo = 1) => {
     const safePage = Math.max(1, pageNo);
     const warm = peekCachedPostPage(id, safePage);
+    if (opCacheRef.current && opCacheRef.current.postId !== id) {
+      opCacheRef.current = null;
+    }
     setPage(safePage);
     setPost(warm);
-    setComments(warm ? warm.comments : []);
+    setComments(warm ? mergeOpIfNeeded(id, warm.comments) : []);
     setLoadedPages(warm ? [safePage] : []);
     setError(null);
     setPostId(id);
-  }, []);
+  }, [mergeOpIfNeeded]);
 
   const closePost = useCallback(() => {
     abortRef.current?.abort();
+    opCacheRef.current = null;
     setPostId(null);
     setError(null);
   }, []);
@@ -129,10 +154,71 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     setPage(Math.max(1, pageNo));
   }, []);
 
+  const goLastPage = useCallback(() => {
+    if (!postId || !post) return;
+    const last = Math.max(1, post.postPageCount || 1);
+    if (page === last) {
+      void loadPost(postId, last, true);
+    } else {
+      setPage(last);
+    }
+  }, [postId, post, page, loadPost]);
+
   const reload = useCallback(() => {
     if (!postId) return;
     void loadPost(postId, page, true);
   }, [postId, page, loadPost]);
+
+  /** Refreshes a single comment page in-place (preserving other loaded pages after editing a comment). */
+  const refreshCommentPage = useCallback(
+    async (pageNo?: number): Promise<void> => {
+      if (!postId) return;
+      const targetPage = Math.max(1, pageNo ?? page);
+      try {
+        const fresh = await fetchPostPage(postId, targetPage, true);
+        setPost((prev) =>
+          prev && prev.postId === postId
+            ? { ...prev, postPageCount: Math.max(prev.postPageCount, fresh.postPageCount) }
+            : fresh
+        );
+        setComments((prev) => {
+          const byId = new Map<number, NsCommentItem>();
+          for (const c of prev) byId.set(c.commentId, c);
+          for (const c of fresh.comments) byId.set(c.commentId, c);
+          return mergeOpIfNeeded(
+            postId,
+            Array.from(byId.values()).sort((a, b) => a.floorIndex - b.floorIndex)
+          );
+        });
+        setLoadedPages((prev) =>
+          prev.includes(targetPage) ? prev : [...prev, targetPage].sort((a, b) => a - b)
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '刷新评论失败';
+        callbacksRef.current.onError?.(msg);
+      }
+    },
+    [postId, page, mergeOpIfNeeded]
+  );
+
+  /** Jumps to the latest page after posting a new reply (handles crossing a page boundary). */
+  const reloadLatestPage = useCallback(async (): Promise<void> => {
+    if (!postId) return;
+    const estLast = Math.max(1, post?.postPageCount || page || 1);
+    try {
+      let latest = await fetchPostPage(postId, estLast, true);
+      if (latest.postPageCount > estLast) {
+        latest = await fetchPostPage(postId, latest.postPageCount, true);
+      }
+      setPage(latest.postPage);
+      setPost(latest);
+      setComments(mergeOpIfNeeded(postId, latest.comments));
+      setLoadedPages([latest.postPage]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '加载最新回复失败';
+      callbacksRef.current.onError?.(msg);
+    }
+  }, [postId, post?.postPageCount, page, mergeOpIfNeeded]);
 
   const loadAllComments = useCallback(async () => {
     if (!post || commentsLoading) return;
@@ -200,7 +286,10 @@ export function usePostReader(options: UsePostReaderOptions = {}) {
     openPost,
     closePost,
     goPage,
+    goLastPage,
     reload,
+    refreshCommentPage,
+    reloadLatestPage,
     loadAllComments,
     loadExtraPage,
     prefetch,

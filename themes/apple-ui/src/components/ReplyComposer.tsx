@@ -1,34 +1,34 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
+import {
+  applyComposerTarget,
+  type ComposerTarget,
+  type EditCommentSession,
+} from '@ns-shared/utils/reply-composer';
 import type { AppleUiSettings } from '../types/nodeseek';
 import { renderBasicMarkdown } from '../services/nodeseek-api';
 import { extractImagesFromDataTransfer, uploadToNodeImage } from '../services/nodeimage';
 import { clearDraft, loadDraft, saveDraft } from '../services/storage';
 import { IconClose, IconEye, IconImage, IconSend, IconSmile } from './Icons';
 
-export interface ReplyTarget {
-  mode: 'reply' | 'quote' | 'edit';
-  floorIndex: number;
-  commentId: number;
-  authorName: string;
-  snippet?: string;
-  initialMarkdown?: string;
-}
+export type ReplyTarget = ComposerTarget;
 
 interface ReplyComposerProps {
   postId: number;
+  commentsPerPage?: number;
   locked?: boolean;
   isLoggedIn: boolean;
   replyTarget: ReplyTarget | null;
   settings: AppleUiSettings;
   onClearTarget: () => void;
-  onSubmitComment: (content: string, editCommentId?: number) => Promise<boolean>;
+  onSubmitComment: (content: string, editCommentId?: number, editFloor?: number) => Promise<boolean>;
   onSaveNodeImageKey: (key: string) => void;
   onToast: (text: string, tone?: 'default' | 'success' | 'error' | 'warning') => void;
 }
 
 export function ReplyComposer({
   postId,
+  commentsPerPage = 10,
   locked,
   isLoggedIn,
   replyTarget,
@@ -40,6 +40,8 @@ export function ReplyComposer({
 }: ReplyComposerProps) {
   const draftKey = `post:${postId}`;
   const [content, setContent] = useState(() => loadDraft(draftKey));
+  const [editSession, setEditSession] = useState<EditCommentSession | null>(null);
+  const [lastInsertedNote, setLastInsertedNote] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -49,6 +51,12 @@ export function ReplyComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const focusTimerRef = useRef<number | null>(null);
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const editSessionRef = useRef<EditCommentSession | null>(editSession);
+  editSessionRef.current = editSession;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
 
   useEffect(() => {
     return () => {
@@ -56,29 +64,37 @@ export function ReplyComposer({
     };
   }, []);
 
-  // Sync draft when switching posts
+  // Sync draft & reset edit session when switching posts
   useEffect(() => {
     setContent(loadDraft(`post:${postId}`));
+    setEditSession(null);
+    editSessionRef.current = null;
+    setLastInsertedNote(null);
     setExpanded(false);
     setShowStickers(false);
     setShowPreview(false);
   }, [postId]);
 
-  // React to reply/quote/edit target selection
+  // React to reply/quote/edit target selection while preserving active edit sessions
   useEffect(() => {
     if (!replyTarget) return;
     setExpanded(true);
-    if (replyTarget.mode === 'edit') {
-      setContent(replyTarget.initialMarkdown || '');
-    } else if (replyTarget.mode === 'quote') {
-      const prefix = `> @${replyTarget.authorName} [#${replyTarget.floorIndex}](https://www.nodeseek.com/post-${postId}-${replyTarget.floorIndex === 0 ? 1 : Math.floor((replyTarget.floorIndex - 1) / 10) + 1}#${replyTarget.floorIndex})\n> ${(replyTarget.snippet || '').replace(/\n/g, '\n> ')}\n\n`;
-      setContent((prev) => (prev.trim() ? `${prev.trimEnd()}\n\n${prefix}` : prefix));
-    } else {
-      const mention = `@${replyTarget.authorName} #${replyTarget.floorIndex} `;
-      setContent((prev) => {
-        if (prev.startsWith(mention)) return prev;
-        return prev.trim() ? `${mention}\n${prev}` : mention;
-      });
+    const applied = applyComposerTarget(
+      { content: contentRef.current, editSession: editSessionRef.current },
+      replyTarget,
+      postId,
+      commentsPerPage
+    );
+    setEditSession(applied.editSession);
+    editSessionRef.current = applied.editSession;
+    setContent(applied.content);
+    contentRef.current = applied.content;
+    setLastInsertedNote(applied.insertedIntoEditLabel);
+    if (applied.insertedIntoEditLabel && applied.editSession) {
+      onToastRef.current(
+        `正在编辑 #${applied.editSession.floorIndex} 楼 · ${applied.insertedIntoEditLabel}`,
+        'default'
+      );
     }
     const t = window.setTimeout(() => {
       const ta = textareaRef.current;
@@ -88,14 +104,14 @@ export function ReplyComposer({
       }
     }, 30);
     return () => window.clearTimeout(t);
-  }, [replyTarget, postId]);
+  }, [replyTarget, postId, commentsPerPage]);
 
-  // Persist draft (not during edit mode)
+  // Persist draft (never overwrite unsent reply draft while editing an existing comment)
   useEffect(() => {
-    if (replyTarget?.mode === 'edit') return;
+    if (editSession) return;
     const t = setTimeout(() => saveDraft(draftKey, content), 350);
     return () => clearTimeout(t);
-  }, [content, draftKey, replyTarget?.mode]);
+  }, [content, draftKey, editSession]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -167,15 +183,24 @@ export function ReplyComposer({
   const handleSend = async () => {
     const trimmed = content.trim();
     if (!trimmed || submitting || uploading) return;
+    const activeEdit = editSessionRef.current;
     setSubmitting(true);
     try {
       const ok = await onSubmitComment(
         trimmed,
-        replyTarget?.mode === 'edit' ? replyTarget.commentId : undefined
+        activeEdit?.commentId,
+        activeEdit?.floorIndex
       );
       if (ok) {
-        setContent('');
-        clearDraft(draftKey);
+        if (activeEdit) {
+          setEditSession(null);
+          editSessionRef.current = null;
+          setLastInsertedNote(null);
+          setContent(loadDraft(draftKey));
+        } else {
+          setContent('');
+          clearDraft(draftKey);
+        }
         onClearTarget();
         setShowStickers(false);
         setShowPreview(false);
@@ -215,30 +240,39 @@ export function ReplyComposer({
     );
   }
 
+  const activeBannerText = editSession
+    ? lastInsertedNote
+      ? `正在编辑 #${editSession.floorIndex} 楼 · ${lastInsertedNote}`
+      : `正在编辑 #${editSession.floorIndex} 楼（可点任意楼层引用/回复插入，保存仍修改原楼层）`
+    : replyTarget
+      ? replyTarget.mode === 'quote'
+        ? `引用回复 @${replyTarget.authorName} (#${replyTarget.floorIndex})`
+        : `回复 @${replyTarget.authorName} (#${replyTarget.floorIndex})`
+      : null;
+
   return (
     <div
       class="ns-composer-dock"
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      {replyTarget && (
+      {activeBannerText && (
         <div class="ns-composer-reply-bar">
-          <span>
-            {replyTarget.mode === 'edit'
-              ? `正在编辑 #${replyTarget.floorIndex} 楼`
-              : replyTarget.mode === 'quote'
-                ? `引用回复 @${replyTarget.authorName} (#${replyTarget.floorIndex})`
-                : `回复 @${replyTarget.authorName} (#${replyTarget.floorIndex})`}
-          </span>
+          <span>{activeBannerText}</span>
           <button
             type="button"
             class="ns-icon-btn"
             style={{ width: '22px', height: '22px', color: 'inherit' }}
             onClick={() => {
-              if (replyTarget.mode === 'edit') setContent(loadDraft(draftKey));
+              if (editSession) {
+                setEditSession(null);
+                editSessionRef.current = null;
+                setLastInsertedNote(null);
+                setContent(loadDraft(draftKey));
+              }
               onClearTarget();
             }}
-            aria-label="取消回复对象"
+            aria-label={editSession ? '取消编辑' : '取消回复对象'}
           >
             <IconClose size={13} />
           </button>
@@ -348,7 +382,7 @@ export function ReplyComposer({
                 onClick={() => void handleSend()}
               >
                 <IconSend size={13} />
-                <span>{submitting ? '发送中…' : replyTarget?.mode === 'edit' ? '保存修改' : '发送'}</span>
+                <span>{submitting ? '发送中…' : editSession ? '保存修改' : '发送'}</span>
               </button>
             </div>
           </div>

@@ -96,6 +96,24 @@ export function IconArrowRight({ size = 15, className }: IconProps) {
   );
 }
 
+export function IconArrowUp({ size = 15, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </svg>
+  );
+}
+
+export function IconArrowDown({ size = 15, className }: IconProps) {
+  return (
+    <svg {...base(size, className)}>
+      <path d="M12 5v14" />
+      <path d="M19 12l-7 7-7-7" />
+    </svg>
+  );
+}
+
 export function IconSearch({ size = 15, className }: IconProps) {
   return (
     <svg {...base(size, className)}>
