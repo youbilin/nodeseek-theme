@@ -14,6 +14,7 @@ import type {
   NsTodayProgress,
 } from '../../types/nodeseek';
 import { seedFromSpaceProfile, seedUserBadge } from '../user-badges';
+import { queryRemoteRulings } from '../user-ruling-modal';
 import { formatRulingAction } from '../../utils/ruling';
 import { cacheGet, cacheSet, dedupeInflight, fetchDoc, fetchJson, invalidateCache } from './client';
 
@@ -348,9 +349,28 @@ export async function apiRulingList(
   page = 1,
   search = ''
 ): Promise<{ items: NsRulingItem[]; totalPages: number; total: number }> {
-  const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  const cleanSearch = search.trim();
+  if (cleanSearch) {
+    // NodeSeek blocks `?search=` for non-admins; route ruling searches through built-in full-history index
+    try {
+      const remote = await queryRemoteRulings({ q: cleanSearch, page, perPage: 20 });
+      return {
+        items: remote.items,
+        total: remote.total,
+        totalPages: remote.totalPages,
+      };
+    } catch {
+      const idMatch = /^#?(\d+)$/.exec(cleanSearch);
+      if (idMatch) {
+        const direct = await apiRulingById(parseInt(idMatch[1], 10));
+        return { items: direct, total: direct.length, totalPages: 1 };
+      }
+      throw new Error('管理记录检索服务暂时不可用，请稍后重试');
+    }
+  }
+
   const res = await fetchJson<{ success: boolean; data?: NsRulingItem[]; total?: number; message?: string }>(
-    `/api/admin/ruling/page-${page}${qs}`
+    `/api/admin/ruling/page-${page}`
   );
   if (!res.success) {
     throw new Error(res.message || '获取管理记录失败（可能需要登录）');

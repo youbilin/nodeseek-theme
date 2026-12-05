@@ -3,6 +3,7 @@
    ========================================================================== */
 
 import type { NsCategory, NsRulingItem } from '../types/nodeseek';
+import { DEFAULT_CATEGORIES } from './categories';
 
 export interface RulingFilterTarget {
   uid?: number | null;
@@ -12,8 +13,32 @@ export interface RulingFilterTarget {
 export interface PartitionedRulings {
   /** Records whose target user matches `uid` or exact case-insensitive `name`. */
   exact: NsRulingItem[];
-  /** Additional records returned by NodeSeek's substring search (e.g. similar names/reasons). */
+  /** Additional records whose target/admin/reason contains the query substring. */
   related: NsRulingItem[];
+}
+
+/** Detects NodeSeek's non-admin restriction error on `/api/admin/ruling?search=...`. */
+export function isSearchNotAllowedMessage(message: string | null | undefined): boolean {
+  if (!message) return false;
+  return /not\s+allowed\s+to\s+search|禁止搜索|无权搜索|不允许搜索/i.test(message);
+}
+
+/**
+ * Board slug → Chinese label. Callers that already loaded NodeSeek categories win;
+ * otherwise (管理记录 modal, client-side search) fall back to the built-in map
+ * so actions read `移动至「交易」版块` instead of `移动至「trade」版块`.
+ */
+export function resolveCategoryCnText(key: string, categories: readonly NsCategory[] = []): string {
+  const normalized = key.trim().toLowerCase();
+  if (!normalized) return key;
+  const pools: ReadonlyArray<readonly NsCategory[]> =
+    categories.length > 0 ? [categories, DEFAULT_CATEGORIES] : [DEFAULT_CATEGORIES];
+  for (const pool of pools) {
+    const hit = pool.find((c) => (c.key || '').trim().toLowerCase() === normalized);
+    const label = hit?.cn_text?.trim();
+    if (label) return label;
+  }
+  return key;
 }
 
 /** Formats NodeSeek ruling JSON (`item.request`) into readable Chinese action pills. */
@@ -51,8 +76,7 @@ export function formatRulingAction(requestJson: string, categories: NsCategory[]
     if (t.postSummary) {
       if (t.postSummary.title) lines.push(`标题改为「${t.postSummary.title}」`);
       if (t.postSummary.category) {
-        const cat = categories.find((c) => c.key === t.postSummary!.category);
-        lines.push(`移动至「${cat?.cn_text || t.postSummary.category}」版块`);
+        lines.push(`移动至「${resolveCategoryCnText(t.postSummary.category, categories)}」版块`);
       }
       if (t.postSummary.rank !== undefined) lines.push(`阅读权限改为 Lv${t.postSummary.rank}`);
       if (t.postSummary.locked !== undefined) lines.push(t.postSummary.locked ? '锁定帖子' : '解锁帖子');
@@ -84,9 +108,40 @@ export function isWarningRulingLine(line: string): boolean {
   );
 }
 
+/** Deduplicates ruling records by `id`, sorted newest (`id` descending) first. */
+export function mergeRulingItems(
+  existing: readonly NsRulingItem[],
+  incoming: readonly NsRulingItem[],
+  maxItems = 2500
+): NsRulingItem[] {
+  const byId = new Map<number, NsRulingItem>();
+  for (const item of existing) {
+    if (item && typeof item.id === 'number') byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (item && typeof item.id === 'number') byId.set(item.id, item);
+  }
+  const merged = Array.from(byId.values()).sort((a, b) => b.id - a.id);
+  return merged.length > maxItems ? merged.slice(0, maxItems) : merged;
+}
+
+/** Case-insensitive client-side search across target, admin, IDs, and action text. */
+export function matchesRulingQuery(item: NsRulingItem, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const cleanId = q.startsWith('#') ? q.slice(1) : q;
+  if (cleanId && /^\d+$/.test(cleanId)) {
+    if (String(item.id) === cleanId || String(item.target_member_id) === cleanId) return true;
+  }
+  if ((item.target_member_name || '').toLowerCase().includes(q)) return true;
+  if ((item.admin_member_name || '').toLowerCase().includes(q)) return true;
+  if ((item.request || '').toLowerCase().includes(q)) return true;
+  return formatRulingAction(item.request).some((line) => line.toLowerCase().includes(q));
+}
+
 /**
- * Splits `/api/admin/ruling` search results into exact target-user hits vs
- * broader substring matches so users immediately see THIS person's records first.
+ * Splits ruling records into exact target-user hits (`uid` or exact username)
+ * vs broader substring matches (similar names / mentioned in reason / admin).
  */
 export function partitionUserRulings(
   items: readonly NsRulingItem[],
@@ -104,7 +159,10 @@ export function partitionUserRulings(
       (item.target_member_name || '').trim().toLowerCase() === normName;
     if (uidMatch || nameMatch) {
       exact.push(item);
-    } else {
+    } else if (
+      (normName && matchesRulingQuery(item, normName)) ||
+      (uid > 0 && item.admin_member_id === uid)
+    ) {
       related.push(item);
     }
   }

@@ -102,8 +102,13 @@ type UserscriptGrants = NonNullable<
   NonNullable<Parameters<typeof monkey>[0]>['userscript']
 >['grant'];
 
-/** Upload hosts the theme's image pipeline talks to. */
-export const DEFAULT_CONNECT = ['api.nodeimage.com', 'www.nodeimage.com', 'nodeimage.com'];
+/** External hosts the theme's image upload & ruling index pipelines talk to. */
+export const DEFAULT_CONNECT = [
+  'api.nodeimage.com',
+  'www.nodeimage.com',
+  'nodeimage.com',
+  'nsrule.bulo.top',
+];
 
 const REQUIRED_FIELDS: Array<keyof ThemeManifest> = [
   'id',

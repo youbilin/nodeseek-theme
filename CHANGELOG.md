@@ -4,6 +4,23 @@
 
 ---
 
+## [apple-ui v1.7.3] / [modern-board v2.1.3] / [tg v1.2.3] / [claude-code v1.1.3] - 2026-12-05
+
+### Fixed
+- **管理记录「移动至」版块名改为中文**：
+  - `formatRulingAction` 在没有传入版块列表时（天数旁「管理记录」浮层、本地检索）回退到内置中文版块表，`trade` 等英文 key 显示为「交易」，不再出现 `移动至「trade」版块`。
+- **用户主页注册天数只保留一枚连体徽章**：
+  - 主题主页本身只渲染一次 `Lv + N天`。扩展侧不再把徽章容器误认成等级标签后叠第二枚天数和 Lv10 黑底边框；油猴脚本保持单枚铭牌。
+
+## [apple-ui v1.7.2] / [modern-board v2.1.2] / [tg v1.2.2] / [claude-code v1.1.2] - 2026-12-05
+
+### Fixed
+- **管理记录一键查询与 `/ruling` 检索全面切换至内置全量只读索引后端**：
+  - 解决 NodeSeek 官方 `/api/admin/ruling/page-<n>?search=...` 仅限管理员、普通用户返回 `not allowed to search` 的问题。
+  - 点击任意用户天数旁的「管理记录」按钮或在 `/ruling` 页检索，直接走内置只读索引接口（通过 `GM_xmlhttpRequest` / 扩展后台代理发无 Cookie 请求），单次请求毫秒返回全量历史精确匹配与相关记录，实时展示索引同步覆盖进度并支持直达关联帖子与官方 `#ID`。
+
+---
+
 ## [apple-ui v1.7.1] / [modern-board v2.1.1] / [tg v1.2.1] / [claude-code v1.1.1] - 2026-12-05
 
 ### Added
