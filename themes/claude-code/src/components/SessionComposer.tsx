@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MarkdownToolbar } from '@ns-shared/components/MarkdownToolbar';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import {
   applyComposerTarget,
@@ -344,6 +345,8 @@ export function SessionComposer(props: SessionComposerProps) {
             >
               {preview ? '编辑' : '预览'}
             </button>
+
+            <MarkdownToolbar onInsert={insertSnippet} disabled={!loggedIn || locked || sending} />
 
             {stickerOpen && (
               <StickerPicker

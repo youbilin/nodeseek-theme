@@ -10,6 +10,7 @@ import { IconClose, IconCopy, IconExternal, IconImage, IconSettings } from './Ic
 
 interface ReportDockProps {
   open: boolean;
+  side?: 'left' | 'right';
   postId: number | null;
   groups: ReportTabGroup[];
   activeGroupIdx: number;
@@ -25,6 +26,7 @@ interface ReportDockProps {
 
 export function ReportDock({
   open,
+  side = 'left',
   postId,
   groups,
   activeGroupIdx,
@@ -180,9 +182,9 @@ export function ReportDock({
 
   return (
     <aside
-      class={`ns-report-dock is-width-${dockWidth}`}
+      class={`ns-report-dock is-width-${dockWidth}${side === 'right' ? ' is-on-right' : ''}`}
       role="region"
-      aria-label={`${group.kindLabel} 左侧展开面板`}
+      aria-label={`${group.kindLabel} ${side === 'right' ? '右侧' : '左侧'}展开面板`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Top Bar */}

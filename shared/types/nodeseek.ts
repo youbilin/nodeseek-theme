@@ -413,6 +413,8 @@ export interface ThemeBaseSettings {
   autoCheckinMode: AutoCheckinMode;
   defaultMdExportMode: ExportMdMode;
   postSheetExpanded: boolean;
+  /** Which edge the Apple UI post reading sheet slides in from. */
+  postSheetSide: 'left' | 'right';
   /** Reduce GPU/VRAM & RAM usage by disabling backdrop blur and shrinking in-memory cache */
   lowMemoryMode: boolean;
   /** Automatically open left ReportDock on wide viewports when a post contains :::: tabs or ANSI reports */

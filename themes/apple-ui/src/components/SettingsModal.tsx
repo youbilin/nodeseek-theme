@@ -826,6 +826,28 @@ export function SettingsModal({
                   onToggle={() => onUpdateSettings({ postSheetExpanded: !settings.postSheetExpanded })}
                 />
               </div>
+              <div class="ns-setting-row" style={{ flexWrap: 'wrap' }}>
+                <div>
+                  <div class="ns-setting-label">帖子抽屉展开方向</div>
+                  <div class="ns-setting-desc">阅读抽屉从屏幕左侧或右侧滑出。打开测评分屏时，报告面板会停在另一侧</div>
+                </div>
+                <div style={{ display: 'flex', gap: '4px' }}>
+                  <button
+                    type="button"
+                    class={`ns-chip-btn${settings.postSheetSide !== 'left' ? ' is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ postSheetSide: 'right' })}
+                  >
+                    从右侧
+                  </button>
+                  <button
+                    type="button"
+                    class={`ns-chip-btn${settings.postSheetSide === 'left' ? ' is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ postSheetSide: 'left' })}
+                  >
+                    从左侧
+                  </button>
+                </div>
+              </div>
               <div class="ns-setting-row">
                 <div>
                   <div class="ns-setting-label">自动折叠超长代码块</div>

@@ -245,6 +245,7 @@ export function PostSheet({
   const reportDockUserDismissedPostRef = useRef<number | null>(null);
 
   const expanded = Boolean(settings.postSheetExpanded);
+  const sheetFromLeft = settings.postSheetSide === 'left';
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -1589,6 +1590,7 @@ export function PostSheet({
       {/* Left Expand Panel for :::: tabs / NodeQuality / ANSI reports */}
       <ReportDock
         open={splitWorkbenchActive}
+        side={sheetFromLeft ? 'right' : 'left'}
         postId={activePost?.postId ?? null}
         groups={reportTabGroups}
         activeGroupIdx={reportDockGroupIdx}
@@ -1603,7 +1605,7 @@ export function PostSheet({
       />
 
       <section
-        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${splitWorkbenchActive ? ` is-docked-right is-dock-width-${settings.reportDockWidth}` : ''}`}
+        class={`ns-sheet-panel${expanded ? ' is-expanded' : ''}${sheetFromLeft ? ' is-from-left' : ''}${splitWorkbenchActive ? ` is-docked-${sheetFromLeft ? 'left' : 'right'} is-dock-width-${settings.reportDockWidth}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={activePost?.title || initialTitle || '帖子详情'}

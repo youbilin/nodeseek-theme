@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MarkdownToolbar } from '@ns-shared/components/MarkdownToolbar';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type { AppleUiSettings, NsCategory } from '@ns-shared/types/nodeseek';
 import {
@@ -246,6 +247,7 @@ export function NewPostModal(props: NewPostModalProps) {
                 >
                   {preview ? '返回编辑' : '预览'}
                 </button>
+                <MarkdownToolbar onInsert={insertSnippet} disabled={uploading} />
               </div>
             </div>
 

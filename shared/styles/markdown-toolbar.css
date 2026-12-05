@@ -1,0 +1,38 @@
+.ns-md-tools {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ns-md-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ns-bg-surface, var(--cc-surface, transparent));
+  color: var(--ns-text-secondary, var(--cc-ink-2, inherit));
+  box-shadow: 0 0 0 0.5px var(--ns-border-subtle, var(--cc-border, rgba(148, 163, 184, 0.45)));
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ns-md-tool strong {
+  font-weight: 750;
+}
+
+.ns-md-tool:hover:not(:disabled) {
+  color: var(--ns-text-primary, var(--cc-ink, inherit));
+  background: var(--ns-bg-hover, var(--cc-surface-2, rgba(148, 163, 184, 0.14)));
+}
+
+.ns-md-tool:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

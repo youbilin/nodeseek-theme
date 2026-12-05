@@ -593,6 +593,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.{{CLASS_PREFIX}}-composer-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .{{CLASS_PREFIX}}-modal-backdrop {

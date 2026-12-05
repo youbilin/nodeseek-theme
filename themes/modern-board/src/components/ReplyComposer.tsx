@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MarkdownToolbar } from '@ns-shared/components/MarkdownToolbar';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import {
   applyComposerTarget,
@@ -365,6 +366,8 @@ export function ReplyComposer({
               >
                 <IconEye size={16} />
               </button>
+
+              <MarkdownToolbar onInsert={insertAtCursor} disabled={submitting || uploading} />
 
               {uploading && (
                 <span style={{ fontSize: '12px', color: 'var(--ns-accent)', marginLeft: '4px' }}>

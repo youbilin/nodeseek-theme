@@ -1330,7 +1330,8 @@
   transition: transform var(--ns-dur-sheet-in) var(--ns-ease-spring),
     opacity var(--ns-dur-sheet-out) ease,
     width var(--ns-dur-sheet-in) var(--ns-ease-spring),
-    right var(--ns-dur-sheet-in) var(--ns-ease-spring);
+    right var(--ns-dur-sheet-in) var(--ns-ease-spring),
+    left var(--ns-dur-sheet-in) var(--ns-ease-spring);
 }
 
 .ns-sheet-layer.is-open .ns-sheet-panel {
@@ -1341,6 +1342,17 @@
 .ns-sheet-panel.is-expanded {
   width: min(1280px, calc(100vw - 28px));
   right: max(14px, calc((100vw - 1280px) / 2));
+}
+
+.ns-sheet-panel.is-from-left {
+  right: auto;
+  left: 12px;
+  transform: translate3d(calc(-100vw - 48px), 0, 0);
+}
+
+.ns-sheet-panel.is-from-left.is-expanded {
+  right: auto;
+  left: max(14px, calc((100vw - 1280px) / 2));
 }
 
 .ns-sheet-panel.is-narrow {
@@ -1955,6 +1967,83 @@
   color: var(--ns-accent);
 }
 
+/* Post sheet on the left: keep the report dock on the opposite edge. */
+#ns-apple-root .ns-report-dock.is-on-right {
+  left: auto;
+  right: 12px;
+}
+
+#ns-apple-root .ns-sheet-panel.is-from-left.is-docked-left {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
+  left: 12px !important;
+  right: auto !important;
+  width: calc(100vw - var(--ns-dock-w) - 36px) !important;
+  min-width: 420px;
+}
+
+#ns-apple-root .ns-sheet-panel.is-from-left.is-docked-left.is-dock-width-compact {
+  --ns-dock-w: clamp(440px, calc(44vw - 18px), 700px);
+}
+
+#ns-apple-root .ns-sheet-panel.is-from-left.is-docked-left.is-dock-width-standard {
+  --ns-dock-w: clamp(500px, calc(52vw - 18px), 860px);
+}
+
+#ns-apple-root .ns-sheet-panel.is-from-left.is-docked-left.is-dock-width-wide {
+  --ns-dock-w: clamp(560px, min(calc(62vw - 18px), calc(100vw - 456px)), 1040px);
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-article-wrap {
+  max-width: 100%;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs {
+  padding: 8px 12px;
+  margin: 10px 0 14px;
+  background: var(--ns-accent-soft);
+  box-shadow: none;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs > .ns-magic-tabbar,
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs > .nsk-magic-tab-body {
+  display: none !important;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs > .ns-magic-meta {
+  margin-bottom: 0;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs .ns-magic-action-btn:not(.is-primary) {
+  display: none;
+}
+
+#ns-apple-root .ns-sheet-panel.is-docked-left .ns-prose .ns-magic-tabs .ns-magic-action-btn.is-primary {
+  background: var(--ns-bg-surface);
+  color: var(--ns-accent);
+}
+
+@media (max-width: 1120px) {
+  #ns-apple-root .ns-report-dock.is-on-right {
+    left: 12px;
+    right: 12px;
+  }
+  #ns-apple-root .ns-sheet-panel.is-from-left.is-docked-left {
+    left: 12px !important;
+    right: auto !important;
+    width: min(980px, calc(100vw - 24px)) !important;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .ns-sheet-panel.is-from-left,
+  .ns-sheet-panel.is-from-left.is-expanded {
+    left: 8px;
+    right: auto;
+    width: calc(100vw - 16px);
+  }
+}
+
 #ns-apple-root .ns-report-dock-head {
   display: flex;
   align-items: center;
@@ -2259,7 +2348,8 @@
     width: auto;
     z-index: 6;
   }
-  #ns-apple-root .ns-sheet-panel.is-docked-right {
+  #ns-apple-root .ns-sheet-panel.is-docked-right,
+  #ns-apple-root .ns-sheet-panel.is-docked-left {
     width: min(980px, calc(100vw - 24px)) !important;
     min-width: 0;
   }
@@ -2582,6 +2672,7 @@
 .ns-composer-tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 

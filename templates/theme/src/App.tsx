@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { syncHtmlRouteClasses } from '@ns-shared/bootstrap/prepaint';
+import { MarkdownToolbar } from '@ns-shared/components/MarkdownToolbar';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import { StickerSettingsSection } from '@ns-shared/components/StickerSettingsSection';
 import {
@@ -646,13 +647,16 @@ export function App({ runtime }: AppProps) {
                       onPaste={(e) => void handleReplyPaste(e as unknown as ClipboardEvent)}
                     />
                     <div className="{{CLASS_PREFIX}}-composer-bar">
-                      <button
-                        type="button"
-                        className={`{{CLASS_PREFIX}}-btn${showStickers ? ' is-active' : ''}`}
-                        onClick={() => setShowStickers((v) => !v)}
-                      >
-                        表情
-                      </button>
+                      <div className="{{CLASS_PREFIX}}-composer-tools">
+                        <button
+                          type="button"
+                          className={`{{CLASS_PREFIX}}-btn${showStickers ? ' is-active' : ''}`}
+                          onClick={() => setShowStickers((v) => !v)}
+                        >
+                          表情
+                        </button>
+                        <MarkdownToolbar onInsert={insertReplySticker} disabled={replySending} />
+                      </div>
                       <button
                         type="button"
                         className="{{CLASS_PREFIX}}-btn"

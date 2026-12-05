@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MarkdownToolbar } from '@ns-shared/components/MarkdownToolbar';
 import { StickerPicker } from '@ns-shared/components/StickerPicker';
 import type {
   AppleUiSettings,
@@ -448,42 +449,7 @@ export function NewPostModal({
                 <IconSmile size={14} />
                 <span>表情</span>
               </button>
-              <button
-                type="button"
-                class="ns-chip-btn"
-                style={{ height: '28px', fontSize: '12px' }}
-                onClick={() => insertAtCursor('**加粗文字**')}
-                title="插入加粗"
-              >
-                <strong>B</strong>
-              </button>
-              <button
-                type="button"
-                class="ns-chip-btn"
-                style={{ height: '28px', fontSize: '12px' }}
-                onClick={() => insertAtCursor('\n```\n代码内容\n```\n')}
-                title="插入代码块"
-              >
-                代码块
-              </button>
-              <button
-                type="button"
-                class="ns-chip-btn"
-                style={{ height: '28px', fontSize: '12px' }}
-                onClick={() => insertAtCursor('\n> 引用内容\n')}
-                title="插入引用"
-              >
-                引用
-              </button>
-              <button
-                type="button"
-                class="ns-chip-btn"
-                style={{ height: '28px', fontSize: '12px' }}
-                onClick={() => insertAtCursor('[链接文字](https://)')}
-                title="插入链接"
-              >
-                链接
-              </button>
+              <MarkdownToolbar onInsert={insertAtCursor} disabled={uploading} />
             </div>
 
             <span style={{ fontSize: '12px', color: 'var(--ns-text-tertiary)' }}>
