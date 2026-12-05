@@ -664,6 +664,7 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
             </button>
             <UserBadge
               uid={post.op.uid}
+              userName={post.op.name}
               extendedLevel={settings.extendedLevelEnabled}
               inlineRoles={opComment?.poster.roles}
             />
@@ -896,6 +897,7 @@ export function ThreadCanvas(props: ThreadCanvasProps) {
                     {c.hot && <span className="ns-claude-code-tag is-new">热评</span>}
                     <UserBadge
                       uid={c.poster.uid}
+                      userName={c.poster.name}
                       extendedLevel={settings.extendedLevelEnabled}
                       inlineRoles={c.poster.roles}
                     />

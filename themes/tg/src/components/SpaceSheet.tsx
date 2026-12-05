@@ -32,6 +32,7 @@ import {
   resolveLevelTier,
 } from '@ns-shared/utils/level';
 import { getRoleTagClass } from '@ns-shared/services/user-badges';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 import {
   IconClose,
@@ -395,6 +396,16 @@ export function SpaceSheet({
                       </span>
                     )}
                   </span>
+                )}
+                {uid && (
+                  <button
+                    type="button"
+                    class="ns-ruling-trigger-btn is-profile"
+                    title={`查看 ${activeProfile?.member_name || `UID ${uid}`} 的管理记录`}
+                    onClick={() => openUserRulingModal({ uid, name: activeProfile?.member_name })}
+                  >
+                    管理记录
+                  </button>
                 )}
                 {activeProfile?.coin !== undefined && <span>鸡腿 {activeProfile.coin.toLocaleString()}</span>}
                 {activeProfile?.stardust !== undefined && <span>星辰 {activeProfile.stardust}</span>}

@@ -2,7 +2,7 @@
   "id": "tg",
   "name": "nodeseek-tg",
   "displayName": "NodeSeek TG",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "youbilin",
   "license": "MIT",
   "description": "Telegram Desktop / Web A inspired native three-column client for NodeSeek: vertical folder rail, chat-style discussion list, inline TG wallpaper chat canvas with wide channel OP card & message bubbles, seamless native DM & notifications folder, Day/Night themes, Zero-FOUC first paint & full SPA parity.",
@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-tg.user.js",
   "tags": ["telegram", "tg", "chat-ui", "three-column", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 537600,
-    "gzip": 151552
+    "raw": 558080,
+    "gzip": 157696
   },
   "runtime": {
     "classPrefix": "ns-tg",

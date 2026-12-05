@@ -1829,6 +1829,7 @@ export function TgChatCanvas({
                             <span class="tg-op-tag">楼主</span>
                             <UserInlineBadges
                               uid={opComment.poster.uid}
+                              userName={opComment.poster.name}
                               fallbackRoles={opComment.poster.roles}
                               extendedLevelEnabled={settings.extendedLevelEnabled}
                             />

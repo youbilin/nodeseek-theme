@@ -13,10 +13,12 @@ import {
   resolveDaysTier,
   resolveLevelTier,
 } from '@ns-shared/utils/level';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 
 export interface UserBadgeProps {
   uid: number;
+  userName?: string;
   fallbackRoles?: Array<{ name: string; display_text: string }>;
   extendedLevelEnabled?: boolean;
   compact?: boolean;
@@ -29,6 +31,7 @@ export interface UserBadgeProps {
  */
 export function UserBadge({
   uid,
+  userName,
   fallbackRoles,
   extendedLevelEnabled = true,
   compact = false,
@@ -93,6 +96,20 @@ export function UserBadge({
             </span>
           )}
         </span>
+      )}
+      {joinDays && uid > 0 && (
+        <button
+          type="button"
+          className={`ns-ruling-trigger-btn${compact ? ' is-compact' : ''}`}
+          title={`查看 ${userName || cached?.name || `UID ${uid}`} 的管理记录`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openUserRulingModal({ uid, name: userName || cached?.name });
+          }}
+        >
+          管理记录
+        </button>
       )}
       {roles.slice(0, 2).map((role) => (
         <span

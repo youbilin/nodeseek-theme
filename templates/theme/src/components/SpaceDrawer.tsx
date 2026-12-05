@@ -27,6 +27,7 @@ import {
   resolveDaysTier,
   resolveLevelTier,
 } from '@ns-shared/utils/level';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 
 export interface SpaceDrawerProps {
@@ -220,6 +221,14 @@ export function SpaceDrawer({
                   )}
                 </span>
               )}
+              <button
+                type="button"
+                className="ns-ruling-trigger-btn is-profile"
+                title={`查看 ${profile?.member_name || `UID ${uid}`} 的管理记录`}
+                onClick={() => openUserRulingModal({ uid, name: profile?.member_name })}
+              >
+                管理记录
+              </button>
               {profile?.coin !== undefined && <span>鸡腿 {profile.coin.toLocaleString()}</span>}
               {profile?.stardust !== undefined && <span>星辰 {profile.stardust}</span>}
             </div>

@@ -29,6 +29,7 @@ import {
   resolveDaysTier,
   resolveLevelTier,
 } from '@ns-shared/utils/level';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 import {
   REPORT_RENDER_SIZE_OPTIONS,
@@ -505,6 +506,14 @@ export function InspectorPane(props: InspectorPaneProps) {
                           )}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        className="ns-ruling-trigger-btn is-profile"
+                        title={`查看 ${profile.member_name} 的管理记录`}
+                        onClick={() => openUserRulingModal({ uid: profile.member_id, name: profile.member_name })}
+                      >
+                        管理记录
+                      </button>
                     </div>
                     <div className="ns-claude-code-feed-sub" style={{ marginTop: 3 }}>
                       UID {profile.member_id}

@@ -13,10 +13,12 @@ import {
   resolveDaysTier,
   resolveLevelTier,
 } from '@ns-shared/utils/level';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 
 export interface UserBadgeProps {
   uid: number;
+  userName?: string;
   extendedLevel: boolean;
   inlineRoles?: Array<{ name: string; display_text: string }>;
   showRoles?: boolean;
@@ -26,7 +28,7 @@ export interface UserBadgeProps {
  * Fine-grained per-UID badge subscriber so async level/days/role hydration updates
  * ONLY this leaf badge node instead of re-rendering the entire thread.
  */
-export function UserBadge({ uid, extendedLevel, inlineRoles, showRoles = true }: UserBadgeProps) {
+export function UserBadge({ uid, userName, extendedLevel, inlineRoles, showRoles = true }: UserBadgeProps) {
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -79,6 +81,20 @@ export function UserBadge({ uid, extendedLevel, inlineRoles, showRoles = true }:
             </span>
           )}
         </span>
+      )}
+      {joinDays && uid > 0 && (
+        <button
+          type="button"
+          className="ns-ruling-trigger-btn is-compact"
+          title={`查看 ${userName || cached?.name || `UID ${uid}`} 的管理记录`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openUserRulingModal({ uid, name: userName || cached?.name });
+          }}
+        >
+          管理记录
+        </button>
       )}
       {showRoles &&
         roles.slice(0, 2).map((role) => (

@@ -1838,6 +1838,7 @@ export function PostSheet({
                           <span class="ns-role-tag">楼主</span>
                           <UserInlineBadges
                             uid={opComment.poster.uid}
+                            userName={opComment.poster.name}
                             fallbackRoles={opComment.poster.roles}
                             extendedLevelEnabled={settings.extendedLevelEnabled}
                           />
@@ -2151,6 +2152,7 @@ export function PostSheet({
                           {c.poster.isOp && <span class="ns-role-tag">楼主</span>}
                           <UserInlineBadges
                             uid={c.poster.uid}
+                            userName={c.poster.name}
                             fallbackRoles={c.poster.roles}
                             extendedLevelEnabled={settings.extendedLevelEnabled}
                             compact

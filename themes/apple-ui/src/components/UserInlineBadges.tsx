@@ -13,10 +13,12 @@ import {
   resolveDaysTier,
   resolveLevelTier,
 } from '../utils/level';
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import '@ns-shared/styles/badges.css';
 
 interface UserInlineBadgesProps {
   uid: number;
+  userName?: string;
   /** Optional known roles from SSR/JSON (e.g. PostSheet poster.roles) shown immediately before cache hydration */
   fallbackRoles?: Array<{ name: string; display_text: string }>;
   extendedLevelEnabled?: boolean;
@@ -26,6 +28,7 @@ interface UserInlineBadgesProps {
 
 export function UserInlineBadges({
   uid,
+  userName,
   fallbackRoles,
   extendedLevelEnabled = true,
   compact = false,
@@ -101,6 +104,20 @@ export function UserInlineBadges({
             </span>
           )}
         </span>
+      )}
+      {joinDays && uid > 0 && (
+        <button
+          type="button"
+          class={`ns-ruling-trigger-btn${compact ? ' is-compact' : ''}`}
+          title={`查看 ${userName || cached?.name || `UID ${uid}`} 的管理记录`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openUserRulingModal({ uid, name: userName || cached?.name });
+          }}
+        >
+          管理记录
+        </button>
       )}
       {roles.map((r) => (
         <span

@@ -1,6 +1,5 @@
 import type {
   NsAttendanceBoardRow,
-  NsCategory,
   NsCreditRow,
   NsFanMember,
   NsFriendItem,
@@ -15,6 +14,7 @@ import type {
   NsTodayProgress,
 } from '../../types/nodeseek';
 import { seedFromSpaceProfile, seedUserBadge } from '../user-badges';
+import { formatRulingAction } from '../../utils/ruling';
 import { cacheGet, cacheSet, dedupeInflight, fetchDoc, fetchJson, invalidateCache } from './client';
 
 function toFiniteNumber(val: unknown): number | undefined {
@@ -371,62 +371,7 @@ export async function apiRulingById(id: number): Promise<NsRulingItem[]> {
   return res.data || [];
 }
 
-export function formatRulingAction(requestJson: string, categories: NsCategory[] = []): string[] {
-  try {
-    const t = JSON.parse(requestJson) as {
-      target?: { uid?: number; id?: number };
-      coin?: { reason?: string; coin_diff: number };
-      stardust?: { stardust_diff: number };
-      postSummary?: {
-        title?: string;
-        category?: string;
-        rank?: number;
-        locked?: boolean | number;
-        award?: boolean | number;
-      };
-      hideComment?: { status?: boolean };
-      pinComment?: { status?: boolean };
-      suspend?: { status?: boolean; value?: number };
-    };
-    const lines: string[] = [];
-    if (t.coin) {
-      const reason = t.coin.reason || '违规';
-      if (t.coin.coin_diff === 0) {
-        lines.push(`因「${reason}」`);
-      } else {
-        const sign = t.coin.coin_diff < 0 ? '' : '+';
-        lines.push(`因「${reason}」${t.coin.coin_diff < 0 ? '被 ' : ''}${sign}${t.coin.coin_diff} 鸡腿`);
-      }
-    }
-    if (t.stardust) {
-      const sign = t.stardust.stardust_diff < 0 ? '' : '+';
-      lines.push(`${sign}${t.stardust.stardust_diff} 星辰`);
-    }
-    if (t.postSummary) {
-      if (t.postSummary.title) lines.push(`标题改为「${t.postSummary.title}」`);
-      if (t.postSummary.category) {
-        const cat = categories.find((c) => c.key === t.postSummary!.category);
-        lines.push(`移动至「${cat?.cn_text || t.postSummary.category}」版块`);
-      }
-      if (t.postSummary.rank !== undefined) lines.push(`阅读权限改为 Lv${t.postSummary.rank}`);
-      if (t.postSummary.locked !== undefined) lines.push(t.postSummary.locked ? '锁定帖子' : '解锁帖子');
-      if (t.postSummary.award !== undefined) lines.push(t.postSummary.award ? '设为推荐阅读' : '取消推荐阅读');
-    }
-    if (t.hideComment) {
-      const scope = t.target?.uid ? '全部' : '';
-      lines.push(t.hideComment.status ? `隐藏${scope}内容` : `取消隐藏${scope}内容`);
-    }
-    if (t.pinComment) {
-      lines.push(t.pinComment.status ? '置顶评论' : '取消置顶评论');
-    }
-    if (t.suspend) {
-      lines.push(t.suspend.status ? `禁言 ${t.suspend.value ?? ''} 天` : '取消禁言');
-    }
-    return lines.length > 0 ? lines : [requestJson];
-  } catch {
-    return [requestJson];
-  }
-}
+export { formatRulingAction };
 
 export function parseProvidersFromDoc(doc: Document): NsProviderItem[] {
   const out: NsProviderItem[] = [];

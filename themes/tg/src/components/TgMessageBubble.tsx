@@ -121,6 +121,7 @@ function TgMessageBubbleImpl({
             {c.poster.isOp && <span class="tg-op-tag">楼主</span>}
             <UserInlineBadges
               uid={c.poster.uid}
+              userName={c.poster.name}
               fallbackRoles={c.poster.roles}
               extendedLevelEnabled={settings.extendedLevelEnabled}
               compact

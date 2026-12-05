@@ -4,6 +4,15 @@
 
 ---
 
+## [apple-ui v1.7.1] / [modern-board v2.1.1] / [tg v1.2.1] / [claude-code v1.1.1] - 2026-12-05
+
+### Added
+- **全主题与脚手架新增注册天数旁「管理记录」快捷查询按钮**：
+  - 在全部 4 套主题及 `templates/theme/` 脚手架的帖子主帖/评论楼层（`UserInlineBadges` / `UserBadge`）和用户主页（`SpaceSheet` / `InspectorPane` / `SpaceDrawer`）的注册天数徽章旁新增「管理记录」按钮。
+  - 点击即在当前页弹出轻量管理记录浮层（`shared/services/user-ruling-modal.ts` + `shared/utils/ruling.ts`），零后台预请求（点击时才按需查询 `/api/admin/ruling` 并缓存 60s），自动区分「该用户精准匹配记录」与「全部检索结果」，支持高亮处罚标签、分页浏览、直达关联帖子/楼层与浅深色自适应，不打断当前看帖阅读进度。
+
+---
+
 ## [apple-ui v1.7.0] / [modern-board v2.1.0] / [tg v1.2.0] / [claude-code v1.1.0] - 2026-12-05
 
 ### Fixed

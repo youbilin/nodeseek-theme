@@ -2,7 +2,7 @@
   "id": "apple-ui",
   "name": "nodeseek-apple-ui",
   "displayName": "NodeSeek Apple UI",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "author": "youbilin",
   "license": "MIT",
   "description": "Apple-inspired minimalist UI theme for NodeSeek: document-start zero-FOUC, Ceramic Light & Obsidian Dark, customizable liquid-glass topbar, wide iPadOS floating reading sheet, multi-window hot trends, lottery hub, real-time Lv7+ badges, Spotlight fuzzy search, Markdown export, ANSI/tabs rendering & real-time inbox sync.",
@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-apple-ui.user.js",
   "tags": ["apple", "minimal", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 532480,
-    "gzip": 151552
+    "raw": 552960,
+    "gzip": 155648
   },
   "runtime": {
     "classPrefix": "ns-apple",

@@ -244,6 +244,7 @@ export function FloorList({
             {isOp && <span className="{{CLASS_PREFIX}}-role ns-role-tag">楼主</span>}
             <UserBadge
               uid={c.poster.uid}
+              userName={c.poster.name}
               fallbackRoles={c.poster.roles}
               extendedLevelEnabled={settings.extendedLevelEnabled}
               compact

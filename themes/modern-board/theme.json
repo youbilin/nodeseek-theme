@@ -2,7 +2,7 @@
   "id": "modern-board",
   "name": "nodeseek-modern-board",
   "displayName": "NodeSeek Modern Board",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": "youbilin",
   "license": "MIT",
   "description": "Edge-to-edge Linear-inspired split-pane desktop workbench theme for NodeSeek: collapsible vertical workspace rail, resizable compact discussion stream, embedded inline thread reader (zero modal popups), official NodeSeek Mail (seek.li) shortcut entries, Today Community Cockpit, Studio Paper Light & Linear Graphite Dark + Electric Cobalt, Zero-FOUC first paint, and full SPA parity.",
@@ -10,8 +10,8 @@
   "dist": "dist/nodeseek-modern-board.user.js",
   "tags": ["modern-board", "split-pane", "workbench", "linear-style", "light-dark", "spa-shell", "preact", "typescript"],
   "budget": {
-    "raw": 517120,
-    "gzip": 145408
+    "raw": 537600,
+    "gzip": 151552
   },
   "runtime": {
     "classPrefix": "ns-board",
